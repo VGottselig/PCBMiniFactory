@@ -1,0 +1,16 @@
+﻿<Window
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:PCBMiniFactoryGUI"
+        xmlns:GdiRender="clr-namespace:GdiRender;assembly=GdiRender" x:Class="PCBMiniFactoryGUI.MainWindow"
+        mc:Ignorable="d"
+        Title="MainWindow" Height="792.456" Width="1156.491">
+    <Grid>
+        <WindowsFormsHost Name="Host1" Margin="10">
+            <GdiRender:GdiRenderControl Name="GdiRender1"/>
+        </WindowsFormsHost>
+    </Grid>
+
+</Window>

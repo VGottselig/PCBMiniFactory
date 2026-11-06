@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GCodeGenerator\GCodeGenerator.csproj" />
+    <ProjectReference Include="..\GdiRender\GdiRender.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory\PCBMiniFactory.csproj" />
+  </ItemGroup>
+</Project>

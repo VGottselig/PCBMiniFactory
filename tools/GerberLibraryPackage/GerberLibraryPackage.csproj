@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Packt die vorhandene GerberLibrary.dll aus dem GerberTools-Repo in den lokalen Feed. Siehe pack.ps1. -->
+  <PropertyGroup>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoPackageAnalysis>true</NoPackageAnalysis>
+    <NuspecFile>GerberLibrary.nuspec</NuspecFile>
+    <NuspecProperties>binDir=$(GerberBinDir);version=$(GerberVersion)</NuspecProperties>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\nuget-local</PackageOutputPath>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

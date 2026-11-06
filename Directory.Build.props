@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Company>PCBMiniFactory</Company>
+    <Product>PCBMiniFactory</Product>
+  </PropertyGroup>
+</Project>
