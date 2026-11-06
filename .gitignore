@@ -328,6 +328,3 @@ ASALocalRun/
 
 # MFractors (Xamarin productivity tool) working folder 
 .mfractor/
-
-# Lokaler Feed fuer Pakete, die es nicht auf nuget.org gibt
-!nuget-local/*.nupkg

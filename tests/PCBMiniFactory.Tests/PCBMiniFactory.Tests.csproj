@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
-    <Reference Include="System.IO.Compression" />
     <ProjectReference Include="..\..\GCodeGenerator\GCodeGenerator.csproj" />
     <ProjectReference Include="..\..\PCBMiniFactory\PCBMiniFactory.csproj" />
   </ItemGroup>

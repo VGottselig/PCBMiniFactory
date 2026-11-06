@@ -1,0 +1,6 @@
+<Project>
+  <!-- GerberTools gibt seine Paketversionen selbst an. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using GerberLibrary.Core.Primitives;
+using Pen = System.Drawing.Pen;
 
 namespace GdiRender
 {

@@ -3,6 +3,6 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="GerberTools.GerberLibrary" />
+    <ProjectReference Include="..\external\GerberTools\GerberLibrary.Core\GerberLibrary.Core.csproj" />
   </ItemGroup>
 </Project>

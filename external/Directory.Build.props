@@ -1,0 +1,8 @@
+<Project>
+  <!-- Fremder Code: Die Einstellungen aus der Repo-Wurzel gelten hier bewusst nicht. -->
+  <PropertyGroup>
+    <WarningLevel>0</WarningLevel>
+    <!-- Geprueft wird in unseren Projekten, die ImageSharp auf eine korrigierte Version heben. -->
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

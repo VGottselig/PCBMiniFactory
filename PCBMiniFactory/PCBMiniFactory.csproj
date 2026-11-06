@@ -1,9 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="GerberTools.GerberLibrary" />
     <PackageReference Include="Svg" />
+    <PackageReference Include="System.Drawing.Common" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\external\GerberTools\GerberLibrary.Core\GerberLibrary.Core.csproj" />
     <ProjectReference Include="..\GCodeGenerator\GCodeGenerator.csproj" />
   </ItemGroup>
 </Project>

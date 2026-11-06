@@ -1,0 +1,4 @@
+[submodule "external/GerberTools"]
+	path = external/GerberTools
+	url = https://github.com/ThisIsNotRocketScience/GerberTools
+	ignore = dirty
