@@ -1,5 +1,7 @@
-using GerberLibrary.Core;
-using System.Collections.Generic;
+using GCodeGenerator;
+using PCBMiniFactory.Core;
+using PCBMiniFactory.Import;
+using PCBMiniFactory.Toolpath;
 using System.IO;
 using Xunit;
 
@@ -11,15 +13,15 @@ namespace PCBMiniFactory.Tests
     /// </summary>
     public class GoldenGCodeTests
     {
-        private static PolyContainer GerberNegative(BoardSide side)
+        private static ToolpathSet GerberNegative(BoardSide side)
         {
-            GerberSet gs = GrbToPolygonsConverter.Load(TestData.Fixture("simple_board"), new GLogger());
-            return OffsetPolyLinesCalculator.Negative(GrbToPolygonsConverter.GetCopperPolygons(gs, side), 0.05f, 10);
+            GerberBoard board = GerberBoard.Load(TestData.Fixture("simple_board"));
+            return OffsetPolyLinesCalculator.Negative(board.GetCopperPolygons(side), 0.05f, 10);
         }
 
-        private static void AssertMatchesGolden(string goldenName, PolyContainer container, int speed)
+        private static void AssertMatchesGolden(string goldenName, ToolpathSet toolpaths, int speed)
         {
-            List<string> actual = LaserGCodeWriter.Create(container.OffsetShapes, speed).GCode;
+            var actual = LaserGCodeWriter.Create(toolpaths.Passes, speed).GCode;
             Assert.Equal(File.ReadAllLines(TestData.Golden(goldenName)), actual);
         }
 
@@ -31,10 +33,10 @@ namespace PCBMiniFactory.Tests
 
         [Fact]
         public void SvgPositive() => AssertMatchesGolden("svg_positive.gcode",
-            OffsetPolyLinesCalculator.Positive(SvgToPolygonsConverter.GetPolygons(TestData.Fixture("simple.svg")), 0.05f), 300);
+            OffsetPolyLinesCalculator.Positive(SvgImporter.GetPolygons(TestData.Fixture("simple.svg")), 0.05f), 300);
 
         [Fact]
         public void SvgNegative() => AssertMatchesGolden("svg_negative.gcode",
-            OffsetPolyLinesCalculator.Negative(SvgToPolygonsConverter.GetPolygons(TestData.Fixture("simple.svg")), 0.05f, 5), 300);
+            OffsetPolyLinesCalculator.Negative(SvgImporter.GetPolygons(TestData.Fixture("simple.svg")), 0.05f, 5), 300);
     }
 }

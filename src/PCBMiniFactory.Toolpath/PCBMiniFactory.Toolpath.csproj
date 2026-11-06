@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
+    <!-- Nur wegen ClipperLib, das in GerberLibrary mitgeliefert wird. Taucht nicht in der öffentlichen Schnittstelle auf. -->
+    <ProjectReference Include="..\..\external\GerberTools\GerberLibrary.Core\GerberLibrary.Core.csproj" PrivateAssets="compile" />
+  </ItemGroup>
+</Project>

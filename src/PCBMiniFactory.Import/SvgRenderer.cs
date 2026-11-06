@@ -1,17 +1,15 @@
-﻿using ClipperLib;
-using Svg;
+﻿using Svg;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 
-namespace PCBMiniFactory
+namespace PCBMiniFactory.Import
 {
-    using Polygons = List<List<IntPoint>>;
-    public partial class SvgToPolygonsConverter
+    public static partial class SvgImporter
     {
-        public class SvgRenderer : ISvgRenderer
+        private sealed class SvgRenderer : ISvgRenderer
         {
             private readonly Stack<ISvgBoundable> _boundables = new Stack<ISvgBoundable>();
 
@@ -175,5 +173,6 @@ namespace PCBMiniFactory
 
     }
 }
+
 
 

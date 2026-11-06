@@ -7,15 +7,14 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using GerberLibrary.Core.Primitives;
-using Pen = System.Drawing.Pen;
+using PCBMiniFactory.Core;
 
 namespace GdiRender
 {
     
     class ColoredPolyLines
     {
-        public List<PolyLine> PolyLines { get; set; }
+        public IReadOnlyList<Polyline> PolyLines { get; set; }
         public Color Color { get; set; }
     }
     public partial class GdiRenderControl: UserControl
@@ -123,7 +122,7 @@ namespace GdiRender
             Refresh();
         }
 
-        public void AddPolylines(List<PolyLine> polyLines, Color color)
+        public void AddPolylines(IReadOnlyList<Polyline> polyLines, Color color)
         {
             _coloredPolyLines.Add(new ColoredPolyLines() { PolyLines = polyLines, Color = color });
         }
@@ -136,7 +135,7 @@ namespace GdiRender
             g.ScaleTransform(1, -1);
 
             g.Clear(Color.Black);
-            PointD tmpPoint;
+            Point2D tmpPoint;
             DrawAxisAndMesh(g);
             foreach (var lines in _coloredPolyLines)
             {
@@ -153,8 +152,9 @@ namespace GdiRender
                 foreach (var polyLine in lines.PolyLines)
                 {
 
-                    tmpPoint = polyLine.Vertices.First();
-                    foreach (var v in polyLine.Vertices.Skip(1))
+                    if (polyLine.Points.Count == 0) continue;
+                    tmpPoint = polyLine.Points[0];
+                    foreach (var v in polyLine.Points.Skip(1))
                     {
                         DrawLine(tmpPoint, v, g, pen);
                         tmpPoint = v;
@@ -174,20 +174,20 @@ namespace GdiRender
             int br = 20;
             for(double x = gitterStep; x <= gittersize; x += gitterStep)
             {
-                DrawLine(new PointD(x, 0), new PointD(x, gittersize), g,  new Pen(Color.FromArgb(br, br, br)));
+                DrawLine(new Point2D(x, 0), new Point2D(x, gittersize), g,  new Pen(Color.FromArgb(br, br, br)));
             }
 
             for (double y = gitterStep; y <= gittersize; y += gitterStep)
             {
-                DrawLine(new PointD(0, y), new PointD(gittersize, y), g, new Pen(Color.FromArgb(br, br, br)));
+                DrawLine(new Point2D(0, y), new Point2D(gittersize, y), g, new Pen(Color.FromArgb(br, br, br)));
             }
 
             double max = 1E4;
-            DrawLine(new PointD(0, 0), new PointD(max, 0), g, Pens.Red);
-            DrawLine(new PointD(0, 0), new PointD(0, max), g, Pens.Green);
+            DrawLine(new Point2D(0, 0), new Point2D(max, 0), g, Pens.Red);
+            DrawLine(new Point2D(0, 0), new Point2D(0, max), g, Pens.Green);
         }
 
-        private void DrawLine(PointD from, PointD to, Graphics g, Pen pen)
+        private void DrawLine(Point2D from, Point2D to, Graphics g, Pen pen)
         {
             g.DrawLine(pen, XToPixels(from), YToPixels(from), XToPixels(to), YToPixels(to));
         }
@@ -203,7 +203,7 @@ namespace GdiRender
         }
 
 
-        private float YToPixels(PointD from)
+        private float YToPixels(Point2D from)
         {
             var y =  _scale * ((float)from.Y - _centerY) + Height / 2;
             if (_mouseDragStart != null)
@@ -211,7 +211,7 @@ namespace GdiRender
             return y;
         }
 
-        private float XToPixels(PointD from)
+        private float XToPixels(Point2D from)
         {
             var x = _scale * ((float)from.X - _centerX) + Width / 2;
             if (_mouseDragStart != null)
@@ -225,3 +225,4 @@ namespace GdiRender
         }
     }
 }
+

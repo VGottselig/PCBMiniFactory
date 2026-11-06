@@ -9,8 +9,10 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\GCodeGenerator\GCodeGenerator.csproj" />
-    <ProjectReference Include="..\..\PCBMiniFactory\PCBMiniFactory.csproj" />
+    <ProjectReference Include="..\..\src\GCodeGenerator\GCodeGenerator.csproj" />
+    <ProjectReference Include="..\..\src\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
+    <ProjectReference Include="..\..\src\PCBMiniFactory.Import\PCBMiniFactory.Import.csproj" />
+    <ProjectReference Include="..\..\src\PCBMiniFactory.Toolpath\PCBMiniFactory.Toolpath.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Svg" />
+    <PackageReference Include="System.Drawing.Common" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
+    <!-- GerberLibrary bleibt hinter dieser Schicht: Nur zur Laufzeit an nutzende Projekte weitergeben. -->
+    <ProjectReference Include="..\..\external\GerberTools\GerberLibrary.Core\GerberLibrary.Core.csproj" PrivateAssets="compile" />
+  </ItemGroup>
+</Project>

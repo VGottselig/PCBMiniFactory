@@ -1,5 +1,7 @@
-﻿using GerberLibrary.Core;
-using PCBMiniFactory;
+using GCodeGenerator;
+using PCBMiniFactory.Core;
+using PCBMiniFactory.Import;
+using PCBMiniFactory.Toolpath;
 using System;
 using System.IO;
 using System.Windows;
@@ -14,31 +16,30 @@ namespace PCBMiniFactoryGUI
         public MainWindow()
         {
             InitializeComponent();
-            PolyContainer polyContainer = GerberTest();
+            ToolpathSet toolpaths = GerberTest();
             var gdiRender = (GdiRender.GdiRenderControl)Host1.Child;
-            gdiRender.AddPolylines(polyContainer.OffsetShapes, System.Drawing.Color.Blue);
-            gdiRender.AddPolylines(polyContainer.Shapes, System.Drawing.Color.Red);
+            gdiRender.AddPolylines(toolpaths.Passes, System.Drawing.Color.Blue);
+            gdiRender.AddPolylines(toolpaths.Outlines, System.Drawing.Color.Red);
 
             foreach (var speed in new[] { 300, 600 })
             {
-                SaveGCode(polyContainer, speed);
+                SaveGCode(toolpaths, speed);
             }
         }
 
-        private PolyContainer GerberTest()
+        private static ToolpathSet GerberTest()
         {
             var path = @"C:\Users\me\Downloads\Gerber_PCB_MicroscopeLamp_2021-12-23.zip";
-            GerberSet gs = GrbToPolygonsConverter.Load(path, new GLogger());
-            var topPolygons = GrbToPolygonsConverter.GetCopperPolygons(gs, BoardSide.Top);
+            GerberBoard board = GerberBoard.Load(path, Console.WriteLine);
             var w = 0.050f;
             var isolation = 0.5f;
             int layers = (int)(isolation / w);
-            return OffsetPolyLinesCalculator.Negative(topPolygons, w, layers);
+            return OffsetPolyLinesCalculator.Negative(board.GetCopperPolygons(BoardSide.Top), w, layers);
         }
 
-        private void SaveGCode(PolyContainer polyContainer, int speed)
+        private void SaveGCode(ToolpathSet toolpaths, int speed)
         {
-            var generator = LaserGCodeWriter.Create(polyContainer.OffsetShapes, speed);
+            var generator = LaserGCodeWriter.Create(toolpaths.Passes, speed);
             var gCodePath = @"D:\bottom_" + speed + ".gcode";
             try
             {

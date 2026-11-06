@@ -1,8 +1,0 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <UseWindowsForms>true</UseWindowsForms>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\external\GerberTools\GerberLibrary.Core\GerberLibrary.Core.csproj" />
-  </ItemGroup>
-</Project>
