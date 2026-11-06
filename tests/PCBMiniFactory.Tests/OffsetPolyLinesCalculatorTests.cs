@@ -1,4 +1,5 @@
 using ClipperLib;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
@@ -56,6 +57,48 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(3, result.OffsetShapes.Count);
             var largest = result.OffsetShapes.First(s => s.Vertices.Min(v => v.X) < 10.5);
             Assert.Equal(10.25, largest.Vertices.Min(v => v.X), 3);
+        }
+
+        [Fact]
+        public void Positive_FillsLargeAreaCompletely()
+        {
+            // 40 mm bei 0,05 mm Linienbreite brauchen rund 400 Bahnen. Früher war nach 289 Schluss.
+            var result = OffsetPolyLinesCalculator.Positive(new Polygons { Square(10, 10, 40) }, 0.05f);
+
+            var innermost = result.OffsetShapes
+                .OrderBy(s => s.Vertices.Max(v => v.X) - s.Vertices.Min(v => v.X))
+                .First();
+            double innerWidth = innermost.Vertices.Max(v => v.X) - innermost.Vertices.Min(v => v.X);
+            Assert.True(innerWidth <= 0.2, $"Die Mitte bleibt ungefüllt, innerste Bahn ist {innerWidth} mm breit.");
+        }
+
+        [Fact]
+        public void Positive_ReversedPolygon_FillsLikeNormalPolygon()
+        {
+            // Clipper richtet die Polygone am untersten Polygon aus.
+            var reversed = Square(10, 10, 4);
+            reversed.Reverse();
+
+            var result = OffsetPolyLinesCalculator.Positive(new Polygons { reversed }, 0.25f);
+            var normal = OffsetPolyLinesCalculator.Positive(new Polygons { Square(10, 10, 4) }, 0.25f);
+
+            Assert.Equal(normal.OffsetShapes.Count, result.OffsetShapes.Count);
+        }
+
+        [Fact]
+        public void Positive_ZeroWidth_IsRejected()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OffsetPolyLinesCalculator.Positive(new Polygons { Square(10, 10, 4) }, 0f));
+        }
+
+        [Fact]
+        public void Negative_InvalidArguments_AreRejected()
+        {
+            var polygons = new Polygons { Square(10, 10, 4) };
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Negative(polygons, 0f, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Negative(polygons, 0.1f, -1));
         }
 
         [Fact]

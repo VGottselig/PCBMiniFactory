@@ -9,41 +9,73 @@ namespace PCBMiniFactory
 
     public class OffsetPolyLinesCalculator
     {
+        // Entspricht der Skalierung von PolyLine.toPolygon in GerberLibrary.
+        private const double ClipperUnitsPerMm = 1E5;
+
         public static PolyContainer Negative(Polygons unionPolygons, float width, int count)
         {
-            width = -Math.Abs(width);
-            return GetSortedOffsetPolyContainer(unionPolygons, width, count);
+            RequireWidth(width);
+            if (count < 0) throw new ArgumentOutOfRangeException(nameof(count), count, "Die Anzahl darf nicht negativ sein.");
+            return ToSortedContainer(GetOutwardShells(unionPolygons, Math.Abs(width), count));
         }
 
         public static PolyContainer Positive(Polygons polygons, float width)
         {
-            int count = -1;
-            width = Math.Abs(width);
-            return GetSortedOffsetPolyContainer(polygons, width, count);
+            RequireWidth(width);
+            return ToSortedContainer(GetInwardFill(polygons, Math.Abs(width)));
         }
 
-        private static PolyContainer GetSortedOffsetPolyContainer(Polygons polygons, float width, int count)
+        private static void RequireWidth(float width)
         {
-            if (polygons.Count == 0) return new PolyContainer();
-            List<Polygons> offsetPoly = GetOffsetShapes(polygons, width, count);
+            if (width == 0) throw new ArgumentOutOfRangeException(nameof(width), width, "Die Linienbreite darf nicht 0 sein.");
+        }
+
+        private static PolyContainer ToSortedContainer(List<Polygons> offsetPoly)
+        {
             if (offsetPoly.Count == 0) return new PolyContainer();
             Polygons offsetPolygons = SortByNearestStart(offsetPoly.SelectMany(p => p).ToList());
             Polygons outlinePolygons = SortByNearestStart(offsetPoly.First());
             return new PolyContainer() { Shapes = outlinePolygons.ToPolylines(), OffsetShapes = offsetPolygons.ToPolylines() };
         }
 
-        private static List<Polygons> GetOffsetShapes(Polygons unionPolygon, float offsetStep, int stepps = -1)
+        private static List<Polygons> GetOutwardShells(Polygons polygons, float width, int count)
         {
-            double offset = -offsetStep * 1E5;
-            var offsetPolyLines = new List<Polygons>();
-            while (stepps != 0 && stepps > -290)
+            var shells = new List<Polygons>();
+            double offset = width * ClipperUnitsPerMm;
+            for (int i = 0; i < count && polygons.Count > 0; i++)
             {
-                unionPolygon = Clipper.OffsetPolygons(unionPolygon, offset, JoinType.jtMiter);
-                if (unionPolygon.Count == 0) break;
-                offsetPolyLines.Add(unionPolygon);
-                stepps--;
+                polygons = Clipper.OffsetPolygons(polygons, offset, JoinType.jtMiter);
+                if (polygons.Count == 0) break;
+                shells.Add(polygons);
             }
-            return offsetPolyLines;
+            return shells;
+        }
+
+        private static List<Polygons> GetInwardFill(Polygons polygons, float width)
+        {
+            var shells = new List<Polygons>();
+            if (polygons.Count == 0) return shells;
+
+            double offset = -width * ClipperUnitsPerMm;
+            // Eine nach innen schrumpfende Fläche ist spätestens nach der halben Ausdehnung leer.
+            // Die Grenze schützt nur vor einer Endlosschleife, im Normalfall wird sie nicht erreicht.
+            int maxSteps = (int)Math.Ceiling(LargestExtent(polygons) / 2 / -offset) + 2;
+            while (true)
+            {
+                polygons = Clipper.OffsetPolygons(polygons, offset, JoinType.jtMiter);
+                if (polygons.Count == 0) return shells;
+                if (shells.Count >= maxSteps)
+                    throw new InvalidOperationException("Die Fläche wird beim Füllen nicht kleiner.");
+                shells.Add(polygons);
+            }
+        }
+
+        private static double LargestExtent(Polygons polygons)
+        {
+            var points = polygons.SelectMany(p => p).ToList();
+            return Math.Max(
+                points.Max(p => p.X) - points.Min(p => p.X),
+                points.Max(p => p.Y) - points.Min(p => p.Y));
         }
 
         private static Polygons SortByNearestStart(Polygons polygons)
