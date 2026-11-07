@@ -21,9 +21,8 @@ namespace PCBMiniFactory.Tests
 
         private static void AssertMatchesGolden(string goldenName, ToolpathSet toolpaths, int speed)
         {
-            var buffer = new GCodeBuffer();
-            LaserJob.Run(new GCodeMachine(MachineProfile.Default, buffer), toolpaths.Passes, speed);
-            Assert.Equal(File.ReadAllLines(TestData.Golden(goldenName)), buffer.Lines);
+            var file = GCodeFile.Build(MachineProfile.Default, m => LaserJob.Run(m, toolpaths.Passes, speed));
+            Assert.Equal(File.ReadAllLines(TestData.Golden(goldenName)), file.Lines);
         }
 
         [Fact]

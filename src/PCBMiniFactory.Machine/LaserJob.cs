@@ -29,7 +29,7 @@ namespace PCBMiniFactory.Machine
             IMotion motion = machine.Motion;
             bool laserOn = false;
             motion.SetFeed(machine.Profile.TravelFeed);
-            motion.MoveTo(pass.Points[0]);
+            motion.RapidTo(pass.Points[0]);
             motion.SetFeed(feed);
             for (int i = 1; i < pass.Points.Count; i++)
             {

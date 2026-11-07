@@ -21,7 +21,11 @@ namespace PCBMiniFactory.Machine
 
         void SetFeed(int mmPerMinute);
 
+        /// <summary>Arbeitsbewegung mit dem eingestellten Vorschub.</summary>
         void MoveTo(Point2D target);
+
+        /// <summary>Leerfahrt ohne Bearbeitung, je nach Maschine als Eilgang.</summary>
+        void RapidTo(Point2D target);
 
         void MoveZ(double z);
 

@@ -1,0 +1,104 @@
+using PCBMiniFactory.Core;
+using PCBMiniFactory.Machine;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Xunit;
+
+namespace PCBMiniFactory.Tests
+{
+    /// <summary>Prüft die Ausgabe gegen den Aufbau von Dateien aus Snapmaker Luban 4.15 für den A350T.</summary>
+    public class SnapmakerTests
+    {
+        private static readonly MachineProfile Snapmaker = MachineProfile.SnapmakerA350T;
+
+        private static readonly Polyline Square = new Polyline(new List<Point2D>
+        {
+            new Point2D(-10, -5), new Point2D(10, -5), new Point2D(10, 5), new Point2D(-10, 5), new Point2D(-10, -5),
+        });
+
+        private static GCodeFile LaserFile(MachineProfile profile) =>
+            GCodeFile.Build(profile, m => LaserJob.Run(m, new[] { Square }, 600));
+
+        private static GCodeFile DrillFile() =>
+            GCodeFile.Build(Snapmaker, m => DrillJob.Run(m, new[] { new Point2D(1, 2), new Point2D(-3, 4) },
+                new DrillSettings { ZeroZ = -1.6, MaterialHeight = 1.6, TravelHeight = 2, DrillDepth = 0.2 }));
+
+        private static string HeaderValue(GCodeFile file, string key) =>
+            file.Lines.Single(l => l.StartsWith(";" + key + ":")).Substring(key.Length + 2).Trim();
+
+        [Fact]
+        public void Laser_HasLubanHeader_WithCorrectValues()
+        {
+            var file = LaserFile(Snapmaker);
+
+            Assert.Equal(";Header Start", file.Lines[0]);
+            Assert.Contains(";Header End", file.Lines);
+            Assert.Equal("laser", HeaderValue(file, "header_type"));
+            Assert.Equal("levelOneLaserToolheadForSM2", HeaderValue(file, "tool_head"));
+            Assert.Equal(file.Lines.Count.ToString(CultureInfo.InvariantCulture), HeaderValue(file, "file_total_lines"));
+            Assert.Equal("-10", HeaderValue(file, "min_x(mm)"));
+            Assert.Equal("10", HeaderValue(file, "max_x(mm)"));
+            Assert.Equal("-5", HeaderValue(file, "min_y(mm)"));
+            Assert.Equal("5", HeaderValue(file, "max_y(mm)"));
+            Assert.Equal("600", HeaderValue(file, "work_speed(mm/minute)"));
+            Assert.Equal("3000", HeaderValue(file, "jog_speed(mm/minute)"));
+            Assert.Equal(".nc", file.Extension);
+            Assert.DoesNotContain(file.Lines, l => l.Contains('{'));
+        }
+
+        [Fact]
+        public void Laser_UsesSnapmakerCommands()
+        {
+            var lines = LaserFile(Snapmaker).Lines;
+
+            Assert.Contains("M2000 L23 P1", lines);
+            Assert.Contains("M3 P100 S255", lines);
+            Assert.Contains("M5", lines);
+            Assert.Contains("G0 X-10 Y-5", lines);
+            Assert.DoesNotContain(lines, l => l.StartsWith("G28") || l.StartsWith("M106") || l.StartsWith("M107") || l.StartsWith("M18"));
+        }
+
+        [Fact]
+        public void Laser_PowerPercent_FollowsPower()
+        {
+            var lines = LaserFile(Snapmaker with { LaserPower = 25 }).Lines;
+
+            Assert.Contains("M3 P10 S25", lines);
+        }
+
+        [Fact]
+        public void Laser_TravelIsRapid_AndCutIsLinear()
+        {
+            var lines = LaserFile(Snapmaker).Lines.ToList();
+
+            int rapid = lines.IndexOf("G0 X-10 Y-5");
+            int on = lines.IndexOf("M3 P100 S255");
+            int cut = lines.IndexOf("G1 X10 Y-5");
+            Assert.True(rapid >= 0 && rapid < on && on < cut);
+        }
+
+        [Fact]
+        public void Drill_HasCncHeader_AndSpindleCommands()
+        {
+            var file = DrillFile();
+
+            Assert.Equal("cnc", HeaderValue(file, "header_type"));
+            Assert.Equal("standardCNCToolheadForSM2", HeaderValue(file, "tool_head"));
+            Assert.Equal("-1.8", HeaderValue(file, "min_z(mm)"));
+            Assert.Equal(".cnc", file.Extension);
+            Assert.Contains("M3 P100", file.Lines);
+            Assert.Contains("G0 X1 Y2", file.Lines);
+            Assert.Contains("G1 Z-1.8", file.Lines);
+        }
+
+        [Fact]
+        public void DefaultProfile_HasNoHeader_AndKeepsExtension()
+        {
+            var file = LaserFile(MachineProfile.Default);
+
+            Assert.Equal("G90 ;Set to Absolute Positioning", file.Lines[0]);
+            Assert.Equal(".gcode", file.Extension);
+        }
+    }
+}

@@ -62,12 +62,11 @@ namespace PCBMiniFactoryGUI
 
         private void SaveGCode(int speed)
         {
-            var buffer = new GCodeBuffer();
-            LaserJob.Run(new GCodeMachine(_profile, buffer), _toolpaths.Passes, speed);
-            var gCodePath = @"D:\bottom_" + speed + ".gcode";
+            var file = GCodeFile.Build(_profile, machine => LaserJob.Run(machine, _toolpaths.Passes, speed));
+            var gCodePath = @"D:\bottom_" + speed + file.Extension;
             try
             {
-                buffer.SaveTo(gCodePath);
+                file.SaveTo(gCodePath);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {

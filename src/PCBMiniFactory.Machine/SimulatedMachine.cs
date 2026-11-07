@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>Eine Bewegung der simulierten Maschine, in Maschinenkoordinaten mit Werkzeugversatz.</summary>
-    public sealed record SimulatedMove(Point2D From, Point2D To, double Z, bool LaserOn, bool SpindleOn, Tool Tool, int Feed);
+    public sealed record SimulatedMove(Point2D From, Point2D To, double Z, bool LaserOn, bool SpindleOn, Tool Tool, int Feed, bool Rapid = false);
 
     /// <summary>Zeichnet alle Bewegungen und Schaltzustände auf, ohne G-Code zu erzeugen. Für Tests und Vorschau.</summary>
     public sealed class SimulatedMachine : IMachine
@@ -62,13 +62,17 @@ namespace PCBMiniFactory.Machine
 
             public void SetFeed(int mmPerMinute) => _feed = mmPerMinute;
 
-            public void MoveTo(Point2D target)
+            public void MoveTo(Point2D target) => Record(target, false);
+
+            public void RapidTo(Point2D target) => Record(target, true);
+
+            private void Record(Point2D target, bool rapid)
             {
                 if (target == Position) return;
                 Point2D offset = _machine.Profile.OffsetFor(_machine.ActiveTool);
                 var from = new Point2D(Position.X + offset.X, Position.Y + offset.Y);
                 var to = new Point2D(target.X + offset.X, target.Y + offset.Y);
-                _machine._moves.Add(new SimulatedMove(from, to, Z, _machine.LaserIsOn, _machine.SpindleIsOn, _machine.ActiveTool, _feed));
+                _machine._moves.Add(new SimulatedMove(from, to, Z, _machine.LaserIsOn, _machine.SpindleIsOn, _machine.ActiveTool, _feed, rapid));
                 Position = target;
             }
 

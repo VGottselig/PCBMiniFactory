@@ -58,7 +58,8 @@ namespace PCBMiniFactoryGUI
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12) };
             buttons.Children.Add(MakeButton("Laden …", (s, e) => LoadFromFile()));
             buttons.Children.Add(MakeButton("Speichern unter …", (s, e) => SaveToFile()));
-            buttons.Children.Add(MakeButton("Standard", (s, e) => Show(MachineProfile.Default)));
+            buttons.Children.Add(MakeButton("Vorlage Marlin", (s, e) => Show(MachineProfile.Default)));
+            buttons.Children.Add(MakeButton("Vorlage Snapmaker A350T", (s, e) => Show(MachineProfile.SnapmakerA350T)));
             var ok = MakeButton("OK", (s, e) => Accept());
             ok.IsDefault = true;
             buttons.Children.Add(ok);
@@ -102,7 +103,8 @@ namespace PCBMiniFactoryGUI
 
         private UIElement BuildTextEditor(PropertyInfo property)
         {
-            bool multiline = property.Name.EndsWith("Commands", StringComparison.Ordinal);
+            bool multiline = property.Name.EndsWith("Commands", StringComparison.Ordinal)
+                || property.Name.EndsWith("Header", StringComparison.Ordinal);
             var box = new TextBox
             {
                 FontFamily = new System.Windows.Media.FontFamily("Consolas"),

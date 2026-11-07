@@ -1,10 +1,43 @@
 using PCBMiniFactory.Core;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 
 namespace PCBMiniFactory.Machine
 {
+    /// <summary>Kennzahlen eines erzeugten Programms, in Maschinenkoordinaten mit Werkzeugversatz.</summary>
+    public sealed class GCodeStatistics
+    {
+        public double MinX { get; internal set; } = double.NaN;
+        public double MaxX { get; internal set; } = double.NaN;
+        public double MinY { get; internal set; } = double.NaN;
+        public double MaxY { get; internal set; } = double.NaN;
+        public double MinZ { get; internal set; } = double.NaN;
+        public double MaxZ { get; internal set; } = double.NaN;
+
+        /// <summary>Höchster Vorschub bei Arbeitsbewegungen.</summary>
+        public int WorkFeed { get; internal set; }
+
+        /// <summary>Höchster Vorschub bei Leerfahrten.</summary>
+        public int JogFeed { get; internal set; }
+
+        /// <summary>Grobe Laufzeit aus Weg, Vorschub und Wartezeiten, ohne Beschleunigung.</summary>
+        public double EstimatedSeconds { get; internal set; }
+
+        internal void AddXY(Point2D p)
+        {
+            MinX = double.IsNaN(MinX) ? p.X : Math.Min(MinX, p.X);
+            MaxX = double.IsNaN(MaxX) ? p.X : Math.Max(MaxX, p.X);
+            MinY = double.IsNaN(MinY) ? p.Y : Math.Min(MinY, p.Y);
+            MaxY = double.IsNaN(MaxY) ? p.Y : Math.Max(MaxY, p.Y);
+        }
+
+        internal void AddZ(double z)
+        {
+            MinZ = double.IsNaN(MinZ) ? z : Math.Min(MinZ, z);
+            MaxZ = double.IsNaN(MaxZ) ? z : Math.Max(MaxZ, z);
+        }
+    }
+
     /// <summary>Erzeugt G-Code aus den Befehlsvorlagen eines <see cref="MachineProfile"/>.</summary>
     public sealed class GCodeMachine : IMachine
     {
@@ -32,29 +65,45 @@ namespace PCBMiniFactory.Machine
 
         public Tool ActiveTool { get; private set; }
 
+        public GCodeStatistics Statistics { get; } = new GCodeStatistics();
+
+        /// <summary>Laserleistung in Prozent von 255, für den Platzhalter {pct}.</summary>
+        public int LaserPowerPercent => (int)Math.Round(Profile.LaserPower * 100.0 / 255.0, MidpointRounding.AwayFromZero);
+
         public void SelectTool(Tool tool)
         {
             if (tool == ActiveTool) return;
             ActiveTool = tool;
-            if (tool != Tool.None && !string.IsNullOrWhiteSpace(Profile.ToolChangeCommand))
+            if (tool == Tool.None) return;
+            if (!string.IsNullOrWhiteSpace(Profile.ToolChangeCommand))
             {
                 _motion.WaitForMoves();
                 Emit(Profile.ToolChangeCommand, ("tool", ToolName(tool)));
             }
+            Emit(Profile.StartCommandsFor(tool));
         }
 
         /// <summary>Setzt die Platzhalter ein und gibt jede nicht leere Zeile aus.</summary>
         private void Emit(string template, params (string Name, string Value)[] values)
         {
-            if (string.IsNullOrEmpty(template)) return;
+            foreach (var line in Render(template, values))
+                _sink.Write(line);
+        }
+
+        /// <summary>Setzt Platzhalter in eine Vorlage ein. Leere Zeilen entfallen.</summary>
+        public static System.Collections.Generic.List<string> Render(string template, params (string Name, string Value)[] values)
+        {
+            var lines = new System.Collections.Generic.List<string>();
+            if (string.IsNullOrEmpty(template)) return lines;
             foreach (var rawLine in template.Split('\n'))
             {
                 string line = rawLine.TrimEnd('\r');
                 foreach (var (name, value) in values)
                     line = line.Replace("{" + name + "}", value);
                 if (line.Trim().Length > 0)
-                    _sink.Write(line);
+                    lines.Add(line);
             }
+            return lines;
         }
 
         private int Decimals => Profile.CoordinateDecimals ?? DefaultDecimals;
@@ -74,6 +123,7 @@ namespace PCBMiniFactory.Machine
         private sealed class GCodeMotion : IMotion
         {
             private readonly GCodeMachine _machine;
+            private int _feed;
 
             public GCodeMotion(GCodeMachine machine)
             {
@@ -86,24 +136,56 @@ namespace PCBMiniFactory.Machine
 
             public void Initialize() => _machine.Emit(_machine.Profile.StartCommands);
 
-            public void SetFeed(int mmPerMinute) => _machine.Emit(_machine.Profile.FeedCommand, ("f", Integer(mmPerMinute)));
+            public void SetFeed(int mmPerMinute)
+            {
+                _feed = mmPerMinute;
+                _machine.Emit(_machine.Profile.FeedCommand, ("f", Integer(mmPerMinute)));
+            }
 
-            public void MoveTo(Point2D target)
+            public void MoveTo(Point2D target) => Move(target, _machine.Profile.MoveCommand, false);
+
+            public void RapidTo(Point2D target)
+            {
+                string template = string.IsNullOrWhiteSpace(_machine.Profile.RapidMoveCommand)
+                    ? _machine.Profile.MoveCommand
+                    : _machine.Profile.RapidMoveCommand;
+                Move(target, template, true);
+            }
+
+            private void Move(Point2D target, string template, bool rapid)
             {
                 int decimals = _machine.Decimals;
                 var rounded = new Point2D(Math.Round(target.X, decimals), Math.Round(target.Y, decimals));
                 if (rounded == Position) return;
                 Point2D offset = _machine.Profile.OffsetFor(_machine.ActiveTool);
-                _machine.Emit(_machine.Profile.MoveCommand,
-                    ("x", _machine.Number(rounded.X + offset.X)),
-                    ("y", _machine.Number(rounded.Y + offset.Y)));
+                var machineTarget = new Point2D(rounded.X + offset.X, rounded.Y + offset.Y);
+                _machine.Emit(template,
+                    ("x", _machine.Number(machineTarget.X)),
+                    ("y", _machine.Number(machineTarget.Y)));
+                Track(Position, rounded, machineTarget, rapid);
                 Position = rounded;
+            }
+
+            private void Track(Point2D from, Point2D to, Point2D machineTarget, bool rapid)
+            {
+                var stats = _machine.Statistics;
+                stats.AddXY(machineTarget);
+                if (rapid) stats.JogFeed = Math.Max(stats.JogFeed, _feed);
+                else stats.WorkFeed = Math.Max(stats.WorkFeed, _feed);
+                if (_feed > 0)
+                {
+                    double dx = to.X - from.X;
+                    double dy = to.Y - from.Y;
+                    stats.EstimatedSeconds += Math.Sqrt(dx * dx + dy * dy) / _feed * 60.0;
+                }
             }
 
             public void MoveZ(double z)
             {
                 _machine.Emit(_machine.Profile.MoveZCommand, ("z", z.ToString(CultureInfo.InvariantCulture)));
                 WaitForMoves();
+                if (_feed > 0) _machine.Statistics.EstimatedSeconds += Math.Abs(z - Z) / _feed * 60.0;
+                _machine.Statistics.AddZ(z);
                 Z = z;
             }
 
@@ -121,7 +203,11 @@ namespace PCBMiniFactory.Machine
                 Z = 0;
             }
 
-            public void Dwell(int milliseconds) => _machine.Emit(_machine.Profile.DwellCommand, ("ms", Integer(milliseconds)));
+            public void Dwell(int milliseconds)
+            {
+                _machine.Emit(_machine.Profile.DwellCommand, ("ms", Integer(milliseconds)));
+                _machine.Statistics.EstimatedSeconds += milliseconds / 1000.0;
+            }
 
             public void WaitForMoves() => _machine.Emit(_machine.Profile.WaitForMovesCommand);
 
@@ -140,15 +226,19 @@ namespace PCBMiniFactory.Machine
             public void On()
             {
                 _machine.Motion.WaitForMoves();
-                _machine.Emit(_machine.Profile.LaserOnCommand, ("s", Integer(_machine.Profile.LaserPower)));
-                _machine.Motion.Dwell(_machine.Profile.LaserOnDelayMs);
+                _machine.Emit(_machine.Profile.LaserOnCommand,
+                    ("s", Integer(_machine.Profile.LaserPower)),
+                    ("pct", Integer(_machine.LaserPowerPercent)));
+                if (_machine.Profile.LaserOnDelayMs > 0)
+                    _machine.Motion.Dwell(_machine.Profile.LaserOnDelayMs);
             }
 
             public void Off()
             {
                 _machine.Motion.WaitForMoves();
                 _machine.Emit(_machine.Profile.LaserOffCommand);
-                _machine.Motion.Dwell(_machine.Profile.LaserOffDelayMs);
+                if (_machine.Profile.LaserOffDelayMs > 0)
+                    _machine.Motion.Dwell(_machine.Profile.LaserOffDelayMs);
             }
         }
 

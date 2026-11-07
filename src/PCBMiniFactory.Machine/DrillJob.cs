@@ -44,7 +44,7 @@ namespace PCBMiniFactory.Machine
             {
                 if (motion.Z < travelZ)
                     motion.MoveZ(travelZ);
-                motion.MoveTo(new Point2D(hole.X + settings.Origin.X, hole.Y + settings.Origin.Y));
+                motion.RapidTo(new Point2D(hole.X + settings.Origin.X, hole.Y + settings.Origin.Y));
                 motion.SetFeed(settings.PlungeFeed);
                 motion.MoveZ(drillZ);
                 motion.SetFeed(settings.TravelFeed);
