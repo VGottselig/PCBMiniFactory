@@ -5,10 +5,10 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\GCodeGenerator\GCodeGenerator.csproj" />
     <ProjectReference Include="..\GdiRender\GdiRender.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Import\PCBMiniFactory.Import.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Machine\PCBMiniFactory.Machine.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Toolpath\PCBMiniFactory.Toolpath.csproj" />
   </ItemGroup>
 </Project>

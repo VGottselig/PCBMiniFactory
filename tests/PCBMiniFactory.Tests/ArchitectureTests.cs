@@ -1,5 +1,5 @@
-using GCodeGenerator;
 using PCBMiniFactory.Core;
+using PCBMiniFactory.Machine;
 using System.Linq;
 using System.Reflection;
 using Xunit;
@@ -19,9 +19,13 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public void GCodeGenerator_HasNoGerberLibraryReference()
+        public void Machine_KnowsOnlyCore()
         {
-            Assert.DoesNotContain("GerberLibrary.Core", ReferencedNames(typeof(LaserGCodeWriter).Assembly));
+            var names = ReferencedNames(typeof(IMachine).Assembly);
+
+            Assert.DoesNotContain("GerberLibrary.Core", names);
+            Assert.DoesNotContain("PCBMiniFactory.Import", names);
+            Assert.DoesNotContain("PCBMiniFactory.Toolpath", names);
         }
     }
 }

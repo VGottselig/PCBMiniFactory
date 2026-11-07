@@ -1,6 +1,6 @@
-using GCodeGenerator;
 using PCBMiniFactory.Core;
 using PCBMiniFactory.Import;
+using PCBMiniFactory.Machine;
 using PCBMiniFactory.Toolpath;
 using System.IO;
 using Xunit;
@@ -21,8 +21,9 @@ namespace PCBMiniFactory.Tests
 
         private static void AssertMatchesGolden(string goldenName, ToolpathSet toolpaths, int speed)
         {
-            var actual = LaserGCodeWriter.Create(toolpaths.Passes, speed).GCode;
-            Assert.Equal(File.ReadAllLines(TestData.Golden(goldenName)), actual);
+            var buffer = new GCodeBuffer();
+            LaserJob.Run(new MarlinMachine(MachineProfile.Default, buffer), toolpaths.Passes, speed);
+            Assert.Equal(File.ReadAllLines(TestData.Golden(goldenName)), buffer.Lines);
         }
 
         [Fact]

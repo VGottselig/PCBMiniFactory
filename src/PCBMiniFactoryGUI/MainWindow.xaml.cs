@@ -1,6 +1,6 @@
-using GCodeGenerator;
 using PCBMiniFactory.Core;
 using PCBMiniFactory.Import;
+using PCBMiniFactory.Machine;
 using PCBMiniFactory.Toolpath;
 using System;
 using System.IO;
@@ -39,11 +39,12 @@ namespace PCBMiniFactoryGUI
 
         private void SaveGCode(ToolpathSet toolpaths, int speed)
         {
-            var generator = LaserGCodeWriter.Create(toolpaths.Passes, speed);
+            var buffer = new GCodeBuffer();
+            LaserJob.Run(new MarlinMachine(MachineProfile.Default, buffer), toolpaths.Passes, speed);
             var gCodePath = @"D:\bottom_" + speed + ".gcode";
             try
             {
-                generator.Save(gCodePath);
+                buffer.SaveTo(gCodePath);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
