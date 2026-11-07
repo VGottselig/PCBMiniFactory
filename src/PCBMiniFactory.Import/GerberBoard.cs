@@ -9,6 +9,7 @@ using System.Linq;
 using GBoardLayer = GerberLibrary.Core.BoardLayer;
 using GBoardSide = GerberLibrary.Core.BoardSide;
 using GerberSet = GerberLibrary.Core.GerberSet;
+using ParsedGerber = GerberLibrary.Core.ParsedGerber;
 
 namespace PCBMiniFactory.Import
 {
@@ -47,13 +48,94 @@ namespace PCBMiniFactory.Import
         {
             var copper = _set.PLSs.First(l => l.Layer == GBoardLayer.Copper && ToBoardSide(l.Side) == side).DisplayShapes;
             ClipperPolygons polygons = Union(copper);
-            var drills = _set.PLSs.FirstOrDefault(l => l.Layer == GBoardLayer.Drill && l.Side == GBoardSide.Both);
-            if (drills != null)
+            foreach (var drills in DrillLayers())
             {
                 polygons.AddRange(drills.DisplayShapes.Select(s => ToClipper(s, true)));
             }
             return ClipperConversion.ToPolygons(polygons);
         }
+
+        /// <summary>Vereinte Flächen einer Lage, leer wenn es die Lage nicht gibt. Bei der Lötstoppmaske sind das die Öffnungen.</summary>
+        public IReadOnlyList<Polygon> GetLayerPolygons(LayerKind kind, BoardSide side)
+        {
+            if (kind == LayerKind.Copper)
+                return HasLayer(kind, side) ? GetCopperPolygons(side) : Array.Empty<Polygon>();
+            if (kind == LayerKind.Outline)
+                return GetOutline();
+            var shapes = _set.PLSs
+                .Where(l => ToLayerKind(l.Layer) == kind && ToBoardSide(l.Side) == side)
+                .SelectMany(l => l.DisplayShapes)
+                .Where(s => s.Vertices.Count >= 3)
+                .ToList();
+            return shapes.Count == 0 ? Array.Empty<Polygon>() : ClipperConversion.ToPolygons(Union(shapes));
+        }
+
+        /// <summary>Platinenkontur mit Aussparungen als Löchern, leer wenn keine Konturlage vorhanden ist.</summary>
+        public IReadOnlyList<Polygon> GetOutline()
+        {
+            var shapes = _set.PLSs
+                .Where(l => (l.Layer == GBoardLayer.Outline || l.Layer == GBoardLayer.Mill) && !l.Generated)
+                .SelectMany(l => l.DisplayShapes)
+                .Where(s => s.Vertices.Count >= 3)
+                .Select(s => s.toPolygon())
+                .ToList();
+            if (shapes.Count == 0) return Array.Empty<Polygon>();
+            // Gerade/ungerade: Die äußere Kontur ist Fläche, eine Kontur darin ein Ausschnitt.
+            var clipper = new Clipper();
+            clipper.AddPolygons(shapes, PolyType.ptSubject);
+            var result = new ClipperPolygons();
+            clipper.Execute(ClipType.ctUnion, result, PolyFillType.pftEvenOdd, PolyFillType.pftEvenOdd);
+            return ClipperConversion.ToPolygons(result);
+        }
+
+        /// <summary>Alle Bohrungen aus den Bohrdateien. Langlöcher werden als Bohrung in ihrer Mitte geliefert.</summary>
+        public IReadOnlyList<Drill> GetDrills()
+        {
+            var drills = new List<Drill>();
+            foreach (var layer in DrillLayers())
+            {
+                foreach (var shape in layer.DisplayShapes)
+                {
+                    var v = shape.Vertices;
+                    if (v.Count == 0) continue;
+                    // Die Bohrungen liegen als Kreis-Polygone vor; der letzte Punkt wiederholt beim Schließen den ersten.
+                    int n = v.Count > 1 && v[0].X == v[^1].X && v[0].Y == v[^1].Y ? v.Count - 1 : v.Count;
+                    double cx = 0, cy = 0;
+                    for (int i = 0; i < n; i++) { cx += v[i].X; cy += v[i].Y; }
+                    cx /= n;
+                    cy /= n;
+                    double r = 0;
+                    for (int i = 0; i < n; i++) r = Math.Max(r, Math.Sqrt((v[i].X - cx) * (v[i].X - cx) + (v[i].Y - cy) * (v[i].Y - cy)));
+                    drills.Add(new Drill(new Point2D(cx, cy), Math.Round(2 * r, 3)));
+                }
+            }
+            return drills;
+        }
+
+        /// <summary>Liest alle Lagen in ein von GerberLibrary unabhängiges Modell.</summary>
+        public BoardData ToBoardData(string name = null)
+        {
+            var layers = new Dictionary<(LayerKind, BoardSide), IReadOnlyList<Polygon>>();
+            foreach (var kind in new[] { LayerKind.Copper, LayerKind.SolderMask, LayerKind.Silk })
+            {
+                foreach (var side in new[] { BoardSide.Top, BoardSide.Bottom })
+                {
+                    var polygons = GetLayerPolygons(kind, side);
+                    if (polygons.Count > 0) layers[(kind, side)] = polygons;
+                }
+            }
+            return new BoardData(name ?? "", layers, GetDrills(), GetOutline());
+        }
+
+        /// <summary>Lädt Gerber-Daten und liest sie in ein <see cref="BoardData"/>.</summary>
+        public static BoardData LoadBoardData(string path, Action<string> log = null)
+        {
+            string name = Path.GetFileNameWithoutExtension(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            return Load(path, log).ToBoardData(name);
+        }
+
+        private IEnumerable<ParsedGerber> DrillLayers() =>
+            _set.PLSs.Where(l => l.Layer == GBoardLayer.Drill && l.Side == GBoardSide.Both);
 
         private static ClipperPolygons Union(List<PolyLine> shapes)
         {

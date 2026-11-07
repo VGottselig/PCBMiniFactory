@@ -28,17 +28,35 @@ namespace PCBMiniFactory.Toolpath
             return ToSortedSet(GetInwardFill(ToClipper(polygons), Math.Abs(width)));
         }
 
+        /// <summary>
+        /// Füllt die Polygone mit Bahnen der Breite <paramref name="width"/>, sodass die Linienkante genau auf der
+        /// Kontur liegt: die erste Bahn um die halbe Breite nach innen, jede weitere um eine Breite.
+        /// Bereiche schmaler als eine Linienbreite entfallen.
+        /// </summary>
+        public static ToolpathSet Fill(IReadOnlyList<Polygon> polygons, double width)
+        {
+            RequireWidth((float)width);
+            var clipperPolygons = ToClipper(polygons);
+            if (clipperPolygons.Count == 0) return new ToolpathSet();
+            double w = Math.Abs(width);
+            var first = Clipper.OffsetPolygons(clipperPolygons, -w / 2 * ClipperUnitsPerMm, JoinType.jtMiter);
+            if (first.Count == 0) return new ToolpathSet();
+            var shells = new List<ClipperPolygons> { first };
+            shells.AddRange(GetInwardFill(first, (float)w));
+            return ToSortedSet(shells, exact: true);
+        }
+
         private static void RequireWidth(float width)
         {
             if (width == 0) throw new ArgumentOutOfRangeException(nameof(width), width, "Die Linienbreite darf nicht 0 sein.");
         }
 
-        private static ToolpathSet ToSortedSet(List<ClipperPolygons> shells)
+        private static ToolpathSet ToSortedSet(List<ClipperPolygons> shells, bool exact = false)
         {
             if (shells.Count == 0) return new ToolpathSet();
             ClipperPolygons passes = SortByNearestStart(shells.SelectMany(p => p).ToList());
             ClipperPolygons outlines = SortByNearestStart(shells.First());
-            return new ToolpathSet { Outlines = ToPolylines(outlines), Passes = ToPolylines(passes) };
+            return new ToolpathSet { Outlines = ToPolylines(outlines, exact), Passes = ToPolylines(passes, exact) };
         }
 
         private static List<ClipperPolygons> GetOutwardShells(ClipperPolygons polygons, float width, int count)
@@ -120,16 +138,20 @@ namespace PCBMiniFactory.Toolpath
                 .ToList();
         }
 
-        private static List<Polyline> ToPolylines(ClipperPolygons polygons)
+        private static List<Polyline> ToPolylines(ClipperPolygons polygons, bool exact)
         {
-            return polygons.Select(ToPolyline).ToList();
+            return polygons.Select(p => ToPolyline(p, exact)).ToList();
         }
 
-        private static Polyline ToPolyline(List<IntPoint> polygon)
+        private static Polyline ToPolyline(List<IntPoint> polygon, bool exact)
         {
-            // Die Division über float entspricht dem bisherigen Verhalten und bestimmt die Werte im G-Code.
-            // Siehe TODO.md: Sie kostet bei 100 mm rund 8 µm Genauigkeit.
-            var points = polygon.Select(p => new Point2D(p.X / 100000.0f, p.Y / 100000.0f)).ToList();
+            // Die Division über float entspricht dem bisherigen Verhalten von Negative und Positive und bestimmt
+            // dort die Werte im G-Code. Siehe TODO.md: Sie kostet bei 100 mm rund 8 µm Genauigkeit.
+            // Neue Verfahren rechnen genau.
+            var points = polygon.Select(p => exact
+                    ? new Point2D(p.X / ClipperUnitsPerMm, p.Y / ClipperUnitsPerMm)
+                    : new Point2D(p.X / 100000.0f, p.Y / 100000.0f))
+                .ToList();
             if (points.Count > 0 && points[^1] != points[0]) points.Add(points[0]);
             return new Polyline(points);
         }

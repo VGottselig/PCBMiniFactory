@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Machine\PCBMiniFactory.Machine.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Toolpath\PCBMiniFactory.Toolpath.csproj" />
+  </ItemGroup>
+</Project>

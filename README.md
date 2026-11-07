@@ -1,6 +1,35 @@
 # PCBMiniFactory
 
-Erzeugt aus Gerber- und SVG-Dateien G-Code für eine Marlin-Maschine mit Laser.
+Erzeugt aus Gerber- und SVG-Dateien G-Code für Laser und Bohr-/Fräsmotor, z. B. für einen Marlin-Umbau oder den Snapmaker A350T.
+
+## Bedienung
+
+1. **Gerber öffnen …**: eine ZIP-Datei oder eine beliebige Datei aus dem Gerber-Ordner wählen. Ziehen und Ablegen auf das Fenster geht auch.
+   Die zuletzt geöffnete Platine wird beim nächsten Start wieder geladen.
+2. Links stehen die Schritte, die sich aus den vorhandenen Lagen ergeben, in der Reihenfolge der Bearbeitung:
+   Kupfer, Lötstoppmaske und Beschriftung je Seite, Bohren, Ausschneiden mit Haltestegen.
+   Darüber die Vorbereitung: Stiftlöcher in den Tisch (einmalig) und Rohling vorbohren.
+3. Ein Schritt zeigt in der Mitte die Bahnen in echter Linienbreite und rechts seine Einstellungen samt Hinweis, was an der Maschine zu tun ist.
+   Änderungen werden sofort neu berechnet.
+4. **Alle aktiven Schritte speichern …** schreibt je Schritt eine Datei, z. B. `01_Kupfer_oben.gcode`. Die Endung kommt aus dem Maschinenprofil.
+
+Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben gespeichert, unter `%APPDATA%\PCBMiniFactory`:
+`process.json` (Einstellungen der Schritte, Häkchen, Rohling), `ui.json` (letzte Platine, Speicherordner je Platine, Fensterlage),
+`machines\*.json` und `settings.json` (Maschinen und Auswahl).
+
+### Passstifte und doppelseitige Platinen
+
+Die Passstifte sitzen fest im Tisch, auf einer Achse parallel zu Y und symmetrisch um eine Mitte. Mitte, Stiftabstände,
+Durchmesser und Rohlingsgrößen stehen im Maschinenprofil (Gruppe „Passstifte“).
+
+- **Stiftlöcher in den Tisch**: einmal bohren und die Stifte einsetzen. Dann sitzen sie genau an den Koordinaten aus dem Profil.
+- **Rohling vorbohren**: Rohling an einer freien Stelle ausrichten und festklemmen. Die CNC bohrt Löcher für alle Stifte unter ihm.
+  Es kommt auf den Lochabstand an, nicht auf die genaue Mitte.
+- Beim Öffnen einer Platine wird der kleinste passende Rohling gewählt, bei Bedarf gedreht. Eine eigene Wahl bleibt, solange die Platine passt.
+- Die Platine liegt mittig zwischen den Stiften. Die Unterseite wird an der Stiftachse gespiegelt; zum Wenden den Rohling
+  links-rechts umdrehen und wieder auf dieselben Stifte legen.
+- Ausschneiden lässt Haltestege als Sollbruchstellen stehen; Anzahl, Breite und Reststärke sind einstellbar.
+- Ein Versatz zwischen Werkzeug und Stiftachse wirkt sich beim Wenden doppelt aus; den Werkzeugversatz im Profil genau einmessen.
 
 ## Voraussetzungen
 

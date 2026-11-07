@@ -130,6 +130,22 @@ namespace PCBMiniFactory.Machine
         [Description("Versatz der Spindel gegenüber den Werkstückkoordinaten in mm.")]
         public Point2D SpindleOffset { get; init; }
 
+        [Category("Passstifte"), DisplayName("Mitte der Stifte")]
+        [Description("Koordinate im G-Code, um die die Stifte symmetrisch sitzen. Die Stifte liegen auf einer Achse parallel zu Y; an ihr wird die Unterseite gespiegelt und die Platine zentriert.")]
+        public Point2D PinCenter { get; init; } = new Point2D(175, 175);
+
+        [Category("Passstifte"), DisplayName("Stiftabstände")]
+        [Description("Abstand je Stiftpaar in mm, mehrere mit Semikolon getrennt, z. B. \"90; 150\". Jeder Rohling bekommt Löcher für alle Stifte, die unter ihm liegen.")]
+        public string PinSpacings { get; init; } = "90";
+
+        [Category("Passstifte"), DisplayName("Stiftdurchmesser")]
+        [Description("mm")]
+        public double PinDiameter { get; init; } = 3.0;
+
+        [Category("Passstifte"), DisplayName("Rohlinge")]
+        [Description("Breite quer zur Achse × Länge entlang der Achse in mm, mit Semikolon getrennt, z. B. \"160 x 100; 80 x 100\".")]
+        public string BlankSizes { get; init; } = "160 x 100; 80 x 100; 50 x 160";
+
         public Point2D OffsetFor(Tool tool) => tool switch
         {
             Tool.Laser => LaserOffset,
@@ -218,6 +234,8 @@ namespace PCBMiniFactory.Machine
             SpindleOnCommand = "M3 P100",
             SpindleOffCommand = "M5",
             SpindleSpinUpMs = 2000,
+            // Der Nullpunkt wird am Gerät gesetzt: am einfachsten genau auf die Mitte der Stifte.
+            PinCenter = new Point2D(0, 0),
         };
     }
 }

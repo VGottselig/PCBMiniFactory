@@ -27,5 +27,14 @@ namespace PCBMiniFactory.Tests
             Assert.DoesNotContain("PCBMiniFactory.Import", names);
             Assert.DoesNotContain("PCBMiniFactory.Toolpath", names);
         }
+
+        [Fact]
+        public void Workflow_DoesNotKnowGerberFiles()
+        {
+            var names = ReferencedNames(typeof(PCBMiniFactory.Workflow.ProcessPlan).Assembly);
+
+            Assert.DoesNotContain("GerberLibrary.Core", names);
+            Assert.DoesNotContain("PCBMiniFactory.Import", names);
+        }
     }
 }

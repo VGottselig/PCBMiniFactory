@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\PCBMiniFactory.Import\PCBMiniFactory.Import.csproj" />
     <ProjectReference Include="..\..\src\PCBMiniFactory.Machine\PCBMiniFactory.Machine.csproj" />
     <ProjectReference Include="..\..\src\PCBMiniFactory.Toolpath\PCBMiniFactory.Toolpath.csproj" />
+    <ProjectReference Include="..\..\src\PCBMiniFactory.Workflow\PCBMiniFactory.Workflow.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />

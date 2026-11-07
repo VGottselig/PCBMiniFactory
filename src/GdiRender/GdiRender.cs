@@ -1,228 +1,263 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Drawing;
-using System.Data;
+using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using PCBMiniFactory.Core;
 
 namespace GdiRender
 {
-    
-    class ColoredPolyLines
+    /// <summary>
+    /// Zeigt Linienzüge und Bohrungen in Millimetern. Mausrad zoomt um den Mauszeiger, Ziehen verschiebt,
+    /// Doppelklick passt die Ansicht wieder ein.
+    /// </summary>
+    public partial class GdiRenderControl : UserControl
     {
-        public IReadOnlyList<Polyline> PolyLines { get; set; }
-        public Color Color { get; set; }
-    }
-    public partial class GdiRenderControl: UserControl
-    {
-        List<ColoredPolyLines> _coloredPolyLines;
-        float _scale;
-        private MouseEventArgs _mouseLocation;
-        private float _mouseX;
-        private float _mouseY;
-        private float _centerX;
-        private float _centerY;
-        private MouseEventArgs _mouseDragStart;
+        private sealed class Layer
+        {
+            public IReadOnlyList<Polyline> Lines = Array.Empty<Polyline>();
+            public IReadOnlyList<Drill> Holes = Array.Empty<Drill>();
+            public Color Color;
+            public float WidthMm;
+        }
+
+        private readonly List<Layer> _layers = new List<Layer>();
+        private float _scale = 10;
+        private double _centerX;
+        private double _centerY;
+        private Point? _dragStart;
+        private double _dragCenterX;
+        private double _dragCenterY;
+        private Point2D _mouse;
+        private Bounds2D _fitBounds = Bounds2D.Empty;
 
         public GdiRenderControl()
         {
             InitializeComponent();
-            _coloredPolyLines = new List<ColoredPolyLines>();
-            MouseWheel += GdiRenderControl_MouseWheel;
-            MouseMove += GdiRenderControl_MouseMove;
-            MouseDown += GdiRenderControl_MouseDown;
-            MouseUp += GdiRenderControl_MouseUp;
-            KeyDown += GdiRenderControl_KeyDown;
-            KeyUp += GdiRenderControl_KeyUp;
-            Load += GdiRenderControl_Load;
-            _scale = 10;
-            
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.FromArgb(24, 26, 30);
+            MouseWheel += OnWheel;
+            MouseMove += OnMove;
+            MouseDown += (s, e) => { _dragStart = e.Location; _dragCenterX = _centerX; _dragCenterY = _centerY; Cursor = Cursors.SizeAll; };
+            MouseUp += (s, e) => { _dragStart = null; Cursor = Cursors.Default; };
+            DoubleClick += (s, e) => ZoomToFit();
         }
 
-        private void GdiRenderControl_KeyUp(object sender, KeyEventArgs e)
+        private readonly List<(string Text, Color Color)> _legend = new List<(string, Color)>();
+
+        /// <summary>Text, der angezeigt wird, solange nichts zu sehen ist.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public string EmptyText { get; set; } = "";
+
+        public void ClearLayers()
         {
-            Refresh();
+            _layers.Clear();
+            _legend.Clear();
+            Invalidate();
         }
 
-        private void GdiRenderControl_KeyDown(object sender, KeyEventArgs e)
+        /// <summary>Eintrag der Legende oben links.</summary>
+        public void AddLegend(string text, Color color)
         {
-            Refresh();
+            _legend.Add((text, color));
+            Invalidate();
         }
 
-        private void GdiRenderControl_Load(object sender, EventArgs e)
+        /// <summary>Fügt Linienzüge hinzu. Eine Breite in mm zeigt die Linie in echter Breite, 0 als feine Linie.</summary>
+        public void AddPolylines(IReadOnlyList<Polyline> polyLines, Color color, float widthMm = 0)
         {
-            _centerX = Width / _scale * 0.5f;
-            _centerY = Height / _scale * 0.5f;
+            _layers.Add(new Layer { Lines = polyLines ?? Array.Empty<Polyline>(), Color = color, WidthMm = widthMm });
+            Invalidate();
         }
 
-        private void GdiRenderControl_MouseUp(object sender, MouseEventArgs e)
+        public void AddHoles(IReadOnlyList<Drill> holes, Color color)
         {
-            if(_mouseDragStart != null)
+            _layers.Add(new Layer { Holes = holes ?? Array.Empty<Drill>(), Color = color });
+            Invalidate();
+        }
+
+        /// <summary>Passt die Ansicht auf den Bereich ein und merkt ihn sich für den Doppelklick.</summary>
+        public void ZoomToFit(Bounds2D bounds)
+        {
+            _fitBounds = bounds;
+            ZoomToFit();
+        }
+
+        public void ZoomToFit()
+        {
+            if (_fitBounds.IsEmpty || Width < 10 || Height < 10) { Invalidate(); return; }
+            double w = Math.Max(_fitBounds.Width, 1), h = Math.Max(_fitBounds.Height, 1);
+            _scale = (float)Math.Min((Width - 60) / w, (Height - 60) / h);
+            if (_scale <= 0) _scale = 1;
+            _centerX = _fitBounds.Center.X;
+            _centerY = _fitBounds.Center.Y;
+            Invalidate();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            ZoomToFit();
+        }
+
+        private void OnWheel(object sender, MouseEventArgs e)
+        {
+            Point2D before = ToWorld(e.Location);
+            _scale *= e.Delta > 0 ? 1.25f : 0.8f;
+            _scale = Math.Clamp(_scale, 0.2f, 5000f);
+            Point2D after = ToWorld(e.Location);
+            _centerX += before.X - after.X;
+            _centerY += before.Y - after.Y;
+            Invalidate();
+        }
+
+        private void OnMove(object sender, MouseEventArgs e)
+        {
+            if (_dragStart is Point start)
             {
-                _centerX -= GetDragDX();
-                _centerY -= GetDragDY();
+                _centerX = _dragCenterX - (e.X - start.X) / _scale;
+                _centerY = _dragCenterY + (e.Y - start.Y) / _scale;
             }
-            _mouseDragStart = null;
+            _mouse = ToWorld(e.Location);
+            Invalidate();
         }
 
-        private float GetDragDX()
-        {
-            if (_mouseDragStart == null)
-                return 0;
-            return XFromPixels(_mouseLocation.X) - XFromPixels(_mouseDragStart.X);
-        }
+        private Point2D ToWorld(Point p) =>
+            new Point2D(_centerX + (p.X - Width / 2.0) / _scale, _centerY - (p.Y - Height / 2.0) / _scale);
 
-        private float GetDragDY()
-        {
-            if (_mouseDragStart == null)
-                return 0;
-            return YFromPixels(_mouseLocation.Y) - YFromPixels(_mouseDragStart.Y);
-        }
-
-        private void GdiRenderControl_MouseDown(object sender, MouseEventArgs e)
-        {
-            _mouseDragStart = e;
-        }
-
-        private void GdiRenderControl_MouseMove(object sender, MouseEventArgs e)
-        {
-            var g = CreateGraphics();
-            _mouseLocation = e;
-            _mouseX = XFromPixels(e.X);
-            _mouseY = YFromPixels(e.Y);
-            if (_mouseDragStart != null)
-                Refresh();
-            DrawMouseCoordinates(g);
-        }
-
-        private void DrawMouseCoordinates(Graphics g)
-        {
-            var rectW = 100;
-            var rectH = 40;
-            var infoX = Width - rectW;
-            g.FillRectangle(Brushes.Black, infoX, 0, rectW, rectH);
-            g.DrawString("X: " + _mouseX.ToString(), Font, Brushes.Gray, infoX, 0);
-            g.DrawString("Y: " + _mouseY.ToString(), Font, Brushes.Gray, infoX, Font.Height);
-        }
-
-        private void GdiRenderControl_MouseWheel(object sender, MouseEventArgs e)
-        {
-            float step = 0.75f;
-            if (e.Delta > 0)
-                _scale /= step;
-            else
-                _scale *= step;
-            _centerX = _mouseX - (e.X - Width / 2) / _scale;
-            _centerY = _mouseY + (e.Y - Height / 2) / _scale;
-
-            Refresh();
-        }
-
-        public void AddPolylines(IReadOnlyList<Polyline> polyLines, Color color)
-        {
-            _coloredPolyLines.Add(new ColoredPolyLines() { PolyLines = polyLines, Color = color });
-        }
+        private PointF ToScreen(Point2D p) =>
+            new PointF((float)((p.X - _centerX) * _scale + Width / 2.0), (float)(Height / 2.0 - (p.Y - _centerY) * _scale));
 
         private void GdiRender_Paint(object sender, PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.ResetTransform();
-            g.TranslateTransform(0, this.Height);
-            g.ScaleTransform(1, -1);
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            DrawGrid(g);
 
-            g.Clear(Color.Black);
-            Point2D tmpPoint;
-            DrawAxisAndMesh(g);
-            foreach (var lines in _coloredPolyLines)
+            foreach (var layer in _layers)
             {
-                var pen = new Pen(lines.Color);
-                int w = Convert.ToInt32(0.1 * _scale);
-                if (w < 1) w = 1;
-                if (ModifierKeys.HasFlag(Keys.Control))
+                float width = layer.WidthMm > 0 ? Math.Max(1f, layer.WidthMm * _scale) : 1f;
+                using (var pen = new Pen(layer.Color, width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
-                    w = 1;
-                }
-                pen.Width = w;
-                pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
-                pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
-                foreach (var polyLine in lines.PolyLines)
-                {
-
-                    if (polyLine.Points.Count == 0) continue;
-                    tmpPoint = polyLine.Points[0];
-                    foreach (var v in polyLine.Points.Skip(1))
+                    foreach (var line in layer.Lines)
                     {
-                        DrawLine(tmpPoint, v, g, pen);
-                        tmpPoint = v;
+                        if (line.Points.Count < 2) continue;
+                        var points = new PointF[line.Points.Count];
+                        for (int i = 0; i < points.Length; i++) points[i] = ToScreen(line.Points[i]);
+                        g.DrawLines(pen, points);
+                    }
+                }
+                if (layer.Holes.Count > 0)
+                    DrawHoles(g, layer);
+            }
+
+            if (_layers.Count == 0 && EmptyText.Length > 0)
+            {
+                using (var font = new Font(Font.FontFamily, 13f))
+                using (var brush = new SolidBrush(Color.FromArgb(150, 155, 165)))
+                {
+                    var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString(EmptyText, font, brush, ClientRectangle, format);
+                }
+            }
+            else
+            {
+                DrawCoordinates(g);
+                DrawLegend(g);
+            }
+        }
+
+        private void DrawLegend(Graphics g)
+        {
+            if (_legend.Count == 0) return;
+            float lineHeight = Font.Height + 6;
+            float width = _legend.Max(l => g.MeasureString(l.Text, Font).Width) + 40;
+            var box = new RectangleF(12, 12, width, _legend.Count * lineHeight + 10);
+            using (var background = new SolidBrush(Color.FromArgb(215, 34, 38, 44)))
+            using (var text = new SolidBrush(Color.FromArgb(214, 218, 224)))
+            {
+                g.FillRectangle(background, box);
+                for (int i = 0; i < _legend.Count; i++)
+                {
+                    float y = box.Y + 5 + i * lineHeight;
+                    using (var swatch = new SolidBrush(_legend[i].Color))
+                        g.FillRectangle(swatch, box.X + 10, y + lineHeight / 2 - 3, 16, 4);
+                    g.DrawString(_legend[i].Text, Font, text, box.X + 32, y + 2);
+                }
+            }
+        }
+
+        private void DrawHoles(Graphics g, Layer layer)
+        {
+            using (var pen = new Pen(layer.Color, 1.5f))
+            using (var fill = new SolidBrush(Color.FromArgb(70, layer.Color)))
+            {
+                foreach (var hole in layer.Holes)
+                {
+                    // Ohne bekannten Durchmesser (Passlöcher) wird ein Kreis von 1,5 mm gezeigt.
+                    double diameter = hole.Diameter > 0 ? hole.Diameter : 1.5;
+                    float r = Math.Max(2f, (float)(diameter / 2 * _scale));
+                    PointF c = ToScreen(hole.Center);
+                    g.FillEllipse(fill, c.X - r, c.Y - r, 2 * r, 2 * r);
+                    g.DrawEllipse(pen, c.X - r, c.Y - r, 2 * r, 2 * r);
+                    if (hole.Diameter <= 0)
+                    {
+                        g.DrawLine(pen, c.X - r * 1.6f, c.Y, c.X + r * 1.6f, c.Y);
+                        g.DrawLine(pen, c.X, c.Y - r * 1.6f, c.X, c.Y + r * 1.6f);
                     }
                 }
             }
-
-            g.ResetTransform();
-            DrawMouseCoordinates(g);
         }
 
-        private void DrawAxisAndMesh(Graphics g)
+        private void DrawGrid(Graphics g)
         {
-            
-            double gittersize = 200;
-            double gitterStep = 10;
-            int br = 20;
-            for(double x = gitterStep; x <= gittersize; x += gitterStep)
+            // Rasterweite passend zum Zoom: 1, 5, 10, 50 … mm, mindestens 25 Pixel.
+            double step = 1;
+            foreach (var candidate in new[] { 0.1, 0.5, 1, 5, 10, 50, 100, 500 })
             {
-                DrawLine(new Point2D(x, 0), new Point2D(x, gittersize), g,  new Pen(Color.FromArgb(br, br, br)));
+                step = candidate;
+                if (candidate * _scale >= 25) break;
             }
-
-            for (double y = gitterStep; y <= gittersize; y += gitterStep)
+            Point2D min = ToWorld(new Point(0, Height)), max = ToWorld(new Point(Width, 0));
+            using (var pen = new Pen(Color.FromArgb(36, 39, 45)))
             {
-                DrawLine(new Point2D(0, y), new Point2D(gittersize, y), g, new Pen(Color.FromArgb(br, br, br)));
+                for (double x = Math.Floor(min.X / step) * step; x <= max.X; x += step)
+                {
+                    float sx = ToScreen(new Point2D(x, 0)).X;
+                    g.DrawLine(pen, sx, 0, sx, Height);
+                }
+                for (double y = Math.Floor(min.Y / step) * step; y <= max.Y; y += step)
+                {
+                    float sy = ToScreen(new Point2D(0, y)).Y;
+                    g.DrawLine(pen, 0, sy, Width, sy);
+                }
             }
-
-            double max = 1E4;
-            DrawLine(new Point2D(0, 0), new Point2D(max, 0), g, Pens.Red);
-            DrawLine(new Point2D(0, 0), new Point2D(0, max), g, Pens.Green);
+            PointF origin = ToScreen(new Point2D(0, 0));
+            using (var xAxis = new Pen(Color.FromArgb(160, 200, 70, 70), 1.5f))
+            using (var yAxis = new Pen(Color.FromArgb(160, 70, 180, 90), 1.5f))
+            {
+                g.DrawLine(xAxis, origin.X, origin.Y, Width, origin.Y);
+                g.DrawLine(yAxis, origin.X, origin.Y, origin.X, 0);
+            }
         }
 
-        private void DrawLine(Point2D from, Point2D to, Graphics g, Pen pen)
+        private void DrawCoordinates(Graphics g)
         {
-            g.DrawLine(pen, XToPixels(from), YToPixels(from), XToPixels(to), YToPixels(to));
-        }
-
-        private float XFromPixels(int xPixel)
-        {
-            return _centerX + (xPixel - Width / 2) / _scale;
-        }
-
-        private float YFromPixels(int yPixel)
-        {
-            return  _centerY - (yPixel - Height / 2) / _scale;
-        }
-
-
-        private float YToPixels(Point2D from)
-        {
-            var y =  _scale * ((float)from.Y - _centerY) + Height / 2;
-            if (_mouseDragStart != null)
-                y -= _mouseLocation.Y - _mouseDragStart.Y;
-            return y;
-        }
-
-        private float XToPixels(Point2D from)
-        {
-            var x = _scale * ((float)from.X - _centerX) + Width / 2;
-            if (_mouseDragStart != null)
-                x += _mouseLocation.X - _mouseDragStart.X;
-            return x;
+            var de = CultureInfo.GetCultureInfo("de-DE");
+            string text = "X " + _mouse.X.ToString("0.00", de) + "   Y " + _mouse.Y.ToString("0.00", de) + " mm";
+            using (var brush = new SolidBrush(Color.FromArgb(150, 155, 165)))
+            {
+                SizeF size = g.MeasureString(text, Font);
+                g.DrawString(text, Font, brush, Width - size.Width - 10, Height - size.Height - 8);
+            }
         }
 
         private void GdiRender_Resize(object sender, EventArgs e)
         {
-            Refresh();
+            Invalidate();
         }
     }
 }
-
