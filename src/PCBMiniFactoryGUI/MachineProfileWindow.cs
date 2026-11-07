@@ -109,10 +109,17 @@ namespace PCBMiniFactoryGUI
             {
                 FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                 AcceptsReturn = multiline,
-                MinHeight = multiline ? 48 : 0,
-                TextWrapping = multiline ? TextWrapping.NoWrap : TextWrapping.NoWrap,
+                TextWrapping = TextWrapping.NoWrap,
                 VerticalAlignment = VerticalAlignment.Top,
             };
+            if (multiline)
+            {
+                // Zwei Zeilen Mindesthöhe, längere Inhalte wie der Dateikopf scrollen innerhalb des Feldes.
+                box.MinHeight = 40;
+                box.MaxHeight = 110;
+                box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                box.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+            }
             _writers[property] = value => box.Text = FormatValue(value);
             _readers[property] = () => ParseValue(property, box.Text);
             return box;
@@ -120,9 +127,9 @@ namespace PCBMiniFactoryGUI
 
         private UIElement BuildPointEditor(PropertyInfo property)
         {
-            var panel = new StackPanel { Orientation = Orientation.Horizontal };
-            var x = new TextBox { Width = 90 };
-            var y = new TextBox { Width = 90, Margin = new Thickness(4, 0, 0, 0) };
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            var x = new TextBox { Width = 90, VerticalAlignment = VerticalAlignment.Center };
+            var y = new TextBox { Width = 90, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             panel.Children.Add(new TextBlock { Text = "X ", VerticalAlignment = VerticalAlignment.Center });
             panel.Children.Add(x);
             panel.Children.Add(new TextBlock { Text = "  Y ", VerticalAlignment = VerticalAlignment.Center });
