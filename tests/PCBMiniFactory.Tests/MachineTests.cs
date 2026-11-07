@@ -22,7 +22,7 @@ namespace PCBMiniFactory.Tests
         private static IReadOnlyList<string> MarlinLaser(MachineProfile profile, params Polyline[] passes)
         {
             var buffer = new GCodeBuffer();
-            LaserJob.Run(new MarlinMachine(profile, buffer), passes, 300);
+            LaserJob.Run(new GCodeMachine(profile, buffer), passes, 300);
             return buffer.Lines;
         }
 
@@ -104,12 +104,12 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Marlin_UsesCommandsFromProfile()
         {
-            var profile = MachineProfile.Default with { LaserOnCommand = "M3 S1000", LaserOffCommand = "M5" };
+            var profile = MachineProfile.Default with { LaserOnCommand = "M3 S{s}", LaserOffCommand = "M5", LaserPower = 1000 };
 
             var lines = MarlinLaser(profile, Square(5, 5, 10));
 
-            Assert.Contains("M3 S1000 ;Laser ON", lines);
-            Assert.Contains("M5 ;Laser OFF", lines);
+            Assert.Contains("M3 S1000", lines);
+            Assert.Contains("M5", lines);
             Assert.DoesNotContain(lines, l => l.StartsWith("M106"));
         }
 
@@ -164,7 +164,7 @@ namespace PCBMiniFactory.Tests
         public void Marlin_Drill_PlungesAfterTravel()
         {
             var buffer = new GCodeBuffer();
-            DrillJob.Run(new MarlinMachine(MachineProfile.Default, buffer), new[] { new Point2D(5, 5) }, new DrillSettings { ZeroZ = 10 });
+            DrillJob.Run(new GCodeMachine(MachineProfile.Default, buffer), new[] { new Point2D(5, 5) }, new DrillSettings { ZeroZ = 10 });
 
             var lines = buffer.Lines.ToList();
             int travel = lines.IndexOf("G1 X5 Y5");
@@ -173,20 +173,70 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public void Marlin_Spindle_WithoutCommands_WritesNothing()
+        public void Marlin_Spindle_DefaultsToLaserOutput()
         {
             var buffer = new GCodeBuffer();
-            DrillJob.Run(new MarlinMachine(MachineProfile.Default, buffer), new[] { new Point2D(5, 5) }, new DrillSettings());
+            DrillJob.Run(new GCodeMachine(MachineProfile.Default, buffer), new[] { new Point2D(5, 5) }, new DrillSettings());
+
+            var lines = buffer.Lines.ToList();
+            int on = lines.IndexOf("M106 S255 ;Spindle ON");
+            int travel = lines.IndexOf("G1 X5 Y5");
+            int off = lines.IndexOf("M107 S0 ;Spindle OFF");
+            Assert.True(on >= 0 && on < travel && travel < off);
+        }
+
+        [Fact]
+        public void Marlin_Spindle_WithoutCommands_WritesNothing()
+        {
+            var profile = MachineProfile.Default with { SpindleOnCommand = "", SpindleOffCommand = "" };
+            var buffer = new GCodeBuffer();
+            DrillJob.Run(new GCodeMachine(profile, buffer), new[] { new Point2D(5, 5) }, new DrillSettings());
 
             Assert.DoesNotContain(buffer.Lines, l => l.Contains("Spindle"));
         }
 
         [Fact]
+        public void Marlin_UsesSeparateOffsetPerTool()
+        {
+            var profile = MachineProfile.Default with { LaserOffset = new Point2D(1, 0), SpindleOffset = new Point2D(0, 2) };
+
+            var laser = new GCodeBuffer();
+            LaserJob.Run(new GCodeMachine(profile, laser), new[] { Square(5, 5, 10) }, 300);
+            var drill = new GCodeBuffer();
+            DrillJob.Run(new GCodeMachine(profile, drill), new[] { new Point2D(5, 5) }, new DrillSettings());
+
+            Assert.Contains("G1 X6 Y5", laser.Lines);
+            Assert.Contains("G1 X5 Y7", drill.Lines);
+        }
+
+        [Fact]
+        public void Marlin_ToolChangeCommand_StopsBeforeFirstMove()
+        {
+            var profile = MachineProfile.Default with { ToolChangeCommand = "M0 {tool} montieren" };
+
+            var laser = new GCodeBuffer();
+            LaserJob.Run(new GCodeMachine(profile, laser), new[] { Square(5, 5, 10) }, 300);
+            var drill = new GCodeBuffer();
+            DrillJob.Run(new GCodeMachine(profile, drill), new[] { new Point2D(5, 5) }, new DrillSettings());
+
+            var laserLines = laser.Lines.ToList();
+            Assert.True(laserLines.IndexOf("M0 Laser montieren") < laserLines.FindIndex(l => l.StartsWith("M106")));
+            var drillLines = drill.Lines.ToList();
+            Assert.True(drillLines.IndexOf("M0 Spindel montieren") < drillLines.IndexOf("M106 S255 ;Spindle ON"));
+        }
+
+        [Fact]
+        public void Marlin_WithoutToolChangeCommand_HasNoM0()
+        {
+            Assert.DoesNotContain(MarlinLaser(MachineProfile.Default, Square(5, 5, 10)), l => l.StartsWith("M0"));
+        }
+
+        [Fact]
         public void Marlin_Spindle_WithCommands_SwitchesAroundDrilling()
         {
-            var profile = MachineProfile.Default with { SpindleOnCommand = "M3 S12000", SpindleOffCommand = "M5", SpindleSpinUpMs = 2000 };
+            var profile = MachineProfile.Default with { SpindleOnCommand = "M3 S12000 ;Spindle ON", SpindleOffCommand = "M5 ;Spindle OFF", SpindleSpinUpMs = 2000 };
             var buffer = new GCodeBuffer();
-            DrillJob.Run(new MarlinMachine(profile, buffer), new[] { new Point2D(5, 5) }, new DrillSettings());
+            DrillJob.Run(new GCodeMachine(profile, buffer), new[] { new Point2D(5, 5) }, new DrillSettings());
 
             var lines = buffer.Lines.ToList();
             int on = lines.IndexOf("M3 S12000 ;Spindle ON");
@@ -194,6 +244,7 @@ namespace PCBMiniFactory.Tests
             int off = lines.IndexOf("M5 ;Spindle OFF");
             Assert.True(on >= 0 && on < travel && travel < off);
             Assert.Equal("G4 P2000 ;Pause", lines[on + 1]);
+            Assert.DoesNotContain(lines, l => l.StartsWith("M106"));
         }
     }
 }

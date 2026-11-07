@@ -22,7 +22,7 @@ namespace PCBMiniFactory.Tests
         private static void AssertMatchesGolden(string goldenName, ToolpathSet toolpaths, int speed)
         {
             var buffer = new GCodeBuffer();
-            LaserJob.Run(new MarlinMachine(MachineProfile.Default, buffer), toolpaths.Passes, speed);
+            LaserJob.Run(new GCodeMachine(MachineProfile.Default, buffer), toolpaths.Passes, speed);
             Assert.Equal(File.ReadAllLines(TestData.Golden(goldenName)), buffer.Lines);
         }
 

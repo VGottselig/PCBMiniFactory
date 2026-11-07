@@ -6,11 +6,19 @@
         xmlns:local="clr-namespace:PCBMiniFactoryGUI"
         xmlns:GdiRender="clr-namespace:GdiRender;assembly=GdiRender" x:Class="PCBMiniFactoryGUI.MainWindow"
         mc:Ignorable="d"
-        Title="MainWindow" Height="792.456" Width="1156.491">
-    <Grid>
+        Title="PCBMiniFactory" Height="792.456" Width="1156.491">
+    <DockPanel>
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_Datei">
+                <MenuItem Header="G-Code _speichern" Click="SaveGCode_Click"/>
+            </MenuItem>
+            <MenuItem Header="_Einstellungen">
+                <MenuItem Header="_Maschine …" Click="MachineSettings_Click"/>
+            </MenuItem>
+        </Menu>
         <WindowsFormsHost Name="Host1" Margin="10">
             <GdiRender:GdiRenderControl Name="GdiRender1"/>
         </WindowsFormsHost>
-    </Grid>
+    </DockPanel>
 
 </Window>
