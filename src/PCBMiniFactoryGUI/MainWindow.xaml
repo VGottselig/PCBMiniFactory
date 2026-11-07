@@ -12,9 +12,7 @@
             <MenuItem Header="_Datei">
                 <MenuItem Header="G-Code _speichern" Click="SaveGCode_Click"/>
             </MenuItem>
-            <MenuItem Header="_Einstellungen">
-                <MenuItem Header="_Maschine …" Click="MachineSettings_Click"/>
-            </MenuItem>
+            <MenuItem Header="_Einstellungen …" Click="Settings_Click"/>
         </Menu>
         <WindowsFormsHost Name="Host1" Margin="10">
             <GdiRender:GdiRenderControl Name="GdiRender1"/>

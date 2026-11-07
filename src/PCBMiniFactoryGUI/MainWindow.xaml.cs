@@ -14,12 +14,12 @@ namespace PCBMiniFactoryGUI
     public partial class MainWindow : Window
     {
         private readonly ToolpathSet _toolpaths;
-        private MachineProfile _profile;
+        private MachineLibrary _machines;
 
         public MainWindow()
         {
             InitializeComponent();
-            _profile = LoadProfile();
+            OpenMachines();
             _toolpaths = GerberTest();
             var gdiRender = (GdiRender.GdiRenderControl)Host1.Child;
             gdiRender.AddPolylines(_toolpaths.Passes, System.Drawing.Color.Blue);
@@ -28,18 +28,29 @@ namespace PCBMiniFactoryGUI
             SaveAllGCode();
         }
 
-        private MachineProfile LoadProfile()
+        private MachineProfile Profile => _machines.Selected ?? MachineProfile.Default;
+
+        private void OpenMachines()
         {
             try
             {
-                return MachineProfileStore.LoadOrDefault(MachineProfileStore.DefaultPath);
+                _machines = MachineLibrary.Open(MachineLibrary.DefaultRoot);
+                if (_machines.LoadErrors.Count > 0)
+                    MessageBox.Show("Einige Maschinenprofile konnten nicht gelesen werden:\n" + string.Join("\n", _machines.LoadErrors),
+                        "Maschinen", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (Exception ex) when (ex is IOException || ex is System.Text.Json.JsonException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show("Das Maschinenprofil konnte nicht geladen werden, es gilt der Standard:\n" + ex.Message,
-                    "Maschinenprofil", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return MachineProfile.Default;
+                MessageBox.Show("Die Maschinenprofile konnten nicht geöffnet werden:\n" + ex.Message,
+                    "Maschinen", MessageBoxButton.OK, MessageBoxImage.Error);
+                throw;
             }
+            UpdateTitle();
+        }
+
+        private void UpdateTitle()
+        {
+            Title = "PCBMiniFactory – " + Profile.Name;
         }
 
         private static ToolpathSet GerberTest()
@@ -62,7 +73,7 @@ namespace PCBMiniFactoryGUI
 
         private void SaveGCode(int speed)
         {
-            var file = GCodeFile.Build(_profile, machine => LaserJob.Run(machine, _toolpaths.Passes, speed));
+            var file = GCodeFile.Build(Profile, machine => LaserJob.Run(machine, _toolpaths.Passes, speed));
             var gCodePath = @"D:\bottom_" + speed + file.Extension;
             try
             {
@@ -70,27 +81,21 @@ namespace PCBMiniFactoryGUI
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, "G-Code konnte nicht gespeichert werden:\n" + ex.Message, "Fehler",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ShowError("G-Code konnte nicht gespeichert werden", ex);
             }
         }
 
         private void SaveGCode_Click(object sender, RoutedEventArgs e) => SaveAllGCode();
 
-        private void MachineSettings_Click(object sender, RoutedEventArgs e)
+        private void Settings_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new MachineProfileWindow(_profile) { Owner = this };
-            if (dialog.ShowDialog() != true) return;
-            try
-            {
-                MachineProfileStore.Save(dialog.Result, MachineProfileStore.DefaultPath);
-                _profile = dialog.Result;
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                MessageBox.Show(this, "Das Maschinenprofil konnte nicht gespeichert werden:\n" + ex.Message, "Fehler",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            var dialog = new SettingsWindow(_machines) { Owner = this };
+            dialog.ShowDialog();
+            UpdateTitle();
+        }
+        private void ShowError(string message, Exception ex)
+        {
+            MessageBox.Show(this, message + ":\n" + ex.Message, "Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }
