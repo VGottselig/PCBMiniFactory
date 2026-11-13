@@ -32,6 +32,7 @@ namespace PCBMiniFactoryGUI
         private readonly ProcessSettings _settings = ProcessSettings.LoadOrDefault(ProcessSettingsPath);
         private MachineLibrary _machines;
         private PinLayout _pins;
+        private readonly Stopwatch _computeTime = new Stopwatch();
         private BoardData _board;
         private string _boardPath;
         private ProcessPlan _plan;
@@ -42,7 +43,7 @@ namespace PCBMiniFactoryGUI
         public MainWindow()
         {
             InitializeComponent();
-            StepList.ItemsSource = _items;
+            ((System.Windows.Data.CollectionViewSource)Resources["GroupedSteps"]).Source = _items;
             Preview.EmptyText = "Gerber-ZIP oder Gerber-Ordner hierher ziehen\noder oben „Gerber öffnen …“ wählen";
             RestoreWindow();
             Closing += (s, e) =>
@@ -67,6 +68,7 @@ namespace PCBMiniFactoryGUI
                     await LoadBoard(paths[0]);
             };
             // Die Vorschau ist ein WinForms-Steuerelement und bekommt die WPF-Ereignisse nicht; Ablegen geht dort direkt.
+            Preview.BoardMoved += (s, delta) => OnBoardMoved(delta);
             Preview.AllowDrop = true;
             Preview.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(System.Windows.Forms.DataFormats.FileDrop) ? System.Windows.Forms.DragDropEffects.Copy : System.Windows.Forms.DragDropEffects.None;
             Preview.DragDrop += async (s, e) =>
@@ -225,6 +227,7 @@ namespace PCBMiniFactoryGUI
                     if (e.PropertyName != nameof(StepItem.Enabled)) return;
                     _settings.EnabledSteps[item.Step.Key] = item.Enabled;
                     SaveSettings();
+                    if (item.Enabled && item.Output == null && !item.IsBusy) Recompute(new[] { item });
                     UpdateTotals();
                 };
                 _items.Add(item);
@@ -298,9 +301,21 @@ namespace PCBMiniFactoryGUI
             var profile = Profile;
             foreach (var item in items.ToList())
             {
+                if (!item.Enabled && !ReferenceEquals(StepList.SelectedItem, item))
+                {
+                    // Abgewählte Schritte erst rechnen, wenn sie angeklickt oder wieder angehakt werden.
+                    _computeVersion[item] = (_computeVersion.TryGetValue(item, out int v) ? v : 0) + 1;
+                    item.Output = null;
+                    item.GCode = null;
+                    item.Error = null;
+                    item.IsBusy = false;
+                    item.Summary = "abgewählt – wird beim Anklicken berechnet";
+                    continue;
+                }
                 var step = plan.Steps.Single(s => s.Kind == item.Step.Kind && s.Side == item.Step.Side);
                 _ = ComputeAsync(item, plan, step, profile);
             }
+            UpdateBusy();
             UpdateTotals();
         }
 
@@ -308,21 +323,35 @@ namespace PCBMiniFactoryGUI
         {
             int version = _computeVersion.TryGetValue(item, out int v) ? v + 1 : 1;
             _computeVersion[item] = version;
+            if (!_items.Any(i => i.IsBusy)) _computeTime.Restart();
             item.IsBusy = true;
             item.Error = null;
             item.Summary = "wird berechnet …";
+            item.IsSaved = false;
             UpdateBusy();
             try
             {
-                var (output, gcode) = await Task.Run(() =>
+                // Fortschritt als Schätzung nach bearbeiteter Fläche; Progress<T> meldet im UI-Thread. Höchstens 99 %,
+                // solange G-Code und Simulation noch laufen; ganze Prozente, damit die Liste nicht ständig neu zeichnet.
+                int lastPercent = -1;
+                var progress = new Progress<double>(f =>
                 {
-                    var o = StepPlanner.Plan(plan, step);
-                    return (o, o.IsEmpty ? null : o.BuildGCode(profile));
+                    int percent = Math.Min(99, (int)(f * 100));
+                    if (percent == lastPercent || _computeVersion[item] != version || !item.IsBusy) return;
+                    lastPercent = percent;
+                    item.Summary = $"wird berechnet … {percent} %";
+                });
+                var (output, gcode, moves) = await Task.Run(() =>
+                {
+                    var o = StepPlanner.Plan(plan, step, progress);
+                    return (o, o.IsEmpty ? null : o.BuildGCode(profile), o.IsEmpty ? null : o.Simulate(profile));
                 });
                 if (_computeVersion[item] != version) return;
                 item.Output = output;
                 item.GCode = gcode;
-                item.Summary = output.Summary + (gcode != null ? " · " + Duration(gcode.Statistics.EstimatedSeconds) : "");
+                item.Moves = moves;
+                item.MoveTimes = moves == null ? null : CumulativeTimes(moves);
+                item.Summary = item.ToolText(plan.Settings) + (gcode != null ? " · " + Duration(gcode.Statistics.EstimatedSeconds) : "") + " · " + output.Summary;
             }
             catch (Exception ex)
             {
@@ -343,7 +372,8 @@ namespace PCBMiniFactoryGUI
         {
             bool busy = _items.Any(i => i.IsBusy);
             SetBusy(busy);
-            if (!busy && _board != null) SetStatus(_lastSaveFolder != null ? StatusText.Text : "Fertig berechnet.");
+            if (!busy && _board != null)
+                SetStatus(_lastSaveFolder != null ? StatusText.Text : "Fertig berechnet in " + _computeTime.Elapsed.TotalSeconds.ToString("0.0", De) + " s.");
             else if (busy) SetStatus("Berechne Werkzeugwege …");
         }
 
@@ -366,7 +396,10 @@ namespace PCBMiniFactoryGUI
 
         private void StepList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            ShowDetail(StepList.SelectedItem as StepItem);
+            var item = StepList.SelectedItem as StepItem;
+            if (item != null && !item.IsOverview && item.Output == null && !item.IsBusy && !item.HasError)
+                Recompute(new[] { item });
+            ShowDetail(item);
         }
 
         private void ShowDetail(StepItem item, bool keepView = false)
@@ -375,7 +408,7 @@ namespace PCBMiniFactoryGUI
             {
                 DetailTitle.Text = _board == null ? "Willkommen" : "";
                 DetailSubtitle.Text = _board == null ? "Zum Start eine Platine öffnen." : "";
-                DetailBadge.Background = Brushes.Gray;
+                DetailIcon.Data = Icons.Board;
                 InstructionText.Text = "Gerber-Daten öffnen: als ZIP, als Ordner oder per Ziehen und Ablegen auf das Fenster. "
                     + "Die Schritte werden aus den vorhandenen Lagen erstellt; bei doppelseitigen Platinen kommen Passlöcher zum Wenden dazu.";
                 FormHost.Content = null;
@@ -386,9 +419,9 @@ namespace PCBMiniFactoryGUI
                 return;
             }
 
-            DetailTitle.Text = item.Title + (item.HasSide ? " " + item.SideText : "");
-            DetailBadge.Background = item.Brush;
-            InstructionText.Text = item.Instructions();
+            DetailTitle.Text = item.Title;
+            DetailIcon.Data = item.Icon;
+            InstructionText.Text = item.Instructions(_settings);
 
             if (item.IsOverview)
             {
@@ -407,8 +440,8 @@ namespace PCBMiniFactoryGUI
             else
             {
                 var step = item.Step;
-                string file = step.FileStem + (item.GCode?.Extension ?? Profile.FileExtensionFor(step.Tool));
-                DetailSubtitle.Text = item.ToolText + " · " + file;
+                string file = step.FileStem + (item.GCode?.Extension ?? Profile.FileExtensionFor(step.ToolFor(_settings)));
+                DetailSubtitle.Text = item.ToolText(_settings) + " · " + file;
                 bool shared = _plan.Steps.Count(s => s.Kind == step.Kind) > 1;
                 SharedHint.Text = "Diese Einstellungen gelten für Ober- und Unterseite.";
                 SharedHint.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
@@ -474,47 +507,53 @@ namespace PCBMiniFactoryGUI
             if (item.IsOverview)
             {
                 var outline = placement.Map(Outlines(_board.HasOutline ? _board.Outline : new[] { Rectangle(_board.Bounds) }), BoardSide.Top);
-                AddLines(outline, Drawing.Color.FromArgb(200, 205, 212), 0, "Kontur");
+                AddLines(outline, Drawing.Color.FromArgb(200, 205, 212), 0, "Kontur", movable: true);
                 if (_board.HasLayer(LayerKind.Copper, BoardSide.Bottom))
-                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Copper, BoardSide.Bottom)), BoardSide.Top), Drawing.Color.FromArgb(120, 58, 155, 240), 0, "Kupfer unten (durchscheinend)");
+                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Copper, BoardSide.Bottom)), BoardSide.Top), Drawing.Color.FromArgb(120, 58, 155, 240), 0, "Kupfer unten (durchscheinend)", movable: true);
                 if (_board.HasLayer(LayerKind.Copper, BoardSide.Top))
-                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Copper, BoardSide.Top)), BoardSide.Top), ToDrawing(StepItem.ColorOf(StepKind.Copper)), 0, "Kupfer oben");
+                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Copper, BoardSide.Top)), BoardSide.Top), ToDrawing(StepItem.ColorOf(StepKind.Copper)), 0, "Kupfer oben", movable: true);
                 if (_board.HasLayer(LayerKind.Silk, BoardSide.Top))
-                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Silk, BoardSide.Top)), BoardSide.Top), ToDrawing(StepItem.ColorOf(StepKind.Silk)), 0, "Beschriftung oben");
+                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Silk, BoardSide.Top)), BoardSide.Top), ToDrawing(StepItem.ColorOf(StepKind.Silk)), 0, "Beschriftung oben", movable: true);
                 if (_board.Drills.Count > 0)
                 {
-                    Preview.AddHoles(_board.Drills.Select(d => d with { Center = placement.Map(d.Center, BoardSide.Top) }).ToList(), ToDrawing(StepItem.ColorOf(StepKind.Drill)));
+                    Preview.AddHoles(_board.Drills.Select(d => d with { Center = placement.Map(d.Center, BoardSide.Top) }).ToList(), ToDrawing(StepItem.ColorOf(StepKind.Drill)), movable: true);
                     Preview.AddLegend("Bohrungen", ToDrawing(StepItem.ColorOf(StepKind.Drill)));
                 }
-                if (!placement.BlankBounds.IsEmpty)
-                    AddLines(Outlines(new[] { Rectangle(placement.BlankBounds) }), muted, 0, "Rohling " + placement.Blank);
+                AddBlank(placement, muted);
                 AddPinsAndAxis(placement);
+                Preview.MovableBounds = BoardViewBounds(placement, BoardSide.Top);
             }
             else
             {
                 var output = item.Output;
+                bool movable = !item.Step.IsPreparation;
+                if (movable) AddBlank(placement, muted);
                 if (output != null)
                 {
-                    AddLines(output.Context, muted, 0, item.Step.IsPreparation ? "Rohling" : "Rohling, Kupfer und Kontur zur Orientierung");
+                    AddLines(output.Context, muted, 0, item.Step.IsPreparation ? "Rohling" : "Kupfer und Kontur zur Orientierung", movable);
                     var color = ToDrawing(item.Color);
                     if (output.Paths.Count > 0)
                     {
                         // Laserbahnen in echter Linienbreite: So sieht man, was belichtet wird.
-                        var c = item.Step.Kind == StepKind.Outline ? Drawing.Color.FromArgb(150, color) : Drawing.Color.FromArgb(210, color);
-                        AddLines(output.Paths, c, (float)output.LineWidth,
-                            item.Step.Kind == StepKind.Outline ? "Fräsbahn (Fräserbreite)" : "Laserbahnen (Linienbreite)");
+                        bool milled = output.Tool == Tool.Spindle;
+                        // Deckend: Überlappende Bahnen sollen nicht heller wirken, die Vorschau zeigt die belichtete Fläche.
+                        var c = milled ? Drawing.Color.FromArgb(150, color) : Drawing.Color.FromArgb(255, color);
+                        AddLines(output.Paths, c, (float)output.LineWidth, milled ? "Fräsbahnen (Fräserbreite)" : "Laserbahnen (Linienbreite)", movable, toolpath: true);
                     }
                     if (output.Tabs.Count > 0)
-                        AddLines(output.Tabs, Drawing.Color.FromArgb(245, 245, 245), (float)output.LineWidth, "Haltestege (Sollbruchstellen)");
+                        AddLines(output.Tabs, Drawing.Color.FromArgb(245, 245, 245), (float)output.LineWidth, "Haltestege (Sollbruchstellen)", movable, toolpath: true);
                     if (output.Holes.Count > 0)
                     {
-                        Preview.AddHoles(output.Holes, color);
+                        Preview.AddHoles(output.Holes, color, movable, toolpath: true);
                         Preview.AddLegend(item.Step.IsPreparation ? "Löcher für die Passstifte" : "Bohrungen", color);
                     }
                 }
                 if (item.Step.Kind != StepKind.TableHoles)
                     AddPinsAndAxis(placement);
+                if (movable)
+                    Preview.MovableBounds = BoardViewBounds(placement, item.Step.Side == BoardSide.Bottom ? BoardSide.Bottom : BoardSide.Top);
             }
+            UpdatePlayback(item, keepView);
 
             if (!keepView)
             {
@@ -528,6 +567,116 @@ namespace PCBMiniFactoryGUI
             }
         }
 
+        private StepItem _playbackItem;
+
+        /// <summary>Abspielleiste für den gezeigten Schritt einrichten; bei unverändertem Schritt bleibt die Position.</summary>
+        private void UpdatePlayback(StepItem item, bool keepPosition)
+        {
+            var moves = item?.Moves;
+            if (item == null || item.IsOverview || moves == null || moves.Count == 0)
+            {
+                PlaybackBar.Visibility = Visibility.Collapsed;
+                _playbackItem = null;
+                return;
+            }
+            var color = ToDrawing(item.Color);
+            Preview.SetPlayback(moves.Select(m => new GdiRender.GdiRenderControl.PlaybackMove(m.From, m.To, (m.LaserOn || m.SpindleOn) && !m.Rapid)).ToList(),
+                Drawing.Color.FromArgb(255, Math.Min(255, color.R + 40), Math.Min(255, color.G + 40), Math.Min(255, color.B + 40)),
+                (float)(item.Output?.LineWidth ?? 0));
+            bool same = keepPosition && ReferenceEquals(_playbackItem, item) && PlaybackSlider.Maximum == moves.Count;
+            double position = same ? PlaybackSlider.Value : moves.Count;
+            _playbackItem = item;
+            PlaybackSlider.Maximum = moves.Count;
+            PlaybackSlider.Value = position;
+            Preview.PlaybackPosition = (int)position;
+            PlaybackBar.Visibility = Visibility.Visible;
+            UpdatePlaybackText();
+        }
+
+        private void PlaybackSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_playbackItem?.Moves == null) return;
+            Preview.PlaybackPosition = (int)Math.Round(PlaybackSlider.Value);
+            UpdatePlaybackText();
+        }
+
+        private void UpdatePlaybackText()
+        {
+            var moves = _playbackItem?.Moves;
+            if (moves == null) { PlaybackText.Text = ""; return; }
+            int n = (int)Math.Round(PlaybackSlider.Value);
+            double total = _playbackItem.MoveTimes[^1];
+            if (n == 0)
+            {
+                PlaybackText.Text = "Start · 0 / " + moves.Count.ToString("N0", De);
+                return;
+            }
+            var m = moves[n - 1];
+            string state = m.Rapid || !(m.LaserOn || m.SpindleOn) ? "Leerfahrt" : m.Tool == Tool.Laser ? "Laser an " : "Spindel  ";
+            PlaybackText.Text = n.ToString("N0", De) + " / " + moves.Count.ToString("N0", De) + " · " + state
+                + " · X " + m.To.X.ToString("0.00", De) + " Y " + m.To.Y.ToString("0.00", De)
+                + " · " + Clock(_playbackItem.MoveTimes[n - 1]) + " / " + Clock(total);
+        }
+
+        private static string Clock(double seconds)
+        {
+            var t = TimeSpan.FromSeconds(seconds);
+            return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+        }
+
+        private static double[] CumulativeTimes(IReadOnlyList<SimulatedMove> moves)
+        {
+            var times = new double[moves.Count];
+            double sum = 0;
+            for (int i = 0; i < moves.Count; i++)
+            {
+                var m = moves[i];
+                double dx = m.To.X - m.From.X, dy = m.To.Y - m.From.Y;
+                if (m.Feed > 0) sum += Math.Sqrt(dx * dx + dy * dy) / m.Feed * 60;
+                times[i] = sum;
+            }
+            return times;
+        }
+
+        private void AddBlank(Placement placement, Drawing.Color color)
+        {
+            if (!placement.BlankBounds.IsEmpty)
+                AddLines(Outlines(new[] { Rectangle(placement.BlankBounds) }), color, 0, "Rohling " + placement.Blank);
+        }
+
+        /// <summary>Die Platine, wie sie in der Vorschau liegt: Daran wird sie zum Verschieben gegriffen.</summary>
+        private static Bounds2D BoardViewBounds(Placement placement, BoardSide side)
+        {
+            var b = placement.Board.Bounds;
+            if (b.IsEmpty) return Bounds2D.Empty;
+            return Bounds2D.Of(new[]
+            {
+                placement.Map(new Point2D(b.MinX, b.MinY), side),
+                placement.Map(new Point2D(b.MaxX, b.MaxY), side),
+                placement.Map(new Point2D(b.MinX, b.MaxY), side),
+                placement.Map(new Point2D(b.MaxX, b.MinY), side),
+            });
+        }
+
+        /// <summary>
+        /// Die Platine wurde in der Vorschau verschoben. Auf der Unterseite ist die Ansicht gespiegelt,
+        /// deshalb zählt dort eine Bewegung nach rechts als Versatz nach links.
+        /// </summary>
+        private void OnBoardMoved(Point2D delta)
+        {
+            if (_board == null || !(StepList.SelectedItem is StepItem item)) return;
+            bool bottom = !item.IsOverview && item.Step.Side == BoardSide.Bottom;
+            _settings.Job.OffsetX = Math.Round(_settings.Job.OffsetX + (bottom ? -delta.X : delta.X), 1);
+            _settings.Job.OffsetY = Math.Round(_settings.Job.OffsetY + delta.Y, 1);
+            SaveSettings();
+            UpdateBoardInfo();
+            RecomputeAll();
+            if (item.IsOverview)
+            {
+                FormHost.Tag = null;
+                ShowDetail(item, keepView: true);
+            }
+        }
         /// <summary>Die fest montierten Stifte und die Spiegelachse durch sie.</summary>
         private void AddPinsAndAxis(Placement placement)
         {
@@ -540,10 +689,10 @@ namespace PCBMiniFactoryGUI
             Preview.AddHoles(pins.Select(p => new Drill(p, placement.Pins.Diameter)).ToList(), pinColor);
             Preview.AddLegend("Passstifte und Spiegelachse", pinColor);
         }
-        private void AddLines(IReadOnlyList<Polyline> lines, Drawing.Color color, float width, string legend)
+        private void AddLines(IReadOnlyList<Polyline> lines, Drawing.Color color, float width, string legend, bool movable = false, bool toolpath = false)
         {
             if (lines.Count == 0) return;
-            Preview.AddPolylines(lines, color, width);
+            Preview.AddPolylines(lines, color, width, movable, toolpath);
             Preview.AddLegend(legend, Drawing.Color.FromArgb(255, color));
         }
 
@@ -580,6 +729,7 @@ namespace PCBMiniFactoryGUI
                 item.GCode.SaveTo(dialog.FileName);
                 RememberSaveFolder(Path.GetDirectoryName(dialog.FileName));
                 OpenFolderButton.Visibility = Visibility.Visible;
+                item.IsSaved = true;
                 SetStatus("Gespeichert: " + dialog.FileName);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
@@ -617,6 +767,7 @@ namespace PCBMiniFactoryGUI
                     string path = Path.Combine(dialog.FolderName, item.Step.FileStem + item.GCode.Extension);
                     item.GCode.SaveTo(path);
                     written.Add(Path.GetFileName(path));
+                    item.IsSaved = true;
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)

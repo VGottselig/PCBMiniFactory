@@ -4,23 +4,23 @@ namespace PCBMiniFactory.Workflow
 {
     public enum CopperMode
     {
-        [Description("Negativ – Isolationsbahnen um das Kupfer")]
-        Isolation,
-
-        [Description("Negativ – alles außer Kupfer")]
+        [Description("Negativ – alles außer Kupfer belichten")]
         ClearAll,
 
-        [Description("Positiv – Kupferflächen")]
+        [Description("Positiv – Kupferflächen belichten")]
         Positive,
     }
 
     public enum MaskMode
     {
-        [Description("Alles außer Pads (UV-Lötstopplack)")]
+        [Description("Alles außer Pads belichten (UV-Lötstopplack)")]
         AllButOpenings,
 
-        [Description("Nur die Pad-Öffnungen")]
+        [Description("Nur die Pad-Öffnungen belichten")]
         OpeningsOnly,
+
+        [Description("Vollflächig aushärten, Pads freikratzen (Fräser)")]
+        ScrapeOpenings,
     }
 
     /// <summary>Gemeinsame Einstellungen aller Schritte: Rohling und Lage auf den Passstiften.</summary>
@@ -32,6 +32,13 @@ namespace PCBMiniFactory.Workflow
 
         [DisplayName("Platine um 90° drehen")]
         public bool Rotate { get; set; }
+
+        [DisplayName("Versatz auf dem Rohling X (mm)")]
+        [Description("Lage der Platinenmitte relativ zur Mitte der Stifte. In der Vorschau per Ziehen verschieben; so lässt sich ein Rohling mehrfach nutzen.")]
+        public double OffsetX { get; set; }
+
+        [DisplayName("Versatz auf dem Rohling Y (mm)")]
+        public double OffsetY { get; set; }
 
         public JobSettings Clone() => (JobSettings)MemberwiseClone();
     }
@@ -64,18 +71,32 @@ namespace PCBMiniFactory.Workflow
 
         public BlankDrillSettings Clone() => (BlankDrillSettings)MemberwiseClone();
     }
+
     public sealed class CopperSettings
     {
         [DisplayName("Verfahren")]
-        public CopperMode Mode { get; set; } = CopperMode.Isolation;
+        public CopperMode Mode { get; set; } = CopperMode.ClearAll;
+
+        [DisplayName("Konturbahnen")]
+        [Description("Bahnen parallel zur Kontur. Negativ ohne Schraffur: Anzahl × Linienbreite ist die Isolationsbreite um das Kupfer.")]
+        public int ContourPasses { get; set; } = 10;
+
+        [DisplayName("Rest schraffieren")]
+        [Description("Die Fläche innerhalb der letzten Konturbahn mit parallelen Linien füllen. Aus: nur die Konturbahnen, der Rest bleibt stehen.")]
+        public bool HatchRest { get; set; }
+
+        [DisplayName("Schraffurwinkel (°)")]
+        [ShowWhen(nameof(HatchRest), true)]
+        public double HatchAngle { get; set; } = 0;
+
+        [DisplayName("Linienabstand (%)")]
+        [Description("Abstand der Schraffurlinien in Prozent der Linienbreite. Unter 100 % überlappen sie.")]
+        [ShowWhen(nameof(HatchRest), true)]
+        public double HatchSpacing { get; set; } = 100;
 
         [DisplayName("Linienbreite (mm)")]
         [Description("Breite der Laserlinie, bestimmt den Abstand der Bahnen.")]
         public double LineWidth { get; set; } = 0.05;
-
-        [DisplayName("Isolationsbreite (mm)")]
-        [Description("Nur bei Isolationsbahnen: wie weit um das Kupfer belichtet wird.")]
-        public double IsolationWidth { get; set; } = 0.5;
 
         [DisplayName("Vorschub (mm/min)")]
         public int Feed { get; set; } = 300;
@@ -88,27 +109,82 @@ namespace PCBMiniFactory.Workflow
 
     public sealed class MaskSettings
     {
-        [DisplayName("Belichten")]
+        private const MaskMode Expose1 = MaskMode.AllButOpenings, Expose2 = MaskMode.OpeningsOnly, Scrape = MaskMode.ScrapeOpenings;
+
+        [DisplayName("Verfahren")]
         public MaskMode Mode { get; set; } = MaskMode.AllButOpenings;
 
-        [DisplayName("Linienbreite (mm)")]
-        public double LineWidth { get; set; } = 0.05;
+        [DisplayName("Konturbahnen")]
+        [Description("Bahnen parallel zur Kontur, bevor der Rest schraffiert wird. Mehr Bahnen geben glattere Ränder.")]
+        public int ContourPasses { get; set; } = 1;
+
+        [DisplayName("Schraffurwinkel (°)")]
+        public double HatchAngle { get; set; } = 0;
+
+        [DisplayName("Linienabstand (%)")]
+        [Description("Abstand der Schraffurlinien in Prozent der Linienbreite. Unter 100 % überlappen sie.")]
+        public double HatchSpacing { get; set; } = 100;
 
         [DisplayName("Öffnungen vergrößern (mm)")]
         [Description("Vergrößert die Pad-Öffnungen auf jeder Seite, als Ausgleich für Versatz und Überstrahlung.")]
         public double OpeningGrow { get; set; } = 0.05;
 
+        [DisplayName("Linienbreite (mm)")]
+        [Description("Breite der Laserlinie, bestimmt den Abstand der Bahnen.")]
+        [ShowWhen(nameof(Mode), Expose1, Expose2)]
+        public double LineWidth { get; set; } = 0.05;
+
         [DisplayName("Vorschub (mm/min)")]
+        [ShowWhen(nameof(Mode), Expose1, Expose2)]
         public int Feed { get; set; } = 600;
 
         [DisplayName("Leistung (%)")]
+        [ShowWhen(nameof(Mode), Expose1, Expose2)]
         public double Power { get; set; } = 100;
+
+        [DisplayName("Fräserdurchmesser (mm)")]
+        [Description("Wirksame Breite des Gravier- oder Kratzfräsers.")]
+        [ShowWhen(nameof(Mode), Scrape)]
+        public double ToolDiameter { get; set; } = 0.3;
+
+        [DisplayName("Abtragtiefe (mm)")]
+        [Description("Wie tief unter die Oberfläche: Lackschicht, aber möglichst kein Kupfer.")]
+        [ShowWhen(nameof(Mode), Scrape)]
+        public double Depth { get; set; } = 0.03;
+
+        [DisplayName("Materialstärke (mm)")]
+        [Description("Platine samt Kupfer, ab der Unterlage. Daraus ergibt sich die Höhe der Oberfläche.")]
+        [ShowWhen(nameof(Mode), Scrape)]
+        public double MaterialHeight { get; set; } = 1.6;
+
+        [DisplayName("Vorschub (mm/min)")]
+        [ShowWhen(nameof(Mode), Scrape)]
+        public int MillFeed { get; set; } = 200;
+
+        [DisplayName("Eintauchvorschub (mm/min)")]
+        [ShowWhen(nameof(Mode), Scrape)]
+        public int PlungeFeed { get; set; } = 30;
+
+        [DisplayName("Sicherheitsabstand (mm)")]
+        [ShowWhen(nameof(Mode), Scrape)]
+        public double TravelHeight { get; set; } = 1;
 
         public MaskSettings Clone() => (MaskSettings)MemberwiseClone();
     }
 
     public sealed class SilkSettings
     {
+        [DisplayName("Konturbahnen")]
+        [Description("Bahnen parallel zur Kontur, bevor der Rest schraffiert wird. Mehr Bahnen geben glattere Ränder.")]
+        public int ContourPasses { get; set; } = 1;
+
+        [DisplayName("Schraffurwinkel (°)")]
+        public double HatchAngle { get; set; } = 0;
+
+        [DisplayName("Linienabstand (%)")]
+        [Description("Abstand der Schraffurlinien in Prozent der Linienbreite. Unter 100 % überlappen sie.")]
+        public double HatchSpacing { get; set; } = 100;
+
         [DisplayName("Linienbreite (mm)")]
         public double LineWidth { get; set; } = 0.05;
 
@@ -119,6 +195,34 @@ namespace PCBMiniFactory.Workflow
         public double Power { get; set; } = 100;
 
         public SilkSettings Clone() => (SilkSettings)MemberwiseClone();
+    }
+
+    /// <summary>Lötpastenschablone: Der Laser schneidet die Öffnungen der Pastenlage aus einer Folie.</summary>
+    public sealed class PasteSettings
+    {
+        [DisplayName("Öffnungen verkleinern (mm)")]
+        [Description("Verkleinert jede Öffnung auf jeder Seite, damit nicht zu viel Paste aufgetragen wird. 0: wie in den Gerber-Daten.")]
+        public double Shrink { get; set; } = 0.05;
+
+        [DisplayName("Schnittbreite (mm)")]
+        [Description("Breite des Laserschnitts. Die Bahn liegt um die halbe Breite innen, damit die Öffnung das richtige Maß hat.")]
+        public double Kerf { get; set; } = 0.05;
+
+        [DisplayName("Durchgänge")]
+        [Description("Wie oft jede Kontur geschnitten wird, bis die Folie durch ist.")]
+        public int Passes { get; set; } = 2;
+
+        [DisplayName("Löcher für die Passstifte")]
+        [Description("Schneidet auch die Stiftlöcher in die Folie. Dann liegt die Schablone auf denselben Stiften genau über der Platine.")]
+        public bool CutPinHoles { get; set; } = true;
+
+        [DisplayName("Vorschub (mm/min)")]
+        public int Feed { get; set; } = 300;
+
+        [DisplayName("Leistung (%)")]
+        public double Power { get; set; } = 100;
+
+        public PasteSettings Clone() => (PasteSettings)MemberwiseClone();
     }
 
     public sealed class DrillStepSettings

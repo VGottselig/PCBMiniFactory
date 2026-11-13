@@ -1,5 +1,6 @@
 using ClipperLib;
 using PCBMiniFactory.Core;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -27,9 +28,21 @@ namespace PCBMiniFactory.Toolpath
         public static IReadOnlyList<Polygon> Offset(IReadOnlyList<Polygon> polygons, double delta, bool round = false)
         {
             if (polygons.Count == 0 || delta == 0) return polygons;
-            var result = Clipper.OffsetPolygons(ToClipper(polygons), delta * UnitsPerMm, round ? JoinType.jtRound : JoinType.jtMiter);
+            var clipper = ToClipper(polygons);
+            var result = round ? RoundOffset(clipper, delta * UnitsPerMm) : Clipper.OffsetPolygons(clipper, delta * UnitsPerMm, JoinType.jtMiter);
             return ToPolygons(result);
         }
+
+        /// <summary>
+        /// Runder Versatz in Clipper-Einheiten. Clipper rundet ohne Angabe auf 0,25 Einheiten (2,5 nm) genau und setzt dann
+        /// an jede Ecke einen Bogen mit bis zu 222 Punkten je Vollkreis; die Punktzahl wächst von Schritt zu Schritt und
+        /// macht jede weitere Flächenoperation langsam. Hier weicht der Bogen höchstens 1 % des Radius ab (rund 22 Punkte je
+        /// Vollkreis), aber nie mehr als 2 µm.
+        /// </summary>
+        internal static ClipperPolygons RoundOffset(ClipperPolygons polygons, double delta) =>
+            Clipper.OffsetPolygons(polygons, delta, JoinType.jtRound, ArcTolerance(delta));
+
+        private static double ArcTolerance(double radius) => Math.Max(0.25, Math.Min(Math.Abs(radius) * 0.01, 0.002 * UnitsPerMm));
 
         /// <summary>Rechteck gegen den Uhrzeigersinn, also als Fläche.</summary>
         public static Polygon Rectangle(Bounds2D b) => new Polygon(new[]

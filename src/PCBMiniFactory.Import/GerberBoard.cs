@@ -116,7 +116,7 @@ namespace PCBMiniFactory.Import
         public BoardData ToBoardData(string name = null)
         {
             var layers = new Dictionary<(LayerKind, BoardSide), IReadOnlyList<Polygon>>();
-            foreach (var kind in new[] { LayerKind.Copper, LayerKind.SolderMask, LayerKind.Silk })
+            foreach (var kind in new[] { LayerKind.Copper, LayerKind.SolderMask, LayerKind.Silk, LayerKind.Paste })
             {
                 foreach (var side in new[] { BoardSide.Top, BoardSide.Bottom })
                 {

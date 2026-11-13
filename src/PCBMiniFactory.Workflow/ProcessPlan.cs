@@ -18,6 +18,10 @@ namespace PCBMiniFactory.Workflow
         SolderMask,
         Silk,
         Drill,
+
+        /// <summary>Lötpastenschablone aus Folie, mit dem Laser geschnitten.</summary>
+        PasteStencil,
+
         Outline,
     }
 
@@ -47,16 +51,21 @@ namespace PCBMiniFactory.Workflow
         /// <summary>Vorbereitung, die nicht zur einzelnen Platine gehört.</summary>
         public bool IsPreparation => Kind is StepKind.TableHoles or StepKind.BlankHoles;
 
+        /// <summary>Werkzeug mit den Vorgaben; die Maske kann je nach Verfahren auch gefräst werden, siehe <see cref="ToolFor"/>.</summary>
         public Tool Tool => Kind is StepKind.TableHoles or StepKind.BlankHoles or StepKind.Drill or StepKind.Outline ? Tool.Spindle : Tool.Laser;
+
+        public Tool ToolFor(ProcessSettings settings) =>
+            Kind == StepKind.SolderMask && settings?.Mask.Mode == MaskMode.ScrapeOpenings ? Tool.Spindle : Tool;
 
         public string Title => Kind switch
         {
             StepKind.TableHoles => "Stiftlöcher in den Tisch",
             StepKind.BlankHoles => "Rohling vorbohren",
             StepKind.Copper => "Kupfer belichten",
-            StepKind.SolderMask => "Lötstoppmaske belichten",
+            StepKind.SolderMask => "Lötstoppmaske",
             StepKind.Silk => "Beschriftung",
             StepKind.Drill => "Bohren",
+            StepKind.PasteStencil => "Lötpastenschablone",
             StepKind.Outline => "Ausschneiden",
             _ => Kind.ToString(),
         };
@@ -81,6 +90,7 @@ namespace PCBMiniFactory.Workflow
                     StepKind.SolderMask => "Maske",
                     StepKind.Silk => "Beschriftung",
                     StepKind.Drill => "Bohren",
+                    StepKind.PasteStencil => "Schablone",
                     StepKind.Outline => "Ausschneiden",
                     _ => Kind.ToString(),
                 };
@@ -112,7 +122,9 @@ namespace PCBMiniFactory.Workflow
             double m = Math.Max(0, margin);
             BoardWidth = (Job.Rotate ? b.Height : b.Width) + 2 * m;
             BoardLength = (Job.Rotate ? b.Width : b.Height) + 2 * m;
-            FitProblem = pins.FitProblem(Blank, BoardWidth, BoardLength);
+            // Rechteck der Platine auf dem Rohling, relativ zur Stiftmitte, wie es oben liegt.
+            BoardArea = new Bounds2D(Job.OffsetX - BoardWidth / 2, Job.OffsetY - BoardLength / 2, Job.OffsetX + BoardWidth / 2, Job.OffsetY + BoardLength / 2);
+            FitProblem = pins.FitProblem(Blank, BoardArea);
         }
 
         public BoardData Board { get; }
@@ -131,6 +143,9 @@ namespace PCBMiniFactory.Workflow
         /// <summary>Platine samt Rand entlang der Achse, nach dem Drehen.</summary>
         public double BoardLength { get; }
 
+        /// <summary>Platine samt Rand auf dem Rohling, relativ zur Stiftmitte, mit der Oberseite nach oben.</summary>
+        public Bounds2D BoardArea { get; }
+
         /// <summary>Warum die Platine nicht auf den Rohling passt, oder null.</summary>
         public string FitProblem { get; }
 
@@ -147,6 +162,9 @@ namespace PCBMiniFactory.Workflow
         {
             double x = p.X - BoardCenter.X, y = p.Y - BoardCenter.Y;
             if (Job.Rotate) (x, y) = (-y, x);
+            // Erst auf dem Rohling verschieben, dann wenden: Beim Wenden wandert auch der Versatz auf die andere Seite der Achse.
+            x += Job.OffsetX;
+            y += Job.OffsetY;
             if (side == BoardSide.Bottom) x = -x;
             return new Point2D(Pins.Center.X + x, Pins.Center.Y + y);
         }
@@ -196,7 +214,7 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>
         /// Legt die Schritte an, für die es Daten gibt: zuerst die Vorbereitung (Stiftlöcher im Tisch, Rohling vorbohren,
-        /// beide abgewählt), dann je Seite Kupfer, Maske und Beschriftung, zuletzt Bohren und Ausschneiden (abgewählt).
+        /// beide abgewählt), dann je Seite Kupfer, Maske und Beschriftung, dann Bohren, Lötpastenschablone je Seite und Ausschneiden (abgewählt).
         /// </summary>
         public static ProcessPlan Create(BoardData board, ProcessSettings settings, PinLayout pins)
         {
@@ -224,6 +242,11 @@ namespace PCBMiniFactory.Workflow
                 }
             }
             if (board.Drills.Count > 0) Add(StepKind.Drill, BoardSide.Both);
+            // Die Schablone kommt, solange die Platine noch an den Stegen im Rohling auf den Stiften liegt.
+            foreach (var side in new[] { BoardSide.Top, BoardSide.Bottom })
+            {
+                if (board.HasLayer(LayerKind.Paste, side)) Add(StepKind.PasteStencil, side);
+            }
             if (!board.Bounds.IsEmpty) Add(StepKind.Outline, BoardSide.Both, enabled: false);
             return new ProcessPlan(board, settings, pins, steps);
         }
@@ -233,6 +256,10 @@ namespace PCBMiniFactory.Workflow
         /// </summary>
         public static bool KeepOrChooseBlank(BoardData board, ProcessSettings settings, PinLayout pins)
         {
+            if (For(board, settings, pins).FitProblem == null) return true;
+            // Passt sie an der bisherigen Stelle nicht, zuerst mittig auf demselben Rohling versuchen.
+            settings.Job.OffsetX = 0;
+            settings.Job.OffsetY = 0;
             if (For(board, settings, pins).FitProblem == null) return true;
             return ChooseBlank(board, settings, pins);
         }
@@ -249,6 +276,8 @@ namespace PCBMiniFactory.Workflow
             if (best == null) return false;
             settings.Job.Blank = best.Value.Blank.Name;
             settings.Job.Rotate = best.Value.Rotate;
+            settings.Job.OffsetX = 0;
+            settings.Job.OffsetY = 0;
             return true;
         }
     }

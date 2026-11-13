@@ -84,6 +84,30 @@ namespace PCBMiniFactory.Workflow
             return null;
         }
 
+        /// <summary>
+        /// Warum eine Platine an dieser Stelle nicht auf den Rohling passt, oder null. <paramref name="area"/> ist das Rechteck
+        /// der Platine samt Rand, relativ zur Mitte der Stifte. Neben der Stiftachse darf sie auch länger sein als zwischen den Stiften.
+        /// </summary>
+        public string FitProblem(Blank blank, Bounds2D area)
+        {
+            if (blank == null) return "Kein Rohling gewählt.";
+            var under = OffsetsUnder(blank);
+            if (under.Count < 2) return "Der Rohling " + blank + " reicht über keine zwei Passstifte.";
+            double halfW = blank.Width / 2 - Clearance, halfL = blank.Length / 2 - Clearance;
+            if (area.MinX < -halfW - 1e-9 || area.MaxX > halfW + 1e-9 || area.MinY < -halfL - 1e-9 || area.MaxY > halfL + 1e-9)
+                return "Die Platine ragt über den Rohling " + blank + " hinaus.";
+            double r = Diameter / 2 + Clearance;
+            foreach (double o in under)
+            {
+                // Abstand des Stifts (0, o) zum Rechteck.
+                double dx = Math.Max(Math.Max(area.MinX, -area.MaxX), 0);
+                double dy = Math.Max(Math.Max(area.MinY - o, o - area.MaxY), 0);
+                if (dx * dx + dy * dy < r * r - 1e-9)
+                    return "Die Platine liegt über einem Passstift.";
+            }
+            return null;
+        }
+
         /// <summary>Kleinster Rohling, auf den die Platine passt, ungedreht bevorzugt. Null, wenn keiner passt.</summary>
         public (Blank Blank, bool Rotate)? BestFit(double boardWidth, double boardLength)
         {

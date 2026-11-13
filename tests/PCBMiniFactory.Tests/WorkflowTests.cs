@@ -1,4 +1,4 @@
-﻿using PCBMiniFactory.Core;
+using PCBMiniFactory.Core;
 using PCBMiniFactory.Import;
 using PCBMiniFactory.Machine;
 using PCBMiniFactory.Toolpath;
@@ -97,8 +97,38 @@ namespace PCBMiniFactory.Tests
                 (StepKind.SolderMask, BoardSide.Bottom),
                 (StepKind.Silk, BoardSide.Top),
                 (StepKind.Drill, BoardSide.Both),
+                (StepKind.PasteStencil, BoardSide.Top),
                 (StepKind.Outline, BoardSide.Both),
             }, steps);
+        }
+
+        [Fact]
+        public void Plan_BottomSilkAndPaste_GetTheirOwnMirroredSteps()
+        {
+            using (var temp = new TestData.TempDirectory())
+            {
+                foreach (var file in Directory.GetFiles(TestData.Fixture("full_board")))
+                    File.Copy(file, Path.Combine(temp.Path, Path.GetFileName(file)));
+                // Beschriftung und Paste auch auf der Unterseite.
+                File.Copy(TestData.Fixture("full_board", "board.gto"), Path.Combine(temp.Path, "board.gbo"));
+                File.Copy(TestData.Fixture("full_board", "board.gtp"), Path.Combine(temp.Path, "board.gbp"));
+
+                var board = GerberBoard.LoadBoardData(temp.Path);
+                var settings = new ProcessSettings();
+                ProcessPlan.ChooseBlank(board, settings, Pins);
+                var plan = ProcessPlan.Create(board, settings, Pins);
+
+                var silk = plan.Steps.Where(s => s.Kind == StepKind.Silk).Select(s => s.Side).ToList();
+                var paste = plan.Steps.Where(s => s.Kind == StepKind.PasteStencil).Select(s => s.Side).ToList();
+                Assert.Equal(new[] { BoardSide.Top, BoardSide.Bottom }, silk);
+                Assert.Equal(new[] { BoardSide.Top, BoardSide.Bottom }, paste);
+
+                // Die Beschriftung unten liegt gespiegelt: Linie von x = 2 bis 8 wird zu x = 12 bis 18.
+                var bottom = StepPlanner.Plan(plan, plan.Steps.Single(s => s.Kind == StepKind.Silk && s.Side == BoardSide.Bottom));
+                var xs = bottom.Paths.SelectMany(p => p.Points).Select(p => p.X).ToList();
+                Assert.InRange(xs.Min(), 175 - 10 + 12 - 0.2, 175 - 10 + 12 + 0.2);
+                Assert.InRange(xs.Max(), 175 - 10 + 18 - 0.2, 175 - 10 + 18 + 0.2);
+            }
         }
 
         [Fact]
@@ -168,7 +198,7 @@ namespace PCBMiniFactory.Tests
 
             var tooSmall = new PinLayout(Pins.Center, new[] { 90.0 }, 3, new[] { new Blank(15, 100) });
             var plan = ProcessPlan.Create(FullBoard.Value, new ProcessSettings { Job = { Blank = new Blank(15, 100).Name } }, tooSmall);
-            Assert.Contains("passt nicht", plan.Placement.FitProblem);
+            Assert.Contains("ragt über den Rohling", plan.Placement.FitProblem);
         }
 
         // ---------- Lage ----------
@@ -211,6 +241,55 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void Placement_Offset_MovesBoard_AndFlipsToOtherSideOfAxis()
+        {
+            var placement = Plan(s => { s.Job.Blank = new Blank(160, 100).Name; s.Job.OffsetX = 40; s.Job.OffsetY = -5; }).Placement;
+
+            Assert.Equal(new Point2D(215, 170), placement.Map(new Point2D(10, 7.5), BoardSide.Top));
+            // Nach dem Wenden um die Stiftachse liegt die Platine auf der anderen Seite.
+            Assert.Equal(new Point2D(135, 170), placement.Map(new Point2D(10, 7.5), BoardSide.Bottom));
+            foreach (var p in Pads)
+                Assert.Equal(2 * 175 - placement.Map(p, BoardSide.Top).X, placement.Map(p, BoardSide.Bottom).X, 9);
+            Assert.Null(placement.FitProblem);
+        }
+
+        [Fact]
+        public void Placement_Offset_BesideTheAxis_AllowsBoardsLongerThanThePinGap()
+        {
+            // Neben der Stiftachse ist der Rohling 160 × 100 fast auf ganzer Länge frei: 98 statt 85 mm.
+            var pins = Pins;
+            var blank = new Blank(160, 100);
+
+            Assert.Null(pins.FitProblem(blank, new Bounds2D(10, -47, 50, 47)));
+            Assert.Contains("Passstift", pins.FitProblem(blank, new Bounds2D(-20, -47, 20, 47)));
+            Assert.Contains("ragt", pins.FitProblem(blank, new Bounds2D(60, -10, 90, 10)));
+        }
+
+        [Fact]
+        public void Placement_Offset_OverAPin_GivesFitProblem()
+        {
+            var placement = Plan(s => { s.Job.Blank = new Blank(160, 100).Name; s.Job.OffsetY = 40; }).Placement;
+
+            Assert.Contains("Passstift", placement.FitProblem);
+        }
+
+        [Fact]
+        public void Blank_KeepOrChoose_KeepsFittingOffset_AndCentersOtherwise()
+        {
+            var settings = new ProcessSettings();
+            settings.Job.Blank = new Blank(160, 100).Name;
+            settings.Job.OffsetX = 50;
+
+            Assert.True(ProcessPlan.KeepOrChooseBlank(FullBoard.Value, settings, Pins));
+            Assert.Equal(50, settings.Job.OffsetX);
+
+            settings.Job.OffsetX = 200;
+            Assert.True(ProcessPlan.KeepOrChooseBlank(FullBoard.Value, settings, Pins));
+            Assert.Equal(0, settings.Job.OffsetX);
+            Assert.Equal("160 × 100", settings.Job.Blank);
+        }
+
+        [Fact]
         public void Placement_AllBoardStepsStayOnTheBlank_AndOffThePins()
         {
             var plan = Plan(s => s.Outline.ToolDiameter = 2);
@@ -224,7 +303,9 @@ namespace PCBMiniFactory.Tests
                 {
                     Assert.InRange(p.X, blank.MinX, blank.MaxX);
                     Assert.InRange(p.Y, blank.MinY, blank.MaxY);
-                    Assert.True(Pins.Pins.Min(pin => Distance(pin, p)) > 1.5 + 1, step + ": " + p);
+                    // Die Schablone schneidet die Stiftlöcher absichtlich mit.
+                    if (step.Kind != StepKind.PasteStencil)
+                        Assert.True(Pins.Pins.Min(pin => Distance(pin, p)) > 1.5 + 1, step + ": " + p);
                 });
             }
         }
@@ -262,14 +343,6 @@ namespace PCBMiniFactory.Tests
         // ---------- Werkzeugwege ----------
 
         [Fact]
-        public void Copper_Isolation_UsesEnoughShellsForIsolationWidth()
-        {
-            Assert.Equal(10, StepPlanner.ShellCount(0.5, 0.05));
-            Assert.Equal(1, StepPlanner.ShellCount(0.01, 0.05));
-            Assert.Equal(3, StepPlanner.ShellCount(0.25, 0.1));
-        }
-
-        [Fact]
         public void Copper_BottomIsMirrored()
         {
             var plan = Plan();
@@ -278,13 +351,94 @@ namespace PCBMiniFactory.Tests
 
             Assert.NotEmpty(top.Paths);
             var s = plan.Settings.Copper;
-            var unmirrored = OffsetPolyLinesCalculator.Negative(FullBoard.Value.Layer(LayerKind.Copper, BoardSide.Bottom),
-                (float)s.LineWidth, StepPlanner.ShellCount(s.IsolationWidth, s.LineWidth)).Passes;
+            var board = FullBoard.Value;
+            var area = PolygonOperations.Difference(board.HasOutline ? board.Outline : new[] { PolygonOperations.Rectangle(board.Bounds) },
+                board.Layer(LayerKind.Copper, BoardSide.Bottom));
+            var unmirrored = StepPlanner.FillArea(area, s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, hatchRest: s.HatchRest);
             // Gespiegelt an der Stiftachse x = 175.
             var expected = unmirrored.SelectMany(p => p.Points).Select(p => new Point2D(175 - (p.X - 10), p.Y - 7.5 + 175));
             var actual = bottom.Paths.SelectMany(p => p.Points).ToList();
             Assert.Equal(expected.Count(), actual.Count);
             Assert.All(expected.Zip(actual), e => Assert.True(Distance(e.First, e.Second) < 1e-9));
+        }
+
+        /// <summary>Fläche um das Kupfer, wie bei „Negativ“: ein Rahmen um die Leiter, ohne die Leiter.</summary>
+        private static IReadOnlyList<Polygon> Negative(Bounds2D frame, params Polygon[] copper) =>
+            PolygonOperations.Difference(new[] { PolygonOperations.Rectangle(frame) }, copper);
+
+        [Fact]
+        public void Copper_Negative_ExposesNarrowGapBetweenTracksCompletely()
+        {
+            // Zwei Leiterbahnen mit 0,3 mm Abstand, 5 Konturbahnen à 0,1 mm, ohne Schraffur: Der Spalt muss ganz belichtet werden.
+            var a = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(10, 1), new Point2D(0, 1) });
+            var b = new Polygon(new[] { new Point2D(0, 1.3), new Point2D(10, 1.3), new Point2D(10, 2.3), new Point2D(0, 2.3) });
+
+            var passes = OffsetPolyLinesCalculator.Hatch(Negative(new Bounds2D(-2, -2, 12, 4.3), a, b), 0.1, 0, contourPasses: 5, hatchRest: false).Passes;
+
+            for (double x = 1; x <= 9; x += 0.25)
+            {
+                for (double y = 1.005; y < 1.3; y += 0.01)
+                {
+                    var p = new Point2D(x, y);
+                    Assert.True(passes.Min(l => DistanceToLine(l, p)) <= 0.05 + 0.01, $"Spalt bei {p} bleibt unbelichtet.");
+                }
+            }
+            // Und keine Bahn reicht mit ihrer Breite ins Kupfer.
+            foreach (var p in passes.SelectMany(l => l.Points))
+                Assert.False(p.X > 0.06 && p.X < 9.94 && ((p.Y > 0.05 && p.Y < 0.95) || (p.Y > 1.35 && p.Y < 2.25)), $"Bahn im Kupfer bei {p}.");
+        }
+
+        [Fact]
+        public void Copper_Negative_LineEdgeSitsOnCopperEdge()
+        {
+            var pad = new Polygon(new[] { new Point2D(0, 0), new Point2D(4, 0), new Point2D(4, 4), new Point2D(0, 4) });
+
+            var passes = OffsetPolyLinesCalculator.Hatch(Negative(new Bounds2D(-3, -3, 7, 7), pad), 0.1, 0, contourPasses: 5, hatchRest: false).Passes;
+
+            // Die innerste Bahn liegt eine halbe Linienbreite neben dem Pad.
+            Assert.Equal(0.05, passes.Min(l => DistanceToLine(l, new Point2D(4, 2))), 3);
+        }
+
+        [Fact]
+        public void Copper_Negative_WithoutHatch_LeavesTheRestAlone()
+        {
+            // 3 Konturbahnen à 0,1 mm um das Pad: Nichts weiter als 0,3 mm vom Pad bzw. vom Rahmen, mitten im Rest keine Bahn.
+            var pad = new Polygon(new[] { new Point2D(0, 0), new Point2D(4, 0), new Point2D(4, 4), new Point2D(0, 4) });
+            var area = Negative(new Bounds2D(-5, -5, 9, 9), pad);
+
+            var rings = OffsetPolyLinesCalculator.Hatch(area, 0.1, 0, contourPasses: 3, hatchRest: false).Passes;
+            var hatched = OffsetPolyLinesCalculator.Hatch(area, 0.1, 0, contourPasses: 3, hatchRest: true).Passes;
+
+            Assert.Equal(6, rings.Count);
+            Assert.All(rings, l => Assert.Equal(l.Points[0], l.Points[^1]));
+            Assert.True(rings.Min(l => DistanceToLine(l, new Point2D(-2.5, 2))) > 1, "Mitten im Rest darf keine Bahn liegen.");
+            Assert.True(hatched.Count > rings.Count + 50, "Mit Schraffur kommen die Linien im Rest dazu.");
+            Assert.True(hatched.Min(l => DistanceToLine(l, new Point2D(-2.5, 2))) <= 0.05 + 1e-6);
+        }
+
+        [Fact]
+        public void Settings_OldIsolationMode_BecomesNegativeWithEnoughContours()
+        {
+            const string json = "{ \"Copper\": { \"Mode\": \"Isolation\", \"LineWidth\": 0.05, \"IsolationWidth\": 0.25, \"Feed\": 250 }, \"Mask\": { \"OpeningGrow\": 0.12 } }";
+
+            var settings = ProcessSettings.FromJson(json);
+
+            Assert.Equal(CopperMode.ClearAll, settings.Copper.Mode);
+            Assert.Equal(5, settings.Copper.ContourPasses);
+            Assert.False(settings.Copper.HatchRest);
+            Assert.Equal(250, settings.Copper.Feed);
+            Assert.Equal(0.12, settings.Mask.OpeningGrow);
+        }
+
+        [Fact]
+        public void Settings_OldFileWithoutHatchOption_KeepsHatching()
+        {
+            // Vor der Option „Rest schraffieren“ wurde bei Positiv und Negativ immer schraffiert.
+            var settings = ProcessSettings.FromJson("{ \"Copper\": { \"Mode\": \"Positive\", \"ContourPasses\": 1 } }");
+
+            Assert.Equal(CopperMode.Positive, settings.Copper.Mode);
+            Assert.True(settings.Copper.HatchRest);
+            Assert.False(ProcessSettings.FromJson(new ProcessSettings().ToJson()).Copper.HatchRest);
         }
 
         [Fact]
@@ -313,6 +467,47 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void Mask_Scrape_MillsPadsJustBelowSurface()
+        {
+            var plan = Plan(s => { s.Mask.Mode = MaskMode.ScrapeOpenings; s.Mask.ToolDiameter = 0.3; s.Mask.Depth = 0.03; s.Mask.MaterialHeight = 1.6; s.Mask.OpeningGrow = 0; });
+            var output = Output(plan, StepKind.SolderMask, BoardSide.Top);
+            var machine = new SimulatedMachine();
+
+            Assert.Equal(Tool.Spindle, output.Tool);
+            Assert.Equal(Tool.Spindle, plan.Steps.Single(s => s.Kind == StepKind.SolderMask && s.Side == BoardSide.Top).ToolFor(plan.Settings));
+            MillJob.Run(machine, output.Paths, new MillSettings { MaterialHeight = 1.6, DepthPerPass = 0.03, ExtraDepth = -(1.6 - 0.03) });
+            var cutDepths = machine.Moves.Where(m => m.SpindleOn && !m.Rapid && m.From != m.To).Select(m => Math.Round(m.Z, 3)).Distinct();
+            Assert.Equal(new[] { 1.57 }, cutDepths);
+            Assert.Equal(".gcode", output.BuildGCode(MachineProfile.Default).Extension);
+            // Bahnmitte mindestens den Fräserradius innerhalb der Öffnung (Radius 1).
+            Assert.All(output.Paths.SelectMany(p => p.Points), p => Assert.True(Pads.Min(c => Distance(p, Top(c))) <= 1 - 0.15 + 1e-6));
+        }
+
+        [Fact]
+        public void PasteStencil_CutsShrunkOpeningsAndPinHoles()
+        {
+            var plan = Plan(s => { s.Paste.Shrink = 0.05; s.Paste.Kerf = 0.05; s.Paste.Passes = 2; s.Paste.CutPinHoles = true; });
+            var output = Output(plan, StepKind.PasteStencil, BoardSide.Top);
+
+            // 4 Öffnungen und 2 Stiftlöcher, je zweimal.
+            Assert.Equal(12, output.Paths.Count);
+            var openings = output.Paths.Where(p => Pads.Any(c => Distance(p.Points[0], Top(c)) < 1)).ToList();
+            Assert.Equal(8, openings.Count);
+            // Pad Radius 0,8, minus 0,05 Verkleinerung, minus halbe Schnittbreite.
+            Assert.All(openings.SelectMany(p => p.Points), p => Assert.InRange(Pads.Min(c => Distance(p, Top(c))), 0.72, 0.726));
+            foreach (var pin in Pins.Pins)
+                Assert.Contains(output.Paths, p => Math.Abs(Distance(p.Points[0], pin) - (1.5 - 0.025)) < 1e-6);
+        }
+
+        [Fact]
+        public void PasteStencil_WithoutPinHoles_CutsOnlyOpenings()
+        {
+            var output = Output(Plan(s => { s.Paste.CutPinHoles = false; s.Paste.Passes = 1; }), StepKind.PasteStencil, BoardSide.Top);
+
+            Assert.Equal(4, output.Paths.Count);
+        }
+
+        [Fact]
         public void Silk_ThinLines_AreFilled()
         {
             var output = Output(Plan(s => s.Silk.LineWidth = 0.05), StepKind.Silk, BoardSide.Top);
@@ -323,16 +518,238 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public void Fill_PutsLineEdgeOnContour()
+        public void Hatch_PutsLineEdgeOnContour()
         {
             var square = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(10, 10), new Point2D(0, 10) });
 
-            var passes = OffsetPolyLinesCalculator.Fill(new[] { square }, 1.0).Passes;
+            var passes = OffsetPolyLinesCalculator.Hatch(new[] { square }, 1.0, 0).Passes;
 
-            Assert.Equal(5, passes.Count);
             var all = passes.SelectMany(p => p.Points).ToList();
             Assert.Equal(0.5, all.Min(p => p.X), 6);
             Assert.Equal(9.5, all.Max(p => p.X), 6);
+        }
+
+        /// <summary>Prüft auf einem Raster, dass jeder Punkt der Fläche höchstens die halbe Linienbreite (plus Toleranz) von einer Bahn entfernt ist, außer direkt in den Ecken.</summary>
+        private static void AssertFullyCovered(Polygon area, double width, double tolerance) =>
+            AssertFullyCovered(area, width, tolerance, OffsetPolyLinesCalculator.Hatch(new[] { area }, width, 0).Passes);
+
+        private static void AssertFullyCovered(Polygon area, double width, double tolerance, IReadOnlyList<Polyline> passes)
+        {
+            Assert.NotEmpty(passes);
+            var b = Bounds2D.Of(area.Points);
+            double step = Math.Min(b.Width, b.Height) / 40;
+            for (double x = b.MinX + step / 2; x < b.MaxX; x += step)
+            {
+                for (double y = b.MinY + step / 2; y < b.MaxY; y += step)
+                {
+                    var p = new Point2D(x, y);
+                    if (!Inside(area, p)) continue;
+                    // In Außenecken kommt ein rundes Werkzeug grundsätzlich nicht ganz hinein.
+                    if (area.Points.Any(v => Distance(v, p) < width)) continue;
+                    double d = passes.Min(l => DistanceToLine(l, p));
+                    Assert.True(d <= width / 2 + tolerance, $"Punkt {p} liegt {d:0.000} mm von der nächsten Bahn entfernt.");
+                }
+            }
+        }
+
+        private static bool Inside(Polygon polygon, Point2D p)
+        {
+            bool inside = false;
+            var v = polygon.Points;
+            for (int i = 0, j = v.Count - 1; i < v.Count; j = i++)
+            {
+                if ((v[i].Y > p.Y) != (v[j].Y > p.Y) && p.X < (v[j].X - v[i].X) * (p.Y - v[i].Y) / (v[j].Y - v[i].Y) + v[i].X)
+                    inside = !inside;
+            }
+            return inside;
+        }
+
+        private static double DistanceToLine(Polyline line, Point2D p)
+        {
+            double best = double.MaxValue;
+            var pts = line.Points;
+            for (int i = 1; i < pts.Count; i++)
+            {
+                Point2D a = pts[i - 1], c = pts[i];
+                double dx = c.X - a.X, dy = c.Y - a.Y, len = dx * dx + dy * dy;
+                double t = len == 0 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len, 0, 1);
+                best = Math.Min(best, Distance(p, new Point2D(a.X + t * dx, a.Y + t * dy)));
+            }
+            return best;
+        }
+
+        private static Polygon Rect(double w, double h) =>
+            new Polygon(new[] { new Point2D(0, 0), new Point2D(w, 0), new Point2D(w, h), new Point2D(0, h) });
+
+        [Fact]
+        public void Hatch_ShapeNarrowerThanLine_GetsCenterPass()
+        {
+            // 0,6 mm breit, Linie 1 mm: früher blieb die Fläche leer.
+            AssertFullyCovered(Rect(10, 0.6), 1.0, 0.05);
+        }
+
+        [Fact]
+        public void Hatch_LeftoverStripInTheMiddle_IsFilled()
+        {
+            // 2,6 mm breit: Zwei Bahnen am Rand lassen in der Mitte 0,6 mm frei.
+            AssertFullyCovered(Rect(10, 2.6), 1.0, 0.05);
+        }
+
+        [Fact]
+        public void Hatch_SeveralContours_NarrowRest_GetsOneContinuousStrandThroughTheMiddle()
+        {
+            // 2,6 mm breit, Linie 1 mm: Nach der ersten Bahn bleibt ein 0,6 mm schmaler Streifen. Er bekommt genau einen
+            // durchgehenden Strang auf seiner Mittellinie y = 1,3, keine Einzelstücke.
+            var passes = OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 2.6) }, 1.0, 0, contourPasses: 3).Passes;
+
+            var open = passes.Where(p => p.Points[0] != p.Points[^1]).ToList();
+            Assert.Single(open);
+            Assert.All(open[0].Points, p => Assert.InRange(p.Y, 1.3 - 0.1, 1.3 + 0.1));
+            Assert.True(open[0].Points.Max(p => p.X) - open[0].Points.Min(p => p.X) > 7, "Der Strang muss den Streifen durchlaufen.");
+        }
+
+        [Fact]
+        public void Hatch_SeveralContours_CurvedNarrowBand_GetsOneStrand()
+        {
+            // Ein U-förmiges Band, 2,6 mm breit: Auch um die Kurven ein einziger Strang.
+            var u = new Polygon(new[]
+            {
+                new Point2D(0, 0), new Point2D(12, 0), new Point2D(12, 10), new Point2D(9.4, 10), new Point2D(9.4, 2.6),
+                new Point2D(2.6, 2.6), new Point2D(2.6, 10), new Point2D(0, 10),
+            });
+
+            var passes = OffsetPolyLinesCalculator.Hatch(new[] { u }, 1.0, 0, contourPasses: 3).Passes;
+
+            Assert.Single(passes.Where(p => p.Points[0] != p.Points[^1]));
+            AssertFullyCovered(u, 1.0, 0.1, passes);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(45)]
+        [InlineData(90)]
+        [InlineData(17)]
+        public void Hatch_CoversRectangleUAndTriangle(double angle)
+        {
+            var u = new Polygon(new[]
+            {
+                new Point2D(0, 0), new Point2D(12, 0), new Point2D(12, 10), new Point2D(9.4, 10), new Point2D(9.4, 2.6),
+                new Point2D(2.6, 2.6), new Point2D(2.6, 10), new Point2D(0, 10),
+            });
+            var triangle = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(5, 3) });
+            foreach (var shape in new[] { Rect(10, 2.6), u, triangle })
+                AssertFullyCovered(shape, 0.5, 0.01, OffsetPolyLinesCalculator.Hatch(new[] { shape }, 0.5, angle).Passes);
+        }
+
+        [Theory]
+        [InlineData(1, 0)]
+        [InlineData(2, 45)]
+        [InlineData(3, 17)]
+        public void Hatch_SeveralContours_CoversRectangleUAndTriangle(int contourPasses, double angle)
+        {
+            var u = new Polygon(new[]
+            {
+                new Point2D(0, 0), new Point2D(12, 0), new Point2D(12, 10), new Point2D(9.4, 10), new Point2D(9.4, 2.6),
+                new Point2D(2.6, 2.6), new Point2D(2.6, 10), new Point2D(0, 10),
+            });
+            var triangle = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(5, 3) });
+            foreach (var shape in new[] { Rect(10, 2.6), Rect(10, 10), u, triangle })
+                // Toleranz für die Rauten in Ecken zwischen zwei Konturbahnen.
+                AssertFullyCovered(shape, 0.5, 0.05, OffsetPolyLinesCalculator.Hatch(new[] { shape }, 0.5, angle, contourPasses: contourPasses).Passes);
+        }
+
+        [Fact]
+        public void Hatch_FinishesOneLegOfAUBeforeTheOther()
+        {
+            // U mit zwei Schenkeln: Jede Zeile in den Schenkeln hat ein Stück links und eins rechts. Die Schraffur soll
+            // erst einen Schenkel ganz fahren, dann den anderen, statt in jeder Zeile hin und her zu springen.
+            var u = new Polygon(new[]
+            {
+                new Point2D(0, 0), new Point2D(12, 0), new Point2D(12, 10), new Point2D(9.4, 10), new Point2D(9.4, 2.6),
+                new Point2D(2.6, 2.6), new Point2D(2.6, 10), new Point2D(0, 10),
+            });
+
+            var passes = OffsetPolyLinesCalculator.Hatch(new[] { u }, 0.5, 0).Passes;
+
+            var lines = passes.Where(p => p.Points.Count == 2 && Math.Abs(p.Points[0].Y - p.Points[1].Y) < 1e-9).ToList();
+            int jumps = lines.Zip(lines.Skip(1), (a, b) => Distance(a.Points[^1], b.Points[0])).Count(d => d > 1.0);
+            Assert.InRange(jumps, 1, 3);
+        }
+
+        [Fact]
+        public void Hatch_RunsTheContourPassesThenHatchesTheRest()
+        {
+            var passes = OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 10) }, 0.5, 0, contourPasses: 3).Passes;
+
+            // Drei geschlossene Konturbahnen eine halbe, anderthalb und zweieinhalb Breiten innen, danach nur Schraffurlinien.
+            var closed = passes.TakeWhile(p => p.Points[0] == p.Points[^1]).ToList();
+            Assert.Equal(3, closed.Count);
+            Assert.Equal(new[] { 0.25, 0.75, 1.25 }, closed.Select(r => Math.Round(r.Points.Min(p => p.X), 6)).OrderBy(x => x));
+            var hatch = passes.Skip(3).ToList();
+            Assert.NotEmpty(hatch);
+            Assert.All(hatch, line =>
+            {
+                Assert.NotEqual(line.Points[0], line.Points[^1]);
+                Assert.All(line.Points, p => Assert.InRange(p.X, 1.25 - 1e-6, 8.75 + 1e-6));
+            });
+        }
+
+        [Fact]
+        public void Hatch_FinishesOneIslandBeforeTheNext()
+        {
+            var near = Rect(4, 4);
+            var far = new Polygon(near.Points.Select(p => new Point2D(p.X + 20, p.Y)).ToList());
+            var fills = new Func<IReadOnlyList<Polygon>, ToolpathSet>[]
+            {
+                a => OffsetPolyLinesCalculator.Hatch(a, 0.5, 0),
+                a => OffsetPolyLinesCalculator.Hatch(a, 0.5, 0, contourPasses: 2),
+            };
+            foreach (var fill in fills)
+            {
+                // Reihenfolge der Flächen: welche Fläche jede Bahn bearbeitet, darf nur einmal wechseln.
+                var islandOfPass = fill(new[] { far, near }).Passes.Select(p => p.Points[0].X > 10).ToList();
+                int switches = islandOfPass.Zip(islandOfPass.Skip(1), (a, b) => a != b).Count(s => s);
+                Assert.Equal(1, switches);
+                Assert.False(islandOfPass[0], "Die näher am Nullpunkt liegende Fläche zuerst.");
+            }
+        }
+        [Fact]
+        public void Hatch_LinesStayAHalfWidthInside()
+        {
+            var area = Rect(10, 6);
+
+            var passes = OffsetPolyLinesCalculator.Hatch(new[] { area }, 0.5, 30).Passes;
+
+            // Mitte jeder Bahn höchstens bis zur Kontur der ersten Bahn: so endet die Linienkante auf der Außenkontur.
+            Assert.All(passes.SelectMany(p => p.Points), p =>
+            {
+                Assert.InRange(p.X, 0.25 - 1e-6, 9.75 + 1e-6);
+                Assert.InRange(p.Y, 0.25 - 1e-6, 5.75 + 1e-6);
+            });
+        }
+
+        [Fact]
+        public void Hatch_SpacingBelowLineWidth_OverlapsLines()
+        {
+            int full = OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 10) }, 0.5, 0, 1.0).Passes.Count;
+            int dense = OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 10) }, 0.5, 0, 0.5).Passes.Count;
+
+            Assert.True(dense > full * 1.8, $"{dense} gegen {full}");
+        }
+
+        [Fact]
+        public void Hatch_AcuteTriangle_HasNoGapsInCorners()
+        {
+            var triangle = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(5, 3) });
+
+            AssertFullyCovered(triangle, 0.5, 0.05);
+        }
+
+        [Fact]
+        public void Fill_Square_HasNoGapsBetweenRingsAtCorners()
+        {
+            // Konzentrische Bahnen liegen in den Ecken auf der Winkelhalbierenden 1,4 Linienbreiten auseinander.
+            AssertFullyCovered(Rect(10, 10), 1.0, 0.05);
         }
 
         [Fact]

@@ -2,7 +2,7 @@
 
 ## Genauigkeit
 
-- `OffsetPolyLinesCalculator.ToPolyline` teilt bei `Negative` und `Positive` über `float` und kostet bei 100 mm rund 8 µm. Das betrifft die Isolationsbahnen beim Kupfer, auch doppelseitig. `Fill` (Maske, Beschriftung, Kupfer positiv und „alles außer Kupfer“) rechnet schon genau. Auf `double` umstellen und die Referenz-G-Codes bewusst neu erzeugen.
+- `OffsetPolyLinesCalculator.ToPolyline` teilt bei `Negative` und `Positive` über `float` und kostet bei 100 mm rund 8 µm. Der Arbeitsablauf nutzt beide nicht mehr; `Hatch` (Kupfer, Maske, Beschriftung) rechnet schon genau. Auf `double` umstellen und die Referenz-G-Codes bewusst neu erzeugen, oder die beiden samt Referenzen entfernen.
 - `OffsetPolyLinesCalculator` nutzt noch das alte ClipperLib aus GerberLibrary. Ein Wechsel auf Clipper2 würde `Toolpath` ganz von GerberLibrary lösen, ändert aber den G-Code.
 
 ## Bedienung und Ablauf

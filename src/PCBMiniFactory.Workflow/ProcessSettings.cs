@@ -24,6 +24,7 @@ namespace PCBMiniFactory.Workflow
         public MaskSettings Mask { get; set; } = new MaskSettings();
         public SilkSettings Silk { get; set; } = new SilkSettings();
         public DrillStepSettings Drill { get; set; } = new DrillStepSettings();
+        public PasteSettings Paste { get; set; } = new PasteSettings();
         public OutlineSettings Outline { get; set; } = new OutlineSettings();
 
         /// <summary>Ob ein Schritt gespeichert wird, nach <see cref="ProcessStep.Key"/>. Fehlt ein Eintrag, gilt die Vorgabe des Schritts.</summary>
@@ -38,6 +39,7 @@ namespace PCBMiniFactory.Workflow
             StepKind.SolderMask => Mask,
             StepKind.Silk => Silk,
             StepKind.Drill => Drill,
+            StepKind.PasteStencil => Paste,
             StepKind.Outline => Outline,
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
@@ -48,7 +50,32 @@ namespace PCBMiniFactory.Workflow
         public ProcessSettings Clone() => FromJson(ToJson());
 
         public static ProcessSettings FromJson(string json) =>
-            Normalize(JsonSerializer.Deserialize<ProcessSettings>(json, JsonOptions) ?? new ProcessSettings());
+            Normalize(JsonSerializer.Deserialize<ProcessSettings>(Migrate(json), JsonOptions) ?? new ProcessSettings());
+
+        /// <summary>
+        /// Ältere Dateien: Das Kupferverfahren „Isolation“ mit Isolationsbreite gibt es nicht mehr. Es wird zu „Negativ“
+        /// mit so vielen Konturbahnen ohne Schraffur, dass die Breite erreicht wird – das gleiche Ergebnis. Ohne diese
+        /// Umstellung wäre der Wert unbekannt und alle Einstellungen gingen beim Laden verloren.
+        /// </summary>
+        private static string Migrate(string json)
+        {
+            var root = System.Text.Json.Nodes.JsonNode.Parse(json);
+            if (root?["Copper"] is not System.Text.Json.Nodes.JsonObject copper) return json;
+            if ((string)copper["Mode"] != "Isolation")
+            {
+                // Vor der Option wurde bei Negativ und Positiv immer schraffiert.
+                if (copper["HatchRest"] != null) return json;
+                copper["HatchRest"] = true;
+                return root.ToJsonString();
+            }
+            double width = copper["IsolationWidth"]?.GetValue<double>() ?? 0.5;
+            double line = copper["LineWidth"]?.GetValue<double>() ?? 0.05;
+            copper["Mode"] = "ClearAll";
+            copper["ContourPasses"] = Math.Max(1, (int)Math.Ceiling(width / Math.Max(line, 1e-6) - 1e-6));
+            copper["HatchRest"] = false;
+            copper.Remove("IsolationWidth");
+            return root.ToJsonString();
+        }
 
         public void Save(string path)
         {
@@ -78,6 +105,7 @@ namespace PCBMiniFactory.Workflow
             s.Mask ??= new MaskSettings();
             s.Silk ??= new SilkSettings();
             s.Drill ??= new DrillStepSettings();
+            s.Paste ??= new PasteSettings();
             s.Outline ??= new OutlineSettings();
             s.EnabledSteps ??= new System.Collections.Generic.Dictionary<string, bool>();
             return s;

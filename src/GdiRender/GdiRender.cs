@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -21,6 +21,55 @@ namespace GdiRender
             public IReadOnlyList<Drill> Holes = Array.Empty<Drill>();
             public Color Color;
             public float WidthMm;
+            public bool Movable;
+            public bool Toolpath;
+        }
+
+        /// <summary>Eine Bewegung für die Wiedergabe: mit Werkzeug (Laser an, Spindel im Material) oder Leerfahrt.</summary>
+        public readonly record struct PlaybackMove(Point2D From, Point2D To, bool Working);
+
+        private IReadOnlyList<PlaybackMove> _playback;
+        private int _playbackPosition;
+        private Color _playbackColor;
+        private float _playbackWidth;
+
+        /// <summary>Bewegungen zum Abspielen. Solange die Position vor dem Ende liegt, werden die Bahnen blass gezeigt.</summary>
+        public void SetPlayback(IReadOnlyList<PlaybackMove> moves, Color color, float widthMm)
+        {
+            _playback = moves;
+            _playbackColor = color;
+            _playbackWidth = widthMm;
+            _playbackPosition = moves?.Count ?? 0;
+            Invalidate();
+        }
+
+        /// <summary>Wie viele Bewegungen schon ausgeführt gezeigt werden.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int PlaybackPosition
+        {
+            get => _playbackPosition;
+            set { _playbackPosition = Math.Clamp(value, 0, _playback?.Count ?? 0); Invalidate(); }
+        }
+
+        private bool PlaybackActive => _playback != null && _playbackPosition < _playback.Count;
+
+        private Bounds2D _movableBounds = Bounds2D.Empty;
+        private Point2D? _moveStart;
+        private double _moveX;
+        private double _moveY;
+
+        /// <summary>
+        /// Die Platine wurde gezogen und abgelegt; Wert ist die Verschiebung in mm. Die verschiebbaren Ebenen bleiben
+        /// verschoben gezeichnet, bis <see cref="ClearLayers"/> sie mit den neu berechneten Daten ersetzt.
+        /// </summary>
+        public event EventHandler<Point2D> BoardMoved;
+
+        /// <summary>Bereich, an dem die Platine gegriffen werden kann. Leer: Ziehen verschiebt nur die Ansicht.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Bounds2D MovableBounds
+        {
+            get => _movableBounds;
+            set { _movableBounds = value; Invalidate(); }
         }
 
         private readonly List<Layer> _layers = new List<Layer>();
@@ -40,8 +89,8 @@ namespace GdiRender
             BackColor = Color.FromArgb(24, 26, 30);
             MouseWheel += OnWheel;
             MouseMove += OnMove;
-            MouseDown += (s, e) => { _dragStart = e.Location; _dragCenterX = _centerX; _dragCenterY = _centerY; Cursor = Cursors.SizeAll; };
-            MouseUp += (s, e) => { _dragStart = null; Cursor = Cursors.Default; };
+            MouseDown += OnDown;
+            MouseUp += OnUp;
             DoubleClick += (s, e) => ZoomToFit();
         }
 
@@ -55,6 +104,9 @@ namespace GdiRender
         {
             _layers.Clear();
             _legend.Clear();
+            _moveX = _moveY = 0;
+            _movableBounds = Bounds2D.Empty;
+            _playback = null;
             Invalidate();
         }
 
@@ -66,16 +118,52 @@ namespace GdiRender
         }
 
         /// <summary>Fügt Linienzüge hinzu. Eine Breite in mm zeigt die Linie in echter Breite, 0 als feine Linie.</summary>
-        public void AddPolylines(IReadOnlyList<Polyline> polyLines, Color color, float widthMm = 0)
+        /// <param name="movable">Gehört zur Platine und wandert beim Ziehen mit.</param>
+        /// <param name="toolpath">Werkzeugbahnen: beim Abspielen blass.</param>
+        public void AddPolylines(IReadOnlyList<Polyline> polyLines, Color color, float widthMm = 0, bool movable = false, bool toolpath = false)
         {
-            _layers.Add(new Layer { Lines = polyLines ?? Array.Empty<Polyline>(), Color = color, WidthMm = widthMm });
+            _layers.Add(new Layer { Lines = polyLines ?? Array.Empty<Polyline>(), Color = color, WidthMm = widthMm, Movable = movable, Toolpath = toolpath });
             Invalidate();
         }
 
-        public void AddHoles(IReadOnlyList<Drill> holes, Color color)
+        public void AddHoles(IReadOnlyList<Drill> holes, Color color, bool movable = false, bool toolpath = false)
         {
-            _layers.Add(new Layer { Holes = holes ?? Array.Empty<Drill>(), Color = color });
+            _layers.Add(new Layer { Holes = holes ?? Array.Empty<Drill>(), Color = color, Movable = movable, Toolpath = toolpath });
             Invalidate();
+        }
+
+        private bool OverBoard(Point2D p) =>
+            !_movableBounds.IsEmpty && p.X >= _movableBounds.MinX + _moveX && p.X <= _movableBounds.MaxX + _moveX
+            && p.Y >= _movableBounds.MinY + _moveY && p.Y <= _movableBounds.MaxY + _moveY;
+
+        private void OnDown(object sender, MouseEventArgs e)
+        {
+            Point2D world = ToWorld(e.Location);
+            if (e.Button == MouseButtons.Left && OverBoard(world))
+            {
+                // Platine greifen; die bisherige Verschiebung bleibt der Ausgangspunkt.
+                _moveStart = new Point2D(world.X - _moveX, world.Y - _moveY);
+                Cursor = Cursors.SizeAll;
+                return;
+            }
+            _dragStart = e.Location;
+            _dragCenterX = _centerX;
+            _dragCenterY = _centerY;
+            Cursor = Cursors.SizeAll;
+        }
+
+        private void OnUp(object sender, MouseEventArgs e)
+        {
+            if (_moveStart != null)
+            {
+                _moveStart = null;
+                Cursor = Cursors.Default;
+                if (Math.Abs(_moveX) > 1e-6 || Math.Abs(_moveY) > 1e-6)
+                    BoardMoved?.Invoke(this, new Point2D(_moveX, _moveY));
+                return;
+            }
+            _dragStart = null;
+            Cursor = Cursors.Default;
         }
 
         /// <summary>Passt die Ansicht auf den Bereich ein und merkt ihn sich für den Doppelklick.</summary>
@@ -115,12 +203,22 @@ namespace GdiRender
 
         private void OnMove(object sender, MouseEventArgs e)
         {
-            if (_dragStart is Point start)
+            _mouse = ToWorld(e.Location);
+            if (_moveStart is Point2D grab)
+            {
+                // Auf 0,1 mm gerastert, damit die Werte im Formular glatt bleiben.
+                _moveX = Math.Round(_mouse.X - grab.X, 1);
+                _moveY = Math.Round(_mouse.Y - grab.Y, 1);
+            }
+            else if (_dragStart is Point start)
             {
                 _centerX = _dragCenterX - (e.X - start.X) / _scale;
                 _centerY = _dragCenterY + (e.Y - start.Y) / _scale;
             }
-            _mouse = ToWorld(e.Location);
+            else
+            {
+                Cursor = OverBoard(_mouse) ? Cursors.Hand : Cursors.Default;
+            }
             Invalidate();
         }
 
@@ -140,19 +238,26 @@ namespace GdiRender
             foreach (var layer in _layers)
             {
                 float width = layer.WidthMm > 0 ? Math.Max(1f, layer.WidthMm * _scale) : 1f;
-                using (var pen = new Pen(layer.Color, width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                var color = PlaybackActive && layer.Toolpath ? Color.FromArgb(45, layer.Color) : layer.Color;
+                using (var pen = new Pen(color, width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
                     foreach (var line in layer.Lines)
                     {
                         if (line.Points.Count < 2) continue;
                         var points = new PointF[line.Points.Count];
-                        for (int i = 0; i < points.Length; i++) points[i] = ToScreen(line.Points[i]);
+                        for (int i = 0; i < points.Length; i++) points[i] = layer.Movable ? ToScreen(Moved(line.Points[i])) : ToScreen(line.Points[i]);
                         g.DrawLines(pen, points);
                     }
                 }
                 if (layer.Holes.Count > 0)
                     DrawHoles(g, layer);
             }
+
+            if (PlaybackActive)
+                DrawPlayback(g);
+
+            if (!_movableBounds.IsEmpty)
+                DrawGrabArea(g);
 
             if (_layers.Count == 0 && EmptyText.Length > 0)
             {
@@ -168,6 +273,46 @@ namespace GdiRender
                 DrawCoordinates(g);
                 DrawLegend(g);
             }
+        }
+
+        private Point2D Moved(Point2D p) => new Point2D(p.X + _moveX, p.Y + _moveY);
+
+        /// <summary>Bisher gefahrene Bewegungen: mit Werkzeug in echter Breite, Leerfahrten gestrichelt, dazu die Werkzeugposition.</summary>
+        private void DrawPlayback(Graphics g)
+        {
+            float width = _playbackWidth > 0 ? Math.Max(1f, _playbackWidth * _scale) : 2f;
+            using (var work = new Pen(_playbackColor, width) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var travel = new Pen(Color.FromArgb(150, 160, 170, 185), 1f) { DashStyle = DashStyle.Dash })
+            {
+                for (int i = 0; i < _playbackPosition; i++)
+                {
+                    var m = _playback[i];
+                    PointF a = ToScreen(Moved(m.From)), b = ToScreen(Moved(m.To));
+                    if (m.Working) g.DrawLine(work, a, b);
+                    else g.DrawLine(travel, a, b);
+                }
+            }
+            if (_playbackPosition > 0)
+            {
+                var last = _playback[_playbackPosition - 1];
+                PointF p = ToScreen(Moved(last.To));
+                float r = Math.Max(5f, width / 2 + 3);
+                using (var marker = new Pen(last.Working ? Color.FromArgb(255, 80, 80) : Color.FromArgb(230, 230, 230), 2f))
+                {
+                    g.DrawEllipse(marker, p.X - r, p.Y - r, 2 * r, 2 * r);
+                    g.DrawLine(marker, p.X - r - 4, p.Y, p.X + r + 4, p.Y);
+                    g.DrawLine(marker, p.X, p.Y - r - 4, p.X, p.Y + r + 4);
+                }
+            }
+        }
+
+        /// <summary>Gestrichelter Rahmen um die Platine: Hier kann sie gegriffen werden.</summary>
+        private void DrawGrabArea(Graphics g)
+        {
+            PointF a = ToScreen(Moved(new Point2D(_movableBounds.MinX, _movableBounds.MaxY)));
+            PointF b = ToScreen(Moved(new Point2D(_movableBounds.MaxX, _movableBounds.MinY)));
+            using (var pen = new Pen(Color.FromArgb(_moveStart != null ? 230 : 120, 120, 170, 255), 1f) { DashStyle = DashStyle.Dash })
+                g.DrawRectangle(pen, a.X, a.Y, b.X - a.X, b.Y - a.Y);
         }
 
         private void DrawLegend(Graphics g)
@@ -200,7 +345,7 @@ namespace GdiRender
                     // Ohne bekannten Durchmesser (Passlöcher) wird ein Kreis von 1,5 mm gezeigt.
                     double diameter = hole.Diameter > 0 ? hole.Diameter : 1.5;
                     float r = Math.Max(2f, (float)(diameter / 2 * _scale));
-                    PointF c = ToScreen(hole.Center);
+                    PointF c = ToScreen(layer.Movable ? Moved(hole.Center) : hole.Center);
                     g.FillEllipse(fill, c.X - r, c.Y - r, 2 * r, 2 * r);
                     g.DrawEllipse(pen, c.X - r, c.Y - r, 2 * r, 2 * r);
                     if (hole.Diameter <= 0)

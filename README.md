@@ -7,7 +7,9 @@ Erzeugt aus Gerber- und SVG-Dateien G-Code für Laser und Bohr-/Fräsmotor, z. B
 1. **Gerber öffnen …**: eine ZIP-Datei oder eine beliebige Datei aus dem Gerber-Ordner wählen. Ziehen und Ablegen auf das Fenster geht auch.
    Die zuletzt geöffnete Platine wird beim nächsten Start wieder geladen.
 2. Links stehen die Schritte, die sich aus den vorhandenen Lagen ergeben, in der Reihenfolge der Bearbeitung:
-   Kupfer, Lötstoppmaske und Beschriftung je Seite, Bohren, Ausschneiden mit Haltestegen.
+   Kupfer, Lötstoppmaske und Beschriftung je Seite, Bohren, Lötpastenschablone je Seite, Ausschneiden mit Haltestegen.
+   Die Lötstoppmaske wird entweder belichtet (Laser) oder vollflächig ausgehärtet und über den Pads freigekratzt (Fräser).
+   Die Schablone schneidet der Laser aus Folie, samt Löchern für die Passstifte.
    Darüber die Vorbereitung: Stiftlöcher in den Tisch (einmalig) und Rohling vorbohren.
 3. Ein Schritt zeigt in der Mitte die Bahnen in echter Linienbreite und rechts seine Einstellungen samt Hinweis, was an der Maschine zu tun ist.
    Änderungen werden sofort neu berechnet.
@@ -26,8 +28,9 @@ Durchmesser und Rohlingsgrößen stehen im Maschinenprofil (Gruppe „Passstifte
 - **Rohling vorbohren**: Rohling an einer freien Stelle ausrichten und festklemmen. Die CNC bohrt Löcher für alle Stifte unter ihm.
   Es kommt auf den Lochabstand an, nicht auf die genaue Mitte.
 - Beim Öffnen einer Platine wird der kleinste passende Rohling gewählt, bei Bedarf gedreht. Eine eigene Wahl bleibt, solange die Platine passt.
-- Die Platine liegt mittig zwischen den Stiften. Die Unterseite wird an der Stiftachse gespiegelt; zum Wenden den Rohling
-  links-rechts umdrehen und wieder auf dieselben Stifte legen.
+- Die Platine liegt zunächst mittig zwischen den Stiften. In der Vorschau lässt sie sich mit der Maus auf dem Rohling verschieben (gestrichelter Rahmen), so passen mehrere Platinen nacheinander auf einen Rohling. Neben der Stiftachse ist mehr Länge frei als zwischen den Stiften.
+- Die Unterseite wird an der Stiftachse gespiegelt; zum Wenden den Rohling links-rechts umdrehen und wieder auf dieselben
+  Stifte legen. Liegt die Platine rechts der Achse, liegt die Unterseite links davon.
 - Ausschneiden lässt Haltestege als Sollbruchstellen stehen; Anzahl, Breite und Reststärke sind einstellbar.
 - Ein Versatz zwischen Werkzeug und Stiftachse wirkt sich beim Wenden doppelt aus; den Werkzeugversatz im Profil genau einmessen.
 

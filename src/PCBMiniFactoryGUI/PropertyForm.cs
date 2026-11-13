@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
@@ -34,7 +34,24 @@ namespace PCBMiniFactoryGUI
                 .Where(p => p.CanWrite && p.GetCustomAttribute<DisplayNameAttribute>() != null)
                 .OrderBy(p => p.MetadataToken);
             foreach (var property in properties)
-                Children.Add(BuildRow(target, property));
+            {
+                var row = BuildRow(target, property);
+                _rows.Add((row, property));
+                Children.Add(row);
+            }
+            _target = target;
+            // Nach jeder Änderung nur die Felder zeigen, die zum gewählten Verfahren gehören.
+            Changed += (s, e) => UpdateVisibility();
+            UpdateVisibility();
+        }
+
+        private readonly System.Collections.Generic.List<(UIElement Row, PropertyInfo Property)> _rows = new System.Collections.Generic.List<(UIElement, PropertyInfo)>();
+        private readonly object _target;
+
+        private void UpdateVisibility()
+        {
+            foreach (var (row, property) in _rows)
+                row.Visibility = PCBMiniFactory.Workflow.ShowWhenAttribute.IsRelevant(_target, property) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private UIElement BuildRow(object target, PropertyInfo property)
