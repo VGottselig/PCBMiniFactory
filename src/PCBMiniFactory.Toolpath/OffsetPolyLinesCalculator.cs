@@ -52,7 +52,7 @@ namespace PCBMiniFactory.Toolpath
             var rings = new List<ClipperPolygons>();
             var strands = new ClipperPolygons();
             var hatchParts = new List<ClipperPolygons>();
-            FillShells(area, w, rings, strands, contourPasses, hatchRest ? hatchParts : null, report);
+            FillShells(area, w, rings, strands, contourPasses, hatchRest ? hatchParts : null, report, fillRest: hatchRest);
             if (rings.Count == 0 && strands.Count == 0) return new ToolpathSet();
 
             var closed = rings.SelectMany(p => p).Where(p => p.Count > 0).ToList();
@@ -80,9 +80,12 @@ namespace PCBMiniFactory.Toolpath
         /// <summary>
         /// Bahnen von außen nach innen. Mit <paramref name="maxRings"/> endet es nach so vielen Ebenen; die Teilflächen
         /// innerhalb der letzten Bahn, die breiter als eine Linie sind, landen in <paramref name="hatchParts"/>.
+        /// Die erste Bahn ist ein runder Versatz: überall genau gleich weit von der Kontur, auch um Ecken, ohne Spitzen.
+        /// Ohne <paramref name="fillRest"/> nur die Bahnen und die Stränge, wo nicht einmal die erste Bahn hindurchpasst;
+        /// was innerhalb der Bahnen übrig bleibt, bleibt stehen.
         /// </summary>
         private static void FillShells(ClipperPolygons area, double w, List<ClipperPolygons> rings, ClipperPolygons strands,
-            int maxRings = int.MaxValue, List<ClipperPolygons> hatchParts = null, Action<double> report = null)
+            int maxRings = int.MaxValue, List<ClipperPolygons> hatchParts = null, Action<double> report = null, bool fillRest = true)
         {
             double half = w / 2 * ClipperUnitsPerMm;
             double reach = half * 1.02;                       // Abdeckung einer Bahn, mit einem Hauch Reserve gegen Rundung
@@ -93,7 +96,7 @@ namespace PCBMiniFactory.Toolpath
 
             // Erste Bahn an der Kontur. Was sie nicht erreicht, ist schmaler als eine Linie (feine Striche, Ausläufer):
             // Dort läuft ein Strang auf der Mittellinie.
-            var ring = Clipper.OffsetPolygons(area, -half, JoinType.jtMiter);
+            var ring = PolygonOperations.RoundOffset(area, -half);
             strands.AddRange(ThinStrands(area, ring, w));
 
             // Nach innen, je Teilfläche: volle Bahn eine Breite weiter innen, solange sie den Rest abdeckt.
@@ -118,6 +121,12 @@ namespace PCBMiniFactory.Toolpath
                     }
                     if (Clipper.OffsetPolygons(inside, -1.02 * w * ClipperUnitsPerMm, JoinType.jtMiter).Count == 0)
                     {
+                        if (!fillRest)
+                        {
+                            done += insideShare;
+                            report?.Invoke(done);
+                            continue;
+                        }
                         // Der Rest ist nirgends breiter als eine Bahn: ein durchgehender Strang auf der Mittellinie der
                         // Fläche innerhalb der Bahn deckt ihn ganz ab. Die Mittellinie dieser Fläche reißt nicht ab,
                         // auch wo der Rest selbst an schmalen Stellen in Stücke zerfällt.
@@ -134,12 +143,19 @@ namespace PCBMiniFactory.Toolpath
                         report?.Invoke(done);
                         continue;
                     }
-                    // Die nächste Bahn direkt aus der vorigen, nicht aus dem gerundeten Rest: sonst sammeln sich die
-                    // Rundungspunkte von Ebene zu Ebene an.
+                    // Die nächste Bahn eine Breite weiter innen, aus der vorigen mit Gehrung: Die erste Bahn ist rund, ihre
+                    // Bögen haben nur flache Knicke und bleiben so Bögen. Rund versetzt bekäme jeder Bogenpunkt erneut
+                    // einen Bogen, die Punktzahl wüchse von Bahn zu Bahn (10 Bahnen: Minuten statt Sekunden).
                     var inner = Clipper.OffsetPolygons(inside, -w * ClipperUnitsPerMm, JoinType.jtMiter);
                     // Diese Ebene deckt die Teilfläche bis auf die nächste Bahn ab.
                     double share = Math.Max(0, insideShare - AreaOf(inner) / total), start = done;
                     void Step(double f) { done = start + share * f; report?.Invoke(done); }
+                    if (!fillRest)
+                    {
+                        Step(1);
+                        next.AddRange(inner);
+                        continue;
+                    }
                     Step(0.2);
                     var gap = Subtract(rest, PolygonOperations.RoundOffset(inner, reach));
                     Step(0.4);

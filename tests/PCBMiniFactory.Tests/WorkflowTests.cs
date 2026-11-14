@@ -369,11 +369,11 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Copper_Negative_ExposesNarrowGapBetweenTracksCompletely()
         {
-            // Zwei Leiterbahnen mit 0,3 mm Abstand, 5 Konturbahnen à 0,1 mm, ohne Schraffur: Der Spalt muss ganz belichtet werden.
+            // Zwei Leiterbahnen mit 0,3 mm Abstand, 5 Konturbahnen à 0,1 mm, mit Schraffur: Der Spalt muss ganz belichtet werden.
             var a = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(10, 1), new Point2D(0, 1) });
             var b = new Polygon(new[] { new Point2D(0, 1.3), new Point2D(10, 1.3), new Point2D(10, 2.3), new Point2D(0, 2.3) });
 
-            var passes = OffsetPolyLinesCalculator.Hatch(Negative(new Bounds2D(-2, -2, 12, 4.3), a, b), 0.1, 0, contourPasses: 5, hatchRest: false).Passes;
+            var passes = OffsetPolyLinesCalculator.Hatch(Negative(new Bounds2D(-2, -2, 12, 4.3), a, b), 0.1, 0, contourPasses: 5, hatchRest: true).Passes;
 
             for (double x = 1; x <= 9; x += 0.25)
             {
@@ -397,6 +397,25 @@ namespace PCBMiniFactory.Tests
 
             // Die innerste Bahn liegt eine halbe Linienbreite neben dem Pad.
             Assert.Equal(0.05, passes.Min(l => DistanceToLine(l, new Point2D(4, 2))), 3);
+        }
+
+        [Fact]
+        public void Copper_Negative_RingsRunRoundAroundCornersWithoutStrands()
+        {
+            // Eine Bahn um ein eckiges Pad: an der Ecke genau eine halbe Breite entfernt (rund, keine Spitze), keine Stränge.
+            var pad = new Polygon(new[] { new Point2D(0, 0), new Point2D(4, 0), new Point2D(4, 4), new Point2D(0, 4) });
+
+            foreach (int n in new[] { 1, 2 })
+            {
+                var passes = OffsetPolyLinesCalculator.Hatch(Negative(new Bounds2D(-3, -3, 7, 7), pad), 0.1, 0, contourPasses: n, hatchRest: false).Passes;
+
+                Assert.All(passes, l => Assert.Equal(l.Points[0], l.Points[^1]));
+                // Der Bogen ist ein Vieleck mit Ecken auf dem Kreis; die Sehnen liegen bis 1 % des Radius innen.
+                Assert.InRange(passes.Min(l => DistanceToLine(l, new Point2D(4, 4))), 0.049, 0.0501);
+                // Kein Punkt einer Bahn weiter als n Breiten vom Pad, außer am Rahmen.
+                var ring = passes.Where(l => l.Points.All(p => p.X > -1 && p.X < 5 && p.Y > -1 && p.Y < 5)).SelectMany(l => l.Points);
+                Assert.All(ring, p => Assert.True(DistanceToLine(new Polyline(pad.Points.Append(pad.Points[0]).ToList()), p) < n * 0.1 + 1e-3));
+            }
         }
 
         [Fact]
