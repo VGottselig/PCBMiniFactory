@@ -117,23 +117,23 @@ namespace PCBMiniFactory.Workflow
                         CopperMode.ClearAll => FillArea(PolygonOperations.Difference(BoardArea(board), copper), s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest),
                         _ => FillArea(copper, s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest),
                     };
-                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power);
+                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power, settings.Job.MaterialHeight);
                 }
                 case StepKind.SolderMask:
                 {
                     var s = settings.Mask;
                     var openings = PolygonOperations.Offset(board.Layer(LayerKind.SolderMask, step.Side), s.OpeningGrow);
                     if (s.Mode == MaskMode.ScrapeOpenings)
-                        return Scrape(step, placement, openings, context, s, progress);
+                        return Scrape(step, placement, openings, context, s, settings.Job.MaterialHeight, progress);
                     var area = s.Mode == MaskMode.AllButOpenings ? PolygonOperations.Difference(BoardArea(board), openings) : openings;
                     var paths = FillArea(area, s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress);
-                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power);
+                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power, settings.Job.MaterialHeight);
                 }
                 case StepKind.Silk:
                 {
                     var s = settings.Silk;
                     var paths = FillArea(board.Layer(LayerKind.Silk, step.Side), s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress);
-                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power);
+                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power, settings.Job.MaterialHeight);
                 }
                 case StepKind.PasteStencil:
                 {
@@ -151,7 +151,7 @@ namespace PCBMiniFactory.Workflow
                             cuts.Add(Circle(new Point2D(plan.Pins.Center.X, plan.Pins.Center.Y + o), r));
                     }
                     var paths = Enumerable.Repeat(cuts, s.Passes).SelectMany(p => p).ToList();
-                    return Laser(step, placement, paths, context, Math.Max(s.Kerf, 0.01), s.Feed, s.Power, alreadyMapped: true);
+                    return Laser(step, placement, paths, context, Math.Max(s.Kerf, 0.01), s.Feed, s.Power, s.FoilThickness, alreadyMapped: true);
                 }
                 case StepKind.TableHoles:
                 {
@@ -171,13 +171,13 @@ namespace PCBMiniFactory.Workflow
                         throw new InvalidOperationException("Der Rohling würde beim Vorbohren auf einem Passstift liegen. Die Lage zum Vorbohren ändern.");
                     var holes = pins.OffsetsUnder(blank).Select(o => new Drill(new Point2D(center.X, center.Y + o), pins.Diameter)).ToList();
                     var outline = PolygonOperations.ToClosedPolylines(new[] { PolygonOperations.Rectangle(area) });
-                    return Drilling(step, holes, outline, s.MaterialHeight, s.TravelHeight, s.DrillDepth, s.PlungeFeed, s.TravelFeed);
+                    return Drilling(step, holes, outline, settings.Job.MaterialHeight, s.TravelHeight, s.DrillDepth, s.PlungeFeed, s.TravelFeed);
                 }
                 case StepKind.Drill:
                 {
                     var holes = SortByNearest(board.Drills.Select(d => d with { Center = placement.Map(d.Center, BoardSide.Top) }).ToList());
                     var s = settings.Drill;
-                    return Drilling(step, holes, context, s.MaterialHeight, s.TravelHeight, s.DrillDepth, s.PlungeFeed, s.TravelFeed);
+                    return Drilling(step, holes, context, settings.Job.MaterialHeight, s.TravelHeight, s.DrillDepth, s.PlungeFeed, s.TravelFeed);
                 }
                 case StepKind.Outline:
                 {
@@ -190,7 +190,7 @@ namespace PCBMiniFactory.Workflow
                     var paths = placement.Map(PolygonOperations.ToClosedPolylines(cut), BoardSide.Top);
                     if (s.TabCount < 0) throw new ArgumentOutOfRangeException(nameof(s.TabCount), "Die Anzahl der Haltestege darf nicht negativ sein.");
                     if (s.TabCount > 0 && s.TabWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.TabWidth), "Die Stegbreite muss größer als 0 sein.");
-                    if (s.TabCount > 0 && (s.TabHeight <= 0 || s.TabHeight > s.MaterialHeight))
+                    if (s.TabCount > 0 && (s.TabHeight <= 0 || s.TabHeight > settings.Job.MaterialHeight))
                         throw new ArgumentOutOfRangeException(nameof(s.TabHeight), "Die Stegstärke muss zwischen 0 und der Materialstärke liegen.");
                     // Stege nur an Außenkonturen: gleiche Umlaufrichtung wie die größte Kontur. Ausschnitte dürfen herausfallen.
                     double tabLength = s.TabWidth + s.ToolDiameter;
@@ -199,7 +199,7 @@ namespace PCBMiniFactory.Workflow
                         .ToList();
                     var mill = new MillSettings
                     {
-                        MaterialHeight = s.MaterialHeight,
+                        MaterialHeight = settings.Job.MaterialHeight,
                         TravelHeight = s.TravelHeight,
                         DepthPerPass = s.DepthPerPass,
                         ExtraDepth = s.ExtraDepth,
@@ -225,13 +225,13 @@ namespace PCBMiniFactory.Workflow
             OffsetPolyLinesCalculator.Hatch(area, width, hatchAngle, hatchSpacingPercent / 100.0, contourPasses, progress, hatchRest).Passes;
 
         private static StepOutput Laser(ProcessStep step, Placement placement, IReadOnlyList<Polyline> paths,
-            IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, bool alreadyMapped = false)
+            IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, double materialHeight, bool alreadyMapped = false)
         {
             if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "Der Vorschub muss größer als 0 sein.");
             var mapped = alreadyMapped ? paths : placement.Map(paths, step.Side);
             double fraction = Math.Clamp(power, 0, 100) / 100.0;
             return new StepOutput(step, mapped, Array.Empty<Drill>(), context, lineWidth,
-                m => LaserJob.Run(m, mapped, feed),
+                m => LaserJob.Run(m, mapped, feed, materialHeight),
                 profile => profile with { LaserPower = (int)Math.Round(profile.LaserPower * fraction, MidpointRounding.AwayFromZero) });
         }
 
@@ -239,19 +239,19 @@ namespace PCBMiniFactory.Workflow
         /// Lack über den Pads mit einem Gravier- oder Kratzfräser abtragen: jede Öffnung von außen nach innen ausräumen,
         /// ein Durchgang knapp unter der Oberfläche.
         /// </summary>
-        private static StepOutput Scrape(ProcessStep step, Placement placement, IReadOnlyList<Polygon> openings, IReadOnlyList<Polyline> context, MaskSettings s, IProgress<double> progress)
+        private static StepOutput Scrape(ProcessStep step, Placement placement, IReadOnlyList<Polygon> openings, IReadOnlyList<Polyline> context, MaskSettings s, double materialHeight, IProgress<double> progress)
         {
             if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
-            if (s.Depth <= 0 || s.Depth >= s.MaterialHeight) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Abtragtiefe muss größer als 0 und kleiner als die Materialstärke sein.");
+            if (s.Depth <= 0 || s.Depth >= materialHeight) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Abtragtiefe muss größer als 0 und kleiner als die Materialstärke sein.");
             if (s.MillFeed <= 0) throw new ArgumentOutOfRangeException(nameof(s.MillFeed), "Der Vorschub muss größer als 0 sein.");
             var paths = placement.Map(FillArea(openings, s.ToolDiameter, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress), step.Side);
             var mill = new MillSettings
             {
-                MaterialHeight = s.MaterialHeight,
+                MaterialHeight = materialHeight,
                 TravelHeight = s.TravelHeight,
                 // Genau ein Durchgang: Tiefe gleich Zustellung, unterste Höhe ist die Oberfläche minus Abtragtiefe.
                 DepthPerPass = s.Depth,
-                ExtraDepth = -(s.MaterialHeight - s.Depth),
+                ExtraDepth = -(materialHeight - s.Depth),
                 Feed = s.MillFeed,
                 PlungeFeed = s.PlungeFeed,
             };

@@ -166,6 +166,8 @@ namespace PCBMiniFactoryGUI
                 return ParseInt(text, property);
             if (type == typeof(double))
                 return ParseDouble(text, property);
+            if (type == typeof(double?))
+                return string.IsNullOrWhiteSpace(text) ? null : (object)ParseDouble(text, property);
             throw new NotSupportedException("Typ " + type.Name + " wird im Dialog nicht unterstützt.");
         }
 

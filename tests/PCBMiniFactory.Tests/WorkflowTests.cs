@@ -461,6 +461,39 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void Settings_OldMaterialHeightPerStep_BecomesTheJobValue()
+        {
+            const string json = "{ \"TableHoles\": { \"MaterialHeight\": 0, \"DrillDepth\": 6 }, \"Drill\": { \"MaterialHeight\": 1.5 }, \"Outline\": { \"MaterialHeight\": 1.2 } }";
+
+            var settings = ProcessSettings.FromJson(json);
+
+            Assert.Equal(1.2, settings.Job.MaterialHeight);
+            Assert.Equal(6, settings.TableHoles.DrillDepth);
+            Assert.Equal(0, settings.TableHoles.MaterialHeight);
+            Assert.Equal(1.6, ProcessSettings.FromJson("{}").Job.MaterialHeight);
+        }
+
+        [Fact]
+        public void Laser_WithFocusHeight_MovesToFocusAboveTheSurfaceBeforeBurning()
+        {
+            var profile = MachineProfile.Default with { LaserFocusHeight = 20 };
+            var copper = Output(Plan(s => s.Job.MaterialHeight = 1.5), StepKind.Copper, BoardSide.Top).BuildGCode(profile).Lines.ToList();
+            var paste = Output(Plan(s => s.Paste.FoilThickness = 0.2), StepKind.PasteStencil, BoardSide.Top).BuildGCode(profile).Lines.ToList();
+
+            int z = copper.FindIndex(l => l.StartsWith("G1 Z21.5"));
+            Assert.InRange(z, 0, copper.FindIndex(l => l.StartsWith("M106")) - 1);
+            Assert.Contains(paste, l => l.StartsWith("G1 Z20.2"));
+        }
+
+        [Fact]
+        public void Laser_WithoutFocusHeight_LeavesZAlone()
+        {
+            var lines = Output(Plan(), StepKind.Copper, BoardSide.Top).BuildGCode(MachineProfile.Default).Lines;
+
+            Assert.DoesNotContain(lines, l => l.Contains(" Z"));
+        }
+
+        [Fact]
         public void Mask_AllButOpenings_KeepsPadsFree()
         {
             var plan = Plan(s => { s.Mask.LineWidth = 0.1; s.Mask.OpeningGrow = 0.05; });
@@ -488,7 +521,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Mask_Scrape_MillsPadsJustBelowSurface()
         {
-            var plan = Plan(s => { s.Mask.Mode = MaskMode.ScrapeOpenings; s.Mask.ToolDiameter = 0.3; s.Mask.Depth = 0.03; s.Mask.MaterialHeight = 1.6; s.Mask.OpeningGrow = 0; });
+            var plan = Plan(s => { s.Mask.Mode = MaskMode.ScrapeOpenings; s.Mask.ToolDiameter = 0.3; s.Mask.Depth = 0.03; s.Job.MaterialHeight = 1.6; s.Mask.OpeningGrow = 0; });
             var output = Output(plan, StepKind.SolderMask, BoardSide.Top);
             var machine = new SimulatedMachine();
 
@@ -797,7 +830,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Outline_MillsInPassesDownToBelowMaterial()
         {
-            var output = Output(Plan(s => { s.Outline.MaterialHeight = 1.6; s.Outline.DepthPerPass = 0.4; s.Outline.ExtraDepth = 0.2; }), StepKind.Outline);
+            var output = Output(Plan(s => { s.Job.MaterialHeight = 1.6; s.Outline.DepthPerPass = 0.4; s.Outline.ExtraDepth = 0.2; }), StepKind.Outline);
             var machine = new SimulatedMachine();
 
             var file = output.BuildGCode(MachineProfile.Default);

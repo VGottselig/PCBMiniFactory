@@ -40,6 +40,10 @@ namespace PCBMiniFactory.Workflow
         [DisplayName("Versatz auf dem Rohling Y (mm)")]
         public double OffsetY { get; set; }
 
+        [DisplayName("Materialstärke (mm)")]
+        [Description("Rohling samt Kupfer, ab der Unterlage. Gilt für alle Schritte auf der Platine: Fokushöhe des Lasers, Bohren, Fräsen und Lackkratzen.")]
+        public double MaterialHeight { get; set; } = 1.6;
+
         public JobSettings Clone() => (JobSettings)MemberwiseClone();
     }
 
@@ -53,8 +57,6 @@ namespace PCBMiniFactory.Workflow
         [DisplayName("Lage zum Vorbohren Y (mm)")]
         public double OffsetY { get; set; }
 
-        [DisplayName("Materialstärke (mm)")]
-        public double MaterialHeight { get; set; } = 1.6;
 
         [DisplayName("Sicherheitsabstand (mm)")]
         public double TravelHeight { get; set; } = 2;
@@ -152,10 +154,6 @@ namespace PCBMiniFactory.Workflow
         [ShowWhen(nameof(Mode), Scrape)]
         public double Depth { get; set; } = 0.03;
 
-        [DisplayName("Materialstärke (mm)")]
-        [Description("Platine samt Kupfer, ab der Unterlage. Daraus ergibt sich die Höhe der Oberfläche.")]
-        [ShowWhen(nameof(Mode), Scrape)]
-        public double MaterialHeight { get; set; } = 1.6;
 
         [DisplayName("Vorschub (mm/min)")]
         [ShowWhen(nameof(Mode), Scrape)]
@@ -216,6 +214,10 @@ namespace PCBMiniFactory.Workflow
         [Description("Schneidet auch die Stiftlöcher in die Folie. Dann liegt die Schablone auf denselben Stiften genau über der Platine.")]
         public bool CutPinHoles { get; set; } = true;
 
+        [DisplayName("Foliendicke (mm)")]
+        [Description("Die Folie liegt auf der Unterlage. Daraus ergibt sich die Fokushöhe des Lasers.")]
+        public double FoilThickness { get; set; } = 0.1;
+
         [DisplayName("Vorschub (mm/min)")]
         public int Feed { get; set; } = 300;
 
@@ -227,8 +229,6 @@ namespace PCBMiniFactory.Workflow
 
     public sealed class DrillStepSettings
     {
-        [DisplayName("Materialstärke (mm)")]
-        public double MaterialHeight { get; set; } = 1.6;
 
         [DisplayName("Sicherheitsabstand (mm)")]
         [Description("Höhe über dem Material für Leerfahrten.")]
@@ -247,13 +247,35 @@ namespace PCBMiniFactory.Workflow
         public DrillStepSettings Clone() => (DrillStepSettings)MemberwiseClone();
     }
 
+    /// <summary>Löcher für die Passstifte in den Tisch bohren. Hier liegt kein Rohling, gebohrt wird ab der Unterlage.</summary>
+    public sealed class TableHoleSettings
+    {
+        [DisplayName("Höhe über der Unterlage (mm)")]
+        [Description("0: direkt in die Unterlage. Mit Opferplatte deren Stärke.")]
+        public double MaterialHeight { get; set; }
+
+        [DisplayName("Sicherheitsabstand (mm)")]
+        [Description("Höhe über dem Material für Leerfahrten.")]
+        public double TravelHeight { get; set; } = 2;
+
+        [DisplayName("Bohrtiefe (mm)")]
+        [Description("Wie tief in die Unterlage gebohrt wird.")]
+        public double DrillDepth { get; set; } = 8;
+
+        [DisplayName("Eintauchvorschub (mm/min)")]
+        public int PlungeFeed { get; set; } = 50;
+
+        [DisplayName("Leerfahrt (mm/min)")]
+        public int TravelFeed { get; set; } = 900;
+
+        public TableHoleSettings Clone() => (TableHoleSettings)MemberwiseClone();
+    }
+
     public sealed class OutlineSettings
     {
         [DisplayName("Fräserdurchmesser (mm)")]
         public double ToolDiameter { get; set; } = 1.0;
 
-        [DisplayName("Materialstärke (mm)")]
-        public double MaterialHeight { get; set; } = 1.6;
 
         [DisplayName("Zustellung (mm)")]
         [Description("Tiefe pro Durchgang.")]

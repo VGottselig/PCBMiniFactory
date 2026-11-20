@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Workflow
         };
 
         public JobSettings Job { get; set; } = new JobSettings();
-        public DrillStepSettings TableHoles { get; set; } = new DrillStepSettings { MaterialHeight = 0, DrillDepth = 8 };
+        public TableHoleSettings TableHoles { get; set; } = new TableHoleSettings();
         public BlankDrillSettings BlankHoles { get; set; } = new BlankDrillSettings();
         public CopperSettings Copper { get; set; } = new CopperSettings();
         public MaskSettings Mask { get; set; } = new MaskSettings();
@@ -59,14 +59,20 @@ namespace PCBMiniFactory.Workflow
         /// </summary>
         private static string Migrate(string json)
         {
-            var root = System.Text.Json.Nodes.JsonNode.Parse(json);
-            if (root?["Copper"] is not System.Text.Json.Nodes.JsonObject copper) return json;
+            if (System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonObject root) return json;
+            MigrateCopper(root["Copper"] as System.Text.Json.Nodes.JsonObject);
+            MigrateMaterialHeight(root);
+            return root.ToJsonString();
+        }
+
+        private static void MigrateCopper(System.Text.Json.Nodes.JsonObject copper)
+        {
+            if (copper == null) return;
             if ((string)copper["Mode"] != "Isolation")
             {
                 // Vor der Option wurde bei Negativ und Positiv immer schraffiert.
-                if (copper["HatchRest"] != null) return json;
-                copper["HatchRest"] = true;
-                return root.ToJsonString();
+                copper["HatchRest"] ??= true;
+                return;
             }
             double width = copper["IsolationWidth"]?.GetValue<double>() ?? 0.5;
             double line = copper["LineWidth"]?.GetValue<double>() ?? 0.05;
@@ -74,7 +80,25 @@ namespace PCBMiniFactory.Workflow
             copper["ContourPasses"] = Math.Max(1, (int)Math.Ceiling(width / Math.Max(line, 1e-6) - 1e-6));
             copper["HatchRest"] = false;
             copper.Remove("IsolationWidth");
-            return root.ToJsonString();
+        }
+
+        /// <summary>
+        /// Früher hatte jeder Schritt auf der Platine seine eigene Materialstärke. Jetzt gilt eine für alle; sie kommt aus
+        /// dem ersten Schritt, der eine hatte, damit ein geänderter Wert nicht verloren geht.
+        /// </summary>
+        private static void MigrateMaterialHeight(System.Text.Json.Nodes.JsonObject root)
+        {
+            if (root["Job"] is not System.Text.Json.Nodes.JsonObject job)
+                root["Job"] = job = new System.Text.Json.Nodes.JsonObject();
+            if (job["MaterialHeight"] != null) return;
+            foreach (string step in new[] { "Outline", "Drill", "BlankHoles", "Mask" })
+            {
+                if (root[step]?["MaterialHeight"] is System.Text.Json.Nodes.JsonValue value)
+                {
+                    job["MaterialHeight"] = value.GetValue<double>();
+                    return;
+                }
+            }
         }
 
         public void Save(string path)
@@ -99,7 +123,7 @@ namespace PCBMiniFactory.Workflow
         private static ProcessSettings Normalize(ProcessSettings s)
         {
             s.Job ??= new JobSettings();
-            s.TableHoles ??= new DrillStepSettings { MaterialHeight = 0, DrillDepth = 8 };
+            s.TableHoles ??= new TableHoleSettings();
             s.BlankHoles ??= new BlankDrillSettings();
             s.Copper ??= new CopperSettings();
             s.Mask ??= new MaskSettings();

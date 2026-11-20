@@ -100,6 +100,10 @@ namespace PCBMiniFactory.Machine
         [Description("ms")]
         public int LaserOffDelayMs { get; init; } = 150;
 
+        [Category("Laser"), DisplayName("Fokushöhe über Unterlage")]
+        [Description("Z in mm, bei der der Laser auf die Unterlage (Z 0) scharf ist. Vor dem Brennen fährt er auf diese Höhe plus Materialstärke. Leer: kein Z, Höhe von Hand einstellen.")]
+        public double? LaserFocusHeight { get; init; }
+
         [Category("Laser"), DisplayName("Versatz")]
         [Description("Versatz des Lasers gegenüber den Werkstückkoordinaten in mm.")]
         public Point2D LaserOffset { get; init; }

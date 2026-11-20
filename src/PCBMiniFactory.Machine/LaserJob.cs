@@ -7,7 +7,9 @@ namespace PCBMiniFactory.Machine
     /// <summary>Fährt Laserbahnen ab: Leerfahrt zum Start, Laser an, Bahn abfahren, Laser aus.</summary>
     public static class LaserJob
     {
-        public static void Run(IMachine machine, IEnumerable<Polyline> passes, int feed)
+        /// <param name="materialHeight">Höhe der Oberfläche über der Unterlage. Mit <see cref="MachineProfile.LaserFocusHeight"/>
+        /// fährt der Laser vor dem ersten Brennen so hoch, dass er auf die Oberfläche scharf ist.</param>
+        public static void Run(IMachine machine, IEnumerable<Polyline> passes, int feed, double materialHeight = 0)
         {
             IMotion motion = machine.Motion;
             motion.Initialize();
@@ -16,6 +18,12 @@ namespace PCBMiniFactory.Machine
             machine.SelectTool(Tool.Laser);
             machine.Laser.Off();
             motion.HomeXY();
+            if (machine.Profile.LaserFocusHeight is double focus)
+            {
+                motion.SetFeed(machine.Profile.TravelFeed);
+                motion.MoveZ(focus + materialHeight);
+                motion.SetFeed(feed);
+            }
             foreach (var pass in passes)
             {
                 if (pass.Points.Count < 2) continue;
