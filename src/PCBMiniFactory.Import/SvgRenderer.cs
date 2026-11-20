@@ -1,4 +1,4 @@
-﻿using Svg;
+using Svg;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -48,28 +48,28 @@ namespace PCBMiniFactory.Import
             public void DrawImageUnscaled(Image image, Point location)
             {
             }
-            // Konturen (stroke) werden bewusst nicht uebernommen, nur Fuellflaechen.
+            /// <summary>Alle Füllungen und Linien mit Farbe, für <see cref="SvgImporter.Load"/>.</summary>
+            public List<PCBMiniFactory.Core.DrawingPath> Paths { get; } = new List<PCBMiniFactory.Core.DrawingPath>();
+
+            // Linien (stroke) gehen nur in Paths ein; PathList enthält wie bisher nur Füllflächen.
             public void DrawPath(Pen pen, GraphicsPath path)
             {
+                if (path.PointCount == 0 || pen.Width <= 0) return;
+                string color = ColorOf(pen.Brush);
+                if (color == null) return;
+                var lines = Subpaths(path, closeOnly: false);
+                if (lines.Count > 0) Paths.Add(new PCBMiniFactory.Core.DrawingPath(false, color, lines));
             }
+
             public void FillPath(Brush brush, GraphicsPath path)
             {
-                if(brush is SolidBrush)
-                {
-                    if (((SolidBrush)brush).Color == Color.Transparent) return;
-                }
-                //if (brush.Color == Color.Transparent) return;
+                string color = ColorOf(brush);
+                if (color == null) return;
                 if (path.PointCount == 0) return;
-                var pathTransformed = (GraphicsPath)path.Clone();
-                pathTransformed.Transform(_transform);
-                pathTransformed.Transform(_svgToMm);
-                pathTransformed.Flatten(new Matrix(), 0.01f);
-                var mode = pathTransformed.FillMode;
-                if(mode != FillMode.Winding)
-                {
-                    throw new NotImplementedException();
-                }
-                var types = pathTransformed.PathData.Types.Select(pp => (PathPointType)pp).ToList();
+                var lines = Subpaths(path, closeOnly: true);
+                if (lines.Count > 0) Paths.Add(new PCBMiniFactory.Core.DrawingPath(true, color, lines, path.FillMode == FillMode.Alternate));
+
+                var pathTransformed = Flattened(path);
                 var tmpList = new List<PointF>();
                 for(int i = 0; i < pathTransformed.PointCount; i++)
                 {
@@ -88,6 +88,52 @@ namespace PCBMiniFactory.Import
                         tmpList = new List<PointF>();
                     }
                 }
+            }
+
+            /// <summary>Farbe als „#RRGGBB“, null bei unsichtbar. Verläufe und Muster zählen als schwarz.</summary>
+            private static string ColorOf(Brush brush)
+            {
+                if (brush is SolidBrush solid)
+                {
+                    if (solid.Color.A == 0) return null;
+                    return "#" + solid.Color.R.ToString("X2") + solid.Color.G.ToString("X2") + solid.Color.B.ToString("X2");
+                }
+                return brush == null ? null : "#000000";
+            }
+
+            private GraphicsPath Flattened(GraphicsPath path)
+            {
+                var transformed = (GraphicsPath)path.Clone();
+                transformed.Transform(_transform);
+                transformed.Transform(_svgToMm);
+                transformed.Flatten(new Matrix(), 0.01f);
+                return transformed;
+            }
+
+            /// <summary>Teilpfade in mm. Geschlossene enden auf ihrem Anfangspunkt; bei Füllungen ist jeder Teilpfad geschlossen.</summary>
+            private List<PCBMiniFactory.Core.Polyline> Subpaths(GraphicsPath path, bool closeOnly)
+            {
+                var result = new List<PCBMiniFactory.Core.Polyline>();
+                using var flat = Flattened(path);
+                var points = flat.PathPoints;
+                var types = flat.PathTypes;
+                var current = new List<PCBMiniFactory.Core.Point2D>();
+                void Finish(bool close)
+                {
+                    if (close && current.Count > 2 && current[0] != current[^1]) current.Add(current[0]);
+                    if (current.Count >= 2) result.Add(new PCBMiniFactory.Core.Polyline(current));
+                    current = new List<PCBMiniFactory.Core.Point2D>();
+                }
+                for (int i = 0; i < points.Length; i++)
+                {
+                    var type = (PathPointType)types[i];
+                    if ((type & PathPointType.PathTypeMask) == PathPointType.Start && current.Count > 0) Finish(closeOnly);
+                    var p = new PCBMiniFactory.Core.Point2D(points[i].X, points[i].Y);
+                    if (current.Count == 0 || current[^1] != p) current.Add(p);
+                    if (type.HasFlag(PathPointType.CloseSubpath)) Finish(true);
+                }
+                if (current.Count > 0) Finish(closeOnly);
+                return result;
             }
 
             public Region GetClip()
@@ -165,7 +211,8 @@ namespace PCBMiniFactory.Import
                 _transform = new Matrix();
                 _svgToMm = new Matrix();
                 _svgToMm.Scale(scale, -scale);
-                _svgToMm.Translate(0, -doc.Height);
+                // Höhe in Pixeln, auch wenn die Datei sie in mm oder cm angibt; Height selbst wäre nur die Zahl ohne Einheit.
+                _svgToMm.Translate(0, -doc.GetDimensions().Height);
                 doc.Draw(this);
 
             }

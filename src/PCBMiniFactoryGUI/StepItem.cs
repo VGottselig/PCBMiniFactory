@@ -1,6 +1,7 @@
-﻿using PCBMiniFactory.Core;
+using PCBMiniFactory.Core;
 using PCBMiniFactory.Machine;
 using PCBMiniFactory.Workflow;
+using PCBMiniFactory.Wpf;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;

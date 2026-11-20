@@ -24,6 +24,31 @@ namespace PCBMiniFactory.Toolpath
             return ToPolygons(result);
         }
 
+        /// <summary>
+        /// Vereinigt Polygone zu einer Fläche. Mit <paramref name="evenOdd"/> sind Bereiche, die eine gerade Zahl von
+        /// Polygonen überdecken, Löcher (SVG „evenodd“); sonst zählt jede Überdeckung als Fläche (SVG „nonzero“).
+        /// </summary>
+        public static IReadOnlyList<Polygon> Union(IReadOnlyList<Polygon> polygons, bool evenOdd = false)
+        {
+            if (polygons.Count == 0) return polygons;
+            var clipper = new Clipper();
+            clipper.AddPolygons(ToClipper(polygons), PolyType.ptSubject);
+            var result = new ClipperPolygons();
+            var fill = evenOdd ? PolyFillType.pftEvenOdd : PolyFillType.pftNonZero;
+            clipper.Execute(ClipType.ctUnion, result, fill, fill);
+            return ToPolygons(result);
+        }
+
+        /// <summary>Vorzeichenbehaftete Fläche in mm²: positiv gegen den Uhrzeigersinn (Fläche), negativ im Uhrzeigersinn (Loch).</summary>
+        public static double SignedArea(Polygon polygon)
+        {
+            var p = polygon.Points;
+            double sum = 0;
+            for (int i = 0, j = p.Count - 1; i < p.Count; j = i++)
+                sum += (p[j].X - p[i].X) * (p[j].Y + p[i].Y);
+            return sum / 2;
+        }
+
         /// <summary>Vergrößert (positiv) oder verkleinert (negativ) die Fläche um <paramref name="delta"/> Millimeter.</summary>
         public static IReadOnlyList<Polygon> Offset(IReadOnlyList<Polygon> polygons, double delta, bool round = false)
         {

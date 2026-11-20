@@ -25,6 +25,13 @@ namespace PCBMiniFactory.Import
             return ClipperConversion.ToPolygons(union);
         }
 
+        /// <summary>Liest Füllungen und Linien einer SVG-Datei mit ihren Farben, in Millimetern mit Y nach oben.</summary>
+        public static VectorDrawing Load(string path)
+        {
+            using var renderer = new SvgRenderer(path);
+            return new VectorDrawing(System.IO.Path.GetFileNameWithoutExtension(path), renderer.Paths.ToList());
+        }
+
         private static List<IntPoint> ToClipper(List<PointF> path)
         {
             var polyline = new PolyLine();

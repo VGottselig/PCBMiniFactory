@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
@@ -9,7 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace PCBMiniFactoryGUI
+namespace PCBMiniFactory.Wpf
 {
     /// <summary>
     /// Formular für die Eigenschaften eines Objekts mit DisplayName und Description. Änderungen werden sofort

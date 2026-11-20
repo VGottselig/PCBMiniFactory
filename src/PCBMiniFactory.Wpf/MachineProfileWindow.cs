@@ -10,7 +10,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace PCBMiniFactoryGUI
+namespace PCBMiniFactory.Wpf
 {
     /// <summary>
     /// Bearbeitet ein <see cref="MachineProfile"/>. Die Felder entstehen aus den Eigenschaften des Profils

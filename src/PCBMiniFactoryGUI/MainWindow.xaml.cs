@@ -1,8 +1,9 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using PCBMiniFactory.Core;
 using PCBMiniFactory.Import;
 using PCBMiniFactory.Machine;
 using PCBMiniFactory.Workflow;
+using PCBMiniFactory.Wpf;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;

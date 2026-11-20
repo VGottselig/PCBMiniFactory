@@ -1,7 +1,7 @@
 using PCBMiniFactory.Workflow;
 using System.Windows.Media;
 
-namespace PCBMiniFactoryGUI
+namespace PCBMiniFactory.Wpf
 {
     /// <summary>
     /// Linien-Icons auf einem Raster von 24 × 24, gezeichnet mit Kontur und ohne Füllung.
@@ -35,6 +35,15 @@ namespace PCBMiniFactoryGUI
 
         /// <summary>Platine mit Leiterbahnen.</summary>
         public static Geometry Board { get; } = Make("M3,5 H21 V19 H3 Z M7,9 H11 V13 H15 M15,15 H17 M7,15 H9");
+
+        /// <summary>Kurve mit Anfasspunkten: eine Vektorgrafik.</summary>
+        public static Geometry Vector { get; } = Make("M4,19 C7,5 17,19 20,5 M2,19 H6 M18,5 H22");
+
+        /// <summary>Fläche mit Schraffur.</summary>
+        public static Geometry Hatch { get; } = Make("M4,4 H20 V20 H4 Z M4,12 L12,4 M4,20 L20,4 M12,20 L20,12");
+
+        /// <summary>Fräser über einer Mulde.</summary>
+        public static Geometry Pocket { get; } = Make("M10,2 H14 V10 L12,13 L10,10 Z M3,15 H7 V20 H17 V15 H21");
 
         public static Geometry Info { get; } = Make("M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 M12,11 V16 M12,7.5 V8");
 

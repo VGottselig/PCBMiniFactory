@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Zweite App auf demselben Kern: SVG-Grafiken lasern oder fräsen. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GdiRender\GdiRender.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Import\PCBMiniFactory.Import.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Machine\PCBMiniFactory.Machine.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Toolpath\PCBMiniFactory.Toolpath.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Workflow\PCBMiniFactory.Workflow.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Wpf\PCBMiniFactory.Wpf.csproj" />
+  </ItemGroup>
+</Project>

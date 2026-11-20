@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 
-namespace PCBMiniFactoryGUI
+namespace PCBMiniFactory.Wpf
 {
     /// <summary>
     /// Einstellungen: Hier wird die Maschine einmal gewählt und verwaltet. Die Auswahl gilt ab OK und wird gemerkt.

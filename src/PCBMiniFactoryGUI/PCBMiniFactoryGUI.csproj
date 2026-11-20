@@ -12,5 +12,6 @@
     <ProjectReference Include="..\PCBMiniFactory.Machine\PCBMiniFactory.Machine.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Toolpath\PCBMiniFactory.Toolpath.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Workflow\PCBMiniFactory.Workflow.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Wpf\PCBMiniFactory.Wpf.csproj" />
   </ItemGroup>
 </Project>

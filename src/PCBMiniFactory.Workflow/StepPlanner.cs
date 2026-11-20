@@ -17,9 +17,17 @@ namespace PCBMiniFactory.Workflow
         internal StepOutput(ProcessStep step, IReadOnlyList<Polyline> paths, IReadOnlyList<Drill> holes,
             IReadOnlyList<Polyline> context, double lineWidth, Action<IMachine> job,
             Func<MachineProfile, MachineProfile> adjustProfile = null)
+            : this(step.Tool, paths, holes, context, lineWidth, job, adjustProfile)
         {
             Step = step;
-            Tool = step.Tool;
+        }
+
+        /// <summary>Werkzeugwege ohne Platinenschritt, z. B. für eine SVG-Grafik.</summary>
+        internal StepOutput(Tool tool, IReadOnlyList<Polyline> paths, IReadOnlyList<Drill> holes,
+            IReadOnlyList<Polyline> context, double lineWidth, Action<IMachine> job,
+            Func<MachineProfile, MachineProfile> adjustProfile = null)
+        {
+            Tool = tool;
             Paths = paths;
             Holes = holes;
             Context = context;
@@ -28,6 +36,7 @@ namespace PCBMiniFactory.Workflow
             _adjustProfile = adjustProfile ?? (p => p);
         }
 
+        /// <summary>Null bei Werkzeugwegen ohne Platinenschritt.</summary>
         public ProcessStep Step { get; }
 
         /// <summary>Bahnen für Laser oder Fräser.</summary>
@@ -326,7 +335,7 @@ namespace PCBMiniFactory.Workflow
         private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
         /// <summary>Gleichmäßig verteilte Stegmitten, um eine halbe Teilung versetzt; keine, wenn die Kontur zu kurz ist.</summary>
-        private static double[] TabCenters(Polyline path, int count, double tabLength)
+        internal static double[] TabCenters(Polyline path, int count, double tabLength)
         {
             double length = Length(path);
             if (count <= 0 || length < count * tabLength * 2) return Array.Empty<double>();
@@ -334,7 +343,7 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>Teilstück eines Linienzugs zwischen zwei Weglängen.</summary>
-        private static Polyline Section(Polyline path, double from, double to)
+        internal static Polyline Section(Polyline path, double from, double to)
         {
             var points = new List<Point2D>();
             double position = 0;

@@ -32,6 +32,12 @@ namespace PCBMiniFactory.Machine
 
         /// <summary>Materialstärke, die unter einem Haltesteg stehen bleibt.</summary>
         public double TabHeight { get; init; } = 0.5;
+
+        /// <summary>
+        /// Lage für Lage: erst alle Linienzüge auf der ersten Tiefe, dann alle auf der nächsten. Für Taschen, deren Bahnen
+        /// nebeneinander liegen; sonst wird jeder Linienzug bis zur Endtiefe gefräst, bevor der nächste kommt.
+        /// </summary>
+        public bool LayerByLayer { get; init; }
     }
 
     /// <summary>
@@ -58,6 +64,12 @@ namespace PCBMiniFactory.Machine
             motion.MoveZ(travelZ + 3.0);
             machine.Spindle.Start();
             var list = paths.ToList();
+            if (settings.LayerByLayer)
+            {
+                RunLayers(motion, list, settings, top, travelZ, bottom);
+                machine.Spindle.Stop();
+                return;
+            }
             for (int index = 0; index < list.Count; index++)
             {
                 var path = list[index];
@@ -93,6 +105,29 @@ namespace PCBMiniFactory.Machine
             motion.SetFeed(settings.TravelFeed);
             motion.MoveZ(travelZ);
             machine.Spindle.Stop();
+        }
+
+        private static void RunLayers(IMotion motion, List<Polyline> paths, MillSettings settings, double top, double travelZ, double bottom)
+        {
+            for (double z = top - settings.DepthPerPass; ; z -= settings.DepthPerPass)
+            {
+                double depth = Math.Max(z, bottom);
+                foreach (var path in paths)
+                {
+                    if (path.Points.Count < 2) continue;
+                    motion.SetFeed(settings.TravelFeed);
+                    motion.MoveZ(travelZ);
+                    motion.RapidTo(path.Points[0]);
+                    motion.SetFeed(settings.PlungeFeed);
+                    motion.MoveZ(depth);
+                    motion.SetFeed(settings.Feed);
+                    foreach (var p in path.Points.Skip(1))
+                        motion.MoveTo(p);
+                }
+                if (depth <= bottom) break;
+            }
+            motion.SetFeed(settings.TravelFeed);
+            motion.MoveZ(travelZ);
         }
 
         private static void CutWithTabs(IMotion motion, Polyline path, List<(double Start, double End)> tabs, double depth, double tabTop, MillSettings settings)

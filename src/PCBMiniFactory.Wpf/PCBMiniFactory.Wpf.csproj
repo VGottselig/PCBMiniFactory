@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gemeinsame Oberfläche der Apps: Farben und Stile, Einstellungsformular, Maschinendialoge, Icons. -->
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Machine\PCBMiniFactory.Machine.csproj" />
+    <ProjectReference Include="..\PCBMiniFactory.Workflow\PCBMiniFactory.Workflow.csproj" />
+  </ItemGroup>
+</Project>

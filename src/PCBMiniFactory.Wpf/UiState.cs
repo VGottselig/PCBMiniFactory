@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
-namespace PCBMiniFactoryGUI
+namespace PCBMiniFactory.Wpf
 {
     /// <summary>Was sich die Oberfläche zwischen zwei Starts merkt: letzte Platine, Speicherordner je Platine, Fensterlage.</summary>
     public sealed class UiState
