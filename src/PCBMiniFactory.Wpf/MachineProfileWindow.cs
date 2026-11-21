@@ -58,8 +58,22 @@ namespace PCBMiniFactory.Wpf
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12) };
             buttons.Children.Add(MakeButton("Laden …", (s, e) => LoadFromFile()));
             buttons.Children.Add(MakeButton("Speichern unter …", (s, e) => SaveToFile()));
-            buttons.Children.Add(MakeButton("Vorlage Marlin", (s, e) => Show(MachineProfile.Default)));
-            buttons.Children.Add(MakeButton("Vorlage Snapmaker A350T", (s, e) => Show(MachineProfile.SnapmakerA350T)));
+            // Vorlage wählen: Alle Felder werden mit den Werten der Vorlage gefüllt, auch der Name.
+            var templates = new ComboBox
+            {
+                Margin = new Thickness(6, 0, 0, 0),
+                MinWidth = 230,
+                ItemsSource = new[] { "Vorlage laden …" }.Concat(MachineProfile.Templates.Select(t => t.Name)).ToList(),
+                SelectedIndex = 0,
+                ToolTip = "Füllt alle Felder mit den Werten der Vorlage. Erst mit OK wird gespeichert.",
+            };
+            templates.SelectionChanged += (s, e) =>
+            {
+                if (templates.SelectedIndex <= 0) return;
+                Show(MachineProfile.Templates[templates.SelectedIndex - 1]);
+                templates.SelectedIndex = 0;
+            };
+            buttons.Children.Add(templates);
             var ok = MakeButton("OK", (s, e) => Accept());
             ok.IsDefault = true;
             buttons.Children.Add(ok);
@@ -95,7 +109,9 @@ namespace PCBMiniFactory.Wpf
                 caption.Children.Add(new TextBlock { Text = description, FontSize = 10, Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 0) });
             grid.Children.Add(caption);
 
-            UIElement editor = property.PropertyType == typeof(Point2D) ? BuildPointEditor(property) : BuildTextEditor(property);
+            UIElement editor = property.PropertyType == typeof(Point2D) ? BuildPointEditor(property)
+                : property.PropertyType == typeof(bool) ? BuildCheckEditor(property)
+                : BuildTextEditor(property);
             Grid.SetColumn(editor, 1);
             grid.Children.Add(editor);
             return grid;
@@ -123,6 +139,14 @@ namespace PCBMiniFactory.Wpf
             _writers[property] = value => box.Text = FormatValue(value);
             _readers[property] = () => ParseValue(property, box.Text);
             return box;
+        }
+
+        private UIElement BuildCheckEditor(PropertyInfo property)
+        {
+            var check = new CheckBox { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+            _writers[property] = value => check.IsChecked = (bool)value;
+            _readers[property] = () => check.IsChecked == true;
+            return check;
         }
 
         private UIElement BuildPointEditor(PropertyInfo property)

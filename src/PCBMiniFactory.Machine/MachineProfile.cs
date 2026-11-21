@@ -55,7 +55,7 @@ namespace PCBMiniFactory.Machine
         public string HomeZCommand { get; init; } = "G28 Z0 ;Home Z";
 
         [Category("Bewegung"), DisplayName("Warten")]
-        [Description("{ms}: Wartezeit in Millisekunden.")]
+        [Description("{ms}: Wartezeit in Millisekunden, {sec}: in Sekunden (GRBL, LinuxCNC).")]
         public string DwellCommand { get; init; } = "G4 P{ms} ;Pause";
 
         [Category("Bewegung"), DisplayName("Auf Bewegungsende warten")]
@@ -107,6 +107,10 @@ namespace PCBMiniFactory.Machine
         [Category("Laser"), DisplayName("Versatz")]
         [Description("Versatz des Lasers gegenüber den Werkstückkoordinaten in mm.")]
         public Point2D LaserOffset { get; init; }
+
+        [Category("Spindel"), DisplayName("Spindel vorhanden")]
+        [Description("Aus bei reinen Lasergravierern: Bohren und Fräsen melden dann einen Fehler, statt G-Code ohne Z-Achse zu erzeugen.")]
+        public bool HasSpindle { get; init; } = true;
 
         [Category("Spindel"), DisplayName("Startbefehle")]
         [Description("Befehle zu Beginn eines Bohr- oder Fräsjobs, nach dem Programmstart.")]
@@ -240,6 +244,92 @@ namespace PCBMiniFactory.Machine
             SpindleSpinUpMs = 2000,
             // Der Nullpunkt wird am Gerät gesetzt: am einfachsten genau auf die Mitte der Stifte.
             PinCenter = new Point2D(0, 0),
+        };
+
+        /// <summary>
+        /// Diodenlaser, die nur X und Y bewegen, mit GRBL 1.1 oder kompatibler Firmware: Ortur, Atomstack, Sculpfun,
+        /// Two Trees, Creality Falcon, NEJE, xTool im GRBL-Modus. Laser-Modus ($32=1) mit M4: Die Leistung folgt der
+        /// Geschwindigkeit, bei G0 ist der Laser aus. Leistung 1000 entspricht der GRBL-Vorgabe $30=1000.
+        /// Keine Referenzfahrt, weil viele Geräte keine Endschalter haben; den Nullpunkt am Gerät setzen.
+        /// </summary>
+        public static MachineProfile GrblLaser { get; } = new MachineProfile
+        {
+            Name = "GRBL-Lasergravierer (nur X/Y)",
+            CoordinateDecimals = 3,
+            StartCommands = "G90\nG21",
+            EndCommands = "M5\nM2",
+            FeedCommand = "F{f}",
+            MoveCommand = "G1 X{x} Y{y}",
+            RapidMoveCommand = "G0 X{x} Y{y}",
+            MoveZCommand = "",
+            HomeXYCommand = "",
+            HomeZCommand = "",
+            DwellCommand = "G4 P{sec}",
+            WaitForMovesCommand = "",
+            TravelFeed = 3000,
+            LaserOnCommand = "M4 S{s}",
+            LaserOffCommand = "M5",
+            LaserPower = 1000,
+            LaserOnDelayMs = 0,
+            LaserOffDelayMs = 0,
+            HasSpindle = false,
+            SpindleOnCommand = "",
+            SpindleOffCommand = "",
+            SpindleSpinUpMs = 0,
+            PinCenter = new Point2D(100, 100),
+        };
+
+        /// <summary>
+        /// Kleine Fräsen mit GRBL 1.1, z. B. 3018 und andere Selbstbauten mit Spindel, wahlweise mit Lasermodul.
+        /// Spindel mit M3 und voller Drehzahl bei $30=1000; Laser wie beim Lasergravierer mit M4 ($32=1 setzen).
+        /// Z 0 ist die Unterlage. Keine Referenzfahrt, weil viele 3018 keine Endschalter haben.
+        /// </summary>
+        public static MachineProfile GrblCnc { get; } = new MachineProfile
+        {
+            Name = "GRBL-CNC (3018 und Selbstbau)",
+            CoordinateDecimals = 3,
+            StartCommands = "G90\nG21",
+            EndCommands = "M5\nM2",
+            ToolChangeCommand = "M5\nM0 ({tool} montieren)",
+            FeedCommand = "F{f}",
+            MoveCommand = "G1 X{x} Y{y}",
+            RapidMoveCommand = "G0 X{x} Y{y}",
+            MoveZCommand = "G1 Z{z}",
+            HomeXYCommand = "",
+            HomeZCommand = "",
+            DwellCommand = "G4 P{sec}",
+            WaitForMovesCommand = "",
+            TravelFeed = 1000,
+            SafeZ = 5,
+            LaserOnCommand = "M4 S{s}",
+            LaserOffCommand = "M5",
+            LaserPower = 1000,
+            LaserOnDelayMs = 0,
+            LaserOffDelayMs = 0,
+            SpindleOnCommand = "M3 S1000",
+            SpindleOffCommand = "M5",
+            SpindleSpinUpMs = 3000,
+            // 3018: 300 × 180 mm Verfahrweg, die Stifte in der Mitte.
+            PinCenter = new Point2D(150, 90),
+        };
+
+        /// <summary>
+        /// Marlin 2 mit LASER_FEATURE oder SPINDLE_FEATURE, z. B. umgebaute 3D-Drucker oder MPCNC: Laser und Spindel
+        /// mit M3/M5 statt über den Lüfterausgang. Leistung 0–255.
+        /// </summary>
+        public static MachineProfile MarlinM3 { get; } = new MachineProfile
+        {
+            Name = "Marlin 2 mit Laser/Spindel (M3/M5)",
+            LaserOnCommand = "M3 S{s} ;Laser ON",
+            LaserOffCommand = "M5 ;Laser OFF",
+            SpindleOnCommand = "M3 S255 ;Spindle ON",
+            SpindleOffCommand = "M5 ;Spindle OFF",
+        };
+
+        /// <summary>Alle Vorlagen, in der Reihenfolge der Auswahl im Maschinendialog.</summary>
+        public static System.Collections.Generic.IReadOnlyList<MachineProfile> Templates { get; } = new[]
+        {
+            Default, MarlinM3, GrblLaser, GrblCnc, SnapmakerA350T,
         };
     }
 }

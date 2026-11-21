@@ -73,6 +73,8 @@ namespace PCBMiniFactory.Machine
         public void SelectTool(Tool tool)
         {
             if (tool == ActiveTool) return;
+            if (tool == Tool.Spindle && !Profile.HasSpindle)
+                throw new InvalidOperationException("Die Maschine „" + Profile.Name + "“ hat keine Spindel. Bohren und Fräsen auf einer anderen Maschine oder von Hand.");
             ActiveTool = tool;
             if (tool == Tool.None) return;
             if (!string.IsNullOrWhiteSpace(Profile.ToolChangeCommand))
@@ -205,7 +207,8 @@ namespace PCBMiniFactory.Machine
 
             public void Dwell(int milliseconds)
             {
-                _machine.Emit(_machine.Profile.DwellCommand, ("ms", Integer(milliseconds)));
+                _machine.Emit(_machine.Profile.DwellCommand, ("ms", Integer(milliseconds)),
+                    ("sec", (milliseconds / 1000.0).ToString("0.###", CultureInfo.InvariantCulture)));
                 _machine.Statistics.EstimatedSeconds += milliseconds / 1000.0;
             }
 
