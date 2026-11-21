@@ -509,12 +509,10 @@ namespace PCBMiniFactoryGUI
             {
                 var outline = placement.Map(Outlines(_board.HasOutline ? _board.Outline : new[] { Rectangle(_board.Bounds) }), BoardSide.Top);
                 AddLines(outline, Drawing.Color.FromArgb(200, 205, 212), 0, "Kontur", movable: true);
-                if (_board.HasLayer(LayerKind.Copper, BoardSide.Bottom))
-                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Copper, BoardSide.Bottom)), BoardSide.Top), Drawing.Color.FromArgb(120, 58, 155, 240), 0, "Kupfer unten (durchscheinend)", movable: true);
-                if (_board.HasLayer(LayerKind.Copper, BoardSide.Top))
-                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Copper, BoardSide.Top)), BoardSide.Top), ToDrawing(StepItem.ColorOf(StepKind.Copper)), 0, "Kupfer oben", movable: true);
-                if (_board.HasLayer(LayerKind.Silk, BoardSide.Top))
-                    AddLines(placement.Map(Outlines(_board.Layer(LayerKind.Silk, BoardSide.Top)), BoardSide.Top), ToDrawing(StepItem.ColorOf(StepKind.Silk)), 0, "Beschriftung oben", movable: true);
+                // Lagen gefüllt wie auf der fertigen Platine, mit Rand; die Unterseite blass darunter.
+                AddLayer(LayerKind.Copper, BoardSide.Bottom, Drawing.Color.FromArgb(58, 155, 240), 55, 110, "Kupfer unten (durchscheinend)", placement);
+                AddLayer(LayerKind.Copper, BoardSide.Top, ToDrawing(StepItem.ColorOf(StepKind.Copper)), 140, 255, "Kupfer oben", placement);
+                AddLayer(LayerKind.Silk, BoardSide.Top, ToDrawing(StepItem.ColorOf(StepKind.Silk)), 200, 255, "Beschriftung oben", placement);
                 if (_board.Drills.Count > 0)
                 {
                     Preview.AddHoles(_board.Drills.Select(d => d with { Center = placement.Map(d.Center, BoardSide.Top) }).ToList(), ToDrawing(StepItem.ColorOf(StepKind.Drill)), movable: true);
@@ -690,6 +688,18 @@ namespace PCBMiniFactoryGUI
             Preview.AddHoles(pins.Select(p => new Drill(p, placement.Pins.Diameter)).ToList(), pinColor);
             Preview.AddLegend("Passstifte und Spiegelachse", pinColor);
         }
+        /// <summary>Eine Lage der Platine als gefüllte Fläche mit Rand, so wie sie auf der Oberseite liegt.</summary>
+        private void AddLayer(LayerKind kind, BoardSide side, Drawing.Color color, int fillAlpha, int edgeAlpha, string legend, Placement placement)
+        {
+            if (!_board.HasLayer(kind, side)) return;
+            var polygons = _board.Layer(kind, side)
+                .Select(p => new Polygon(p.Points.Select(v => placement.Map(v, BoardSide.Top)).ToList()))
+                .ToList();
+            Preview.AddAreas(polygons, Drawing.Color.FromArgb(fillAlpha, color), movable: true);
+            Preview.AddPolylines(Outlines(polygons), Drawing.Color.FromArgb(edgeAlpha, color), 0, movable: true);
+            Preview.AddLegend(legend, Drawing.Color.FromArgb(255, color));
+        }
+
         private void AddLines(IReadOnlyList<Polyline> lines, Drawing.Color color, float width, string legend, bool movable = false, bool toolpath = false)
         {
             if (lines.Count == 0) return;

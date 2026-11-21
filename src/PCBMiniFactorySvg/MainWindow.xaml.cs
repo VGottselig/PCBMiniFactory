@@ -477,11 +477,22 @@ namespace PCBMiniFactorySvg
             if (item.IsOverview)
             {
                 // Jede Farbe der Grafik in ihrer eigenen Farbe; sehr dunkle aufgehellt, damit sie auf dem dunklen Grund sichtbar sind.
+                // Füllungen gefüllt wie in der SVG, Linien als Linien.
                 foreach (var color in placed.Colors)
                 {
-                    var lines = placed.Paths.Where(p => string.Equals(p.Color, color, StringComparison.OrdinalIgnoreCase)).SelectMany(p => p.Subpaths).ToList();
-                    bool filled = placed.Paths.Any(p => p.IsFill && string.Equals(p.Color, color, StringComparison.OrdinalIgnoreCase));
-                    AddLines(lines, Visible(color), 0, color + (filled ? " (Flächen)" : " (Linien)"), movable: true);
+                    bool Same(DrawingPath p) => string.Equals(p.Color, color, StringComparison.OrdinalIgnoreCase);
+                    var visible = Visible(color);
+                    var fills = SvgPlanner.Fills(placed, color);
+                    var strokes = placed.Paths.Where(p => !p.IsFill && Same(p)).SelectMany(p => p.Subpaths).ToList();
+                    if (fills.Count > 0)
+                    {
+                        Preview.AddAreas(fills, Drawing.Color.FromArgb(150, visible), movable: true);
+                        Preview.AddPolylines(PolygonOperations.ToClosedPolylines(fills), visible, 0, movable: true);
+                    }
+                    if (strokes.Count > 0)
+                        Preview.AddPolylines(strokes, visible, 0, movable: true);
+                    string kind = fills.Count > 0 && strokes.Count > 0 ? "Flächen und Linien" : fills.Count > 0 ? "Flächen" : "Linien";
+                    Preview.AddLegend(color + " (" + kind + ")", visible);
                 }
             }
             else if (item.Output != null)

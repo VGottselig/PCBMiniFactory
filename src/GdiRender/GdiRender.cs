@@ -19,6 +19,7 @@ namespace GdiRender
         {
             public IReadOnlyList<Polyline> Lines = Array.Empty<Polyline>();
             public IReadOnlyList<Drill> Holes = Array.Empty<Drill>();
+            public IReadOnlyList<Polygon> Areas = Array.Empty<Polygon>();
             public Color Color;
             public float WidthMm;
             public bool Movable;
@@ -123,6 +124,14 @@ namespace GdiRender
         public void AddPolylines(IReadOnlyList<Polyline> polyLines, Color color, float widthMm = 0, bool movable = false, bool toolpath = false)
         {
             _layers.Add(new Layer { Lines = polyLines ?? Array.Empty<Polyline>(), Color = color, WidthMm = widthMm, Movable = movable, Toolpath = toolpath });
+            Invalidate();
+        }
+
+        /// <summary>Fügt gefüllte Flächen hinzu. Löcher entstehen dort, wo sich eine gerade Zahl von Polygonen überdeckt.</summary>
+        /// <param name="movable">Gehört zum Motiv und wandert beim Ziehen mit.</param>
+        public void AddAreas(IReadOnlyList<Polygon> polygons, Color color, bool movable = false)
+        {
+            _layers.Add(new Layer { Areas = polygons ?? Array.Empty<Polygon>(), Color = color, Movable = movable });
             Invalidate();
         }
 
@@ -237,6 +246,8 @@ namespace GdiRender
 
             foreach (var layer in _layers)
             {
+                if (layer.Areas.Count > 0)
+                    DrawAreas(g, layer);
                 float width = layer.WidthMm > 0 ? Math.Max(1f, layer.WidthMm * _scale) : 1f;
                 var color = PlaybackActive && layer.Toolpath ? Color.FromArgb(45, layer.Color) : layer.Color;
                 using (var pen = new Pen(color, width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
@@ -332,6 +343,20 @@ namespace GdiRender
                         g.FillRectangle(swatch, box.X + 10, y + lineHeight / 2 - 3, 16, 4);
                     g.DrawString(_legend[i].Text, Font, text, box.X + 32, y + 2);
                 }
+            }
+        }
+
+        private void DrawAreas(Graphics g, Layer layer)
+        {
+            using (var path = new GraphicsPath(FillMode.Alternate))
+            using (var brush = new SolidBrush(layer.Color))
+            {
+                foreach (var polygon in layer.Areas)
+                {
+                    if (polygon.Points.Count < 3) continue;
+                    path.AddPolygon(polygon.Points.Select(p => ToScreen(layer.Movable ? Moved(p) : p)).ToArray());
+                }
+                g.FillPath(brush, path);
             }
         }
 
