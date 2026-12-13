@@ -26,11 +26,14 @@ namespace PCBMiniFactory.Wpf
 
         private readonly MachineProfile _profile;
         private readonly string _settingsPath;
-        private readonly LaserMaterialTestSettings _settings;
+        private readonly LaserMaterialTestStore _store;
+        private LaserMaterialTestSettings _settings => _store.Active;
         private readonly ContentControl _formHost = new ContentControl { Focusable = false };
         private readonly Canvas _canvas = new Canvas();
         private readonly TextBlock _info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
         private readonly Button _save;
+        private RangeSlider _band;
+        private readonly TextBlock _bandText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MinWidth = 170 };
         private readonly Button _send;
         private MaterialTestPlan _plan;
         private GCodeFile _gcode;
@@ -39,7 +42,7 @@ namespace PCBMiniFactory.Wpf
         {
             _profile = profile ?? MachineProfile.Default;
             _settingsPath = settingsPath ?? DefaultSettingsPath;
-            _settings = LaserMaterialTestSettings.LoadOrDefault(_settingsPath);
+            _store = LaserMaterialTestStore.LoadOrDefault(_settingsPath);
             Title = "Materialtest Laser – " + _profile.Name;
             Width = 1100;
             Height = 760;
@@ -80,11 +83,34 @@ namespace PCBMiniFactory.Wpf
             };
             AutomationProperties.SetName(preview, "Vorschau Materialtest");
 
+            // Energieband: ein Regler mit zwei Griffen, links schwach (wenig Leistung, schnell), rechts stark.
+            _band = new RangeSlider(_settings.EnergyMin, _settings.EnergyMax) { VerticalAlignment = VerticalAlignment.Center };
+            _band.ValueChanged += (s, e) =>
+            {
+                _settings.EnergyMin = _band.Lower;
+                _settings.EnergyMax = _band.Upper;
+                Update();
+            };
+            _band.ValueCommitted += (s, e) => TrySaveSettings();
+            var muted = (Brush)Application.Current.Resources["MutedBrush"];
+            var bandRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0), ToolTip = "Felder außerhalb des Bands werden nicht gelasert. Energie je Millimeter = Leistung ÷ Vorschub (Schneiden: Durchgänge ÷ Vorschub); links das schwächste Feld der Matrix, rechts das stärkste." };
+            DockPanel.SetDock(_bandText, Dock.Left);
+            var weak = new TextBlock { Text = "schwach", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) };
+            var strong = new TextBlock { Text = "stark", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            DockPanel.SetDock(weak, Dock.Left);
+            DockPanel.SetDock(strong, Dock.Right);
+            bandRow.Children.Add(_bandText);
+            bandRow.Children.Add(weak);
+            bandRow.Children.Add(strong);
+            bandRow.Children.Add(_band);
+
             var right = new DockPanel { Margin = new Thickness(14) };
             DockPanel.SetDock(buttons, Dock.Bottom);
             DockPanel.SetDock(_info, Dock.Bottom);
+            DockPanel.SetDock(bandRow, Dock.Bottom);
             right.Children.Add(buttons);
             right.Children.Add(_info);
+            right.Children.Add(bandRow);
             right.Children.Add(preview);
 
             var grid = new Grid();
@@ -111,9 +137,24 @@ namespace PCBMiniFactory.Wpf
                 hidden.Add(nameof(LaserMaterialTestSettings.CutConstantPower));
             }
             if (_profile.LaserFocusHeight == null) hidden.Add(nameof(LaserMaterialTestSettings.MaterialHeight));
+            // Das Energieband steht als Regler unter der Vorschau.
+            hidden.Add(nameof(LaserMaterialTestSettings.EnergyMin));
+            hidden.Add(nameof(LaserMaterialTestSettings.EnergyMax));
+            _band?.Set(_settings.EnergyMin, _settings.EnergyMax);
             var form = new PropertyForm(_settings, hidden: hidden);
+            var shown = _settings;
             form.Changed += (s, e) =>
             {
+                if (shown.Kind != _store.Kind)
+                {
+                    // Art gewechselt: die Werte dieser Art bleiben, die gespeicherten der anderen Art erscheinen.
+                    var kind = shown.Kind;
+                    shown.Kind = _store.Kind;
+                    _store.Kind = kind;
+                    TrySaveSettings();
+                    Dispatcher.BeginInvoke(new Action(() => { BuildForm(); Update(); }));
+                    return;
+                }
                 TrySaveSettings();
                 Update();
             };
@@ -122,12 +163,13 @@ namespace PCBMiniFactory.Wpf
 
         private void TrySaveSettings()
         {
-            try { _settings.Save(_settingsPath); }
+            try { _store.Save(_settingsPath); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { _info.Text = "Einstellungen konnten nicht gespeichert werden: " + ex.Message; }
         }
 
         private void Update()
         {
+            _bandText.Text = "Energieband " + _settings.EnergyMin.ToString("0", De) + " – " + _settings.EnergyMax.ToString("0", De) + " %";
             _canvas.Children.Clear();
             _plan = null;
             _gcode = null;
@@ -148,7 +190,8 @@ namespace PCBMiniFactory.Wpf
             Draw();
             var b = _plan.Bounds;
             bool cut = _settings.Kind == MaterialTestKind.Cut;
-            _info.Text = _plan.Cells.Count + " Felder · " + (b.MaxX - b.MinX).ToString("0.#", De) + " × " + (b.MaxY - b.MinY).ToString("0.#", De) + " mm"
+            int active = _plan.Cells.Count(c => c.Enabled);
+            _info.Text = (active == _plan.Cells.Count ? active + " Felder" : active + " von " + _plan.Cells.Count + " Feldern") + " · " + (b.MaxX - b.MinX).ToString("0.#", De) + " × " + (b.MaxY - b.MinY).ToString("0.#", De) + " mm"
                 + " · X " + Mm(b.MinX) + " … " + Mm(b.MaxX) + ", Y " + Mm(b.MinY) + " … " + Mm(b.MaxY)
                 + " · " + _gcode.Lines.Count.ToString("N0", De) + " Zeilen · etwa " + Duration(_gcode.Statistics.EstimatedSeconds) + "\n"
                 + (cut ? "Zeilen: Vorschub in mm/min (oben der kleinste) · Spalten: Durchgänge mit 100 % Leistung."
@@ -178,7 +221,11 @@ namespace PCBMiniFactory.Wpf
                 var tl = Map(new Point2D(cell.Bounds.MinX, cell.Bounds.MaxY));
                 double size = (cell.Bounds.MaxX - cell.Bounds.MinX) * scale;
                 System.Windows.Shapes.Shape shape;
-                if (cut)
+                if (!cell.Enabled)
+                {
+                    shape = new Rectangle { Width = size, Height = size, Stroke = new SolidColorBrush(Color.FromRgb(0x55, 0x5A, 0x63)), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 3 } };
+                }
+                else if (cut)
                 {
                     // Mehr Durchgänge: kräftigerer Umriss.
                     double t = _settings.PassesMax == _settings.PassesMin ? 1 : (cell.Passes - _settings.PassesMin) / (double)(_settings.PassesMax - _settings.PassesMin);
@@ -191,7 +238,8 @@ namespace PCBMiniFactory.Wpf
                     byte v = (byte)(230 - 200 * Math.Clamp(energy, 0, 1));
                     shape = new Rectangle { Width = size, Height = size, Fill = new SolidColorBrush(Color.FromRgb((byte)(v / 2 + 120), (byte)(v / 2 + 80), (byte)(v / 3 + 40))) };
                 }
-                shape.ToolTip = cell.Feed + " mm/min · " + (cut ? cell.Passes + " Durchgänge, 100 %" : cell.Power.ToString("0.#", De) + " %");
+                shape.ToolTip = cell.Feed + " mm/min · " + (cut ? cell.Passes + " Durchgänge, 100 %" : cell.Power.ToString("0.#", De) + " %")
+                    + " · Energie " + cell.Energy.ToString("0", De) + " %" + (cell.Enabled ? "" : " – außerhalb des Bands, wird nicht gelasert");
                 Canvas.SetLeft(shape, tl.X);
                 Canvas.SetTop(shape, tl.Y);
                 _canvas.Children.Add(shape);

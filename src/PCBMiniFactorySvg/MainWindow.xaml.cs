@@ -509,9 +509,13 @@ namespace PCBMiniFactorySvg
         private string FileName(StepItem item) =>
             (_drawing?.Name ?? "svg") + "_" + item.FileStem + (item.GCode?.Extension ?? Profile.FileExtensionFor(item.Tool));
 
+        /// <summary>Zeichnen, Löschen und Rückgängig gibt es nur in „Motiv und Lage“ (oder vor dem ersten Öffnen).</summary>
+        private bool CanEdit => !(StepList.SelectedItem is StepItem current) || current.IsOverview;
+
         private void ShowDetail(StepItem item, bool keepView = false)
         {
             SharedHint.Visibility = Visibility.Collapsed;
+            EditBar.Visibility = item == null || item.IsOverview ? Visibility.Visible : Visibility.Collapsed;
             UpdateStepButtons();
             if (item == null)
             {
@@ -1012,6 +1016,7 @@ namespace PCBMiniFactorySvg
             // Tasten in der Vorschau (WinForms) und im übrigen Fenster.
             Preview.KeyDown += (s, e) =>
             {
+                if (!CanEdit) return;
                 if (e.KeyCode == System.Windows.Forms.Keys.Delete) { DeleteSelected(); e.Handled = true; }
                 else if (e.KeyCode == System.Windows.Forms.Keys.Z && e.Control) { Undo(); e.Handled = true; }
                 else if (e.KeyCode == System.Windows.Forms.Keys.Escape) { ClearSelection(); e.Handled = true; }
@@ -1024,7 +1029,7 @@ namespace PCBMiniFactorySvg
                 if (ctrl && key == System.Windows.Input.Key.N) { New_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.O) { Open_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.S) { SaveSvg_Click(this, null); e.Handled = true; }
-                else if (ctrl && key == System.Windows.Input.Key.Z && !(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox)) { Undo(); e.Handled = true; }
+                else if (ctrl && key == System.Windows.Input.Key.Z && CanEdit && !(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox)) { Undo(); e.Handled = true; }
                 else if (alt && key == System.Windows.Input.Key.Up) { MoveSelected(-1); e.Handled = true; }
                 else if (alt && key == System.Windows.Input.Key.Down) { MoveSelected(+1); e.Handled = true; }
             };

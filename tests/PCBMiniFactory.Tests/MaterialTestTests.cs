@@ -113,6 +113,86 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void PowerSteps_AreWholeNumbers()
+        {
+            var s = new LaserMaterialTestSettings { SpeedCount = 1, PowerCount = 4, PowerMin = 20, PowerMax = 100, Labels = false };
+
+            var plan = LaserMaterialTest.Plan(s, Snapmaker);
+
+            Assert.Equal(new[] { 20.0, 47, 73, 100 }, plan.Cells.Select(c => c.Power).ToArray());
+        }
+
+        [Fact]
+        public void EnergyBand_DropsTheExtremeCorners()
+        {
+            var s = new LaserMaterialTestSettings { SpeedCount = 5, SpeedMin = 600, SpeedMax = 3000, PowerCount = 5, PowerMin = 20, PowerMax = 100, Labels = false, EnergyMin = 15, EnergyMax = 85 };
+
+            var plan = LaserMaterialTest.Plan(s, Snapmaker);
+
+            // Schwächstes Feld: wenig Leistung, schnell. Stärkstes: volle Leistung, langsam.
+            var weakest = plan.Cells.Single(c => c.Feed == 3000 && c.Power == 20);
+            var strongest = plan.Cells.Single(c => c.Feed == 600 && c.Power == 100);
+            Assert.Equal(0, weakest.Energy, 6);
+            Assert.Equal(100, strongest.Energy, 6);
+            Assert.False(weakest.Enabled);
+            Assert.False(strongest.Enabled);
+            // Gleiche Energie je mm (Leistung ÷ Vorschub) liegt gleich im Band: 20 % bei 600 wie 100 % bei 3000.
+            Assert.Equal(plan.Cells.Single(c => c.Feed == 600 && c.Power == 20).Energy, plan.Cells.Single(c => c.Feed == 3000 && c.Power == 100).Energy, 6);
+            Assert.True(plan.Cells.Single(c => c.Feed == 600 && c.Power == 20).Enabled);
+            Assert.Equal(plan.Cells.Count(c => c.Enabled), plan.Outputs.Count);
+            Assert.True(plan.Outputs.Count < plan.Cells.Count);
+        }
+
+        [Fact]
+        public void EnergyBand_SkipsLabelsOfEmptyRows_AndRejectsEmptyBand()
+        {
+            var s = new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, SpeedCount = 3, SpeedMin = 100, SpeedMax = 400, PassesMin = 1, PassesMax = 3, Labels = true, EnergyMin = 0, EnergyMax = 100 };
+            int allLabels = LaserMaterialTest.Plan(s, Snapmaker).Labels.Count;
+            s.EnergyMax = 10;   // nur das schwächste Feld: 1 Durchgang bei 400
+
+            var plan = LaserMaterialTest.Plan(s, Snapmaker);
+
+            Assert.Single(plan.Cells, c => c.Enabled);
+            Assert.True(plan.Labels.Count < allLabels);
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(new LaserMaterialTestSettings { EnergyMin = 60, EnergyMax = 40 }, Snapmaker));
+        }
+
+        [Fact]
+        public void Store_KeepsEngraveAndCutSeparately()
+        {
+            var store = new LaserMaterialTestStore { Kind = MaterialTestKind.Cut };
+            store.Engrave.SpeedMin = 1111;
+            store.Cut.SpeedMin = 222;
+            store.Cut.PassesMax = 7;
+
+            var loaded = LaserMaterialTestStore.FromJson(store.ToJson());
+
+            Assert.Equal(MaterialTestKind.Cut, loaded.Kind);
+            Assert.Same(loaded.Cut, loaded.Active);
+            Assert.Equal(1111, loaded.Engrave.SpeedMin);
+            Assert.Equal(222, loaded.Cut.SpeedMin);
+            Assert.Equal(7, loaded.Cut.PassesMax);
+            Assert.Equal(MaterialTestKind.Engrave, loaded.Engrave.Kind);
+            Assert.Equal(MaterialTestKind.Cut, loaded.Cut.Kind);
+        }
+
+        [Fact]
+        public void Store_TakesOverOldSingleFile_ForBothKinds()
+        {
+            var old = new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, SpeedMin = 333, PowerMax = 80, PassesMax = 4, OffsetX = 5 };
+
+            var store = LaserMaterialTestStore.FromJson(old.ToJson());
+
+            Assert.Equal(MaterialTestKind.Cut, store.Kind);
+            Assert.Equal(333, store.Engrave.SpeedMin);
+            Assert.Equal(333, store.Cut.SpeedMin);
+            Assert.Equal(80, store.Engrave.PowerMax);
+            Assert.Equal(4, store.Cut.PassesMax);
+            Assert.Equal(5, store.Engrave.OffsetX);
+            Assert.Equal(MaterialTestKind.Engrave, store.Engrave.Kind);
+        }
+
+        [Fact]
         public void Settings_RoundTrip_KeepAllValues()
         {
             string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pcbmf-mt-" + Guid.NewGuid().ToString("N") + ".json");
