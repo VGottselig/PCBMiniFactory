@@ -28,6 +28,28 @@ namespace PCBMiniFactory.Tests
             file.Lines.Single(l => l.StartsWith(";" + key + ":")).Substring(key.Length + 2).Trim();
 
         [Fact]
+        public void SavedFile_HasOnlyLfLineEndsAndNoBom_LikeLuban()
+        {
+            // Mit CRLF liest Luban „header_type: laser\r“ und meldet „Inconsistent Job Type“.
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pcbmf-lf-" + System.Guid.NewGuid().ToString("N") + ".nc");
+            try
+            {
+                LaserFile(Snapmaker).SaveTo(path);
+                byte[] bytes = System.IO.File.ReadAllBytes(path);
+
+                Assert.DoesNotContain((byte)'\r', bytes);
+                Assert.Equal((byte)';', bytes[0]);
+                string text = System.Text.Encoding.UTF8.GetString(bytes);
+                Assert.Contains("\n;header_type: laser\n", text);
+                Assert.EndsWith("\n", text);
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [Fact]
         public void Laser_HasLubanHeader_WithCorrectValues()
         {
             var file = LaserFile(Snapmaker);

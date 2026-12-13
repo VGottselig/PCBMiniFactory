@@ -42,7 +42,11 @@ namespace PCBMiniFactory.Machine
             return new GCodeFile(header.Concat(body.Lines).ToList(), profile.FileExtensionFor(tool), machine.Statistics);
         }
 
-        public void SaveTo(string path) => File.WriteAllLines(path, Lines);
+        /// <summary>
+        /// Speichert mit Zeilenende LF und ohne BOM, wie Snapmaker Luban. Mit CRLF erkennt Luban den Dateikopf nicht
+        /// (header_type endet dann auf ein Wagenrücklaufzeichen) und meldet beim Start einen falschen Jobtyp.
+        /// </summary>
+        public void SaveTo(string path) => File.WriteAllText(path, string.Join("\n", Lines) + "\n", new System.Text.UTF8Encoding(false));
 
         private static (string, string)[] Values(GCodeMachine machine, int totalLines)
         {
