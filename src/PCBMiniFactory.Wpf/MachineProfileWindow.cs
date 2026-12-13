@@ -53,6 +53,7 @@ namespace PCBMiniFactory.Wpf
                 });
                 foreach (var property in group)
                     form.Children.Add(BuildRow(property));
+                if (group.Key == "OctoPrint") form.Children.Add(BuildOctoPrintSearch());
             }
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12) };
@@ -86,6 +87,67 @@ namespace PCBMiniFactory.Wpf
             root.Children.Add(buttons);
             root.Children.Add(new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             return root;
+        }
+
+        /// <summary>
+        /// „Im Netz suchen …“: findet OctoPrint und sm2uploader per Zeroconf und trägt die gewählte Adresse ein.
+        /// Bei sm2uploader wird der Schlüssel geleert, denn er liest ihn als Schalter für seine 3D-Nachbearbeitung.
+        /// </summary>
+        private UIElement BuildOctoPrintSearch()
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(200, 4, 0, 4) };
+            var button = new Button { Content = "Im Netz suchen …", Padding = new Thickness(10, 3, 10, 3) };
+            var info = new TextBlock { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap };
+            panel.Children.Add(button);
+            panel.Children.Add(info);
+            button.Click += async (s, e) =>
+            {
+                button.IsEnabled = false;
+                info.Text = "Suche OctoPrint im Netz …";
+                IReadOnlyList<OctoPrintService> found;
+                try
+                {
+                    found = await OctoPrintDiscovery.FindAsync(TimeSpan.FromSeconds(3));
+                }
+                catch (Exception ex) when (ex is System.Net.Sockets.SocketException || ex is System.Net.NetworkInformation.NetworkInformationException)
+                {
+                    info.Text = "Suche nicht möglich: " + ex.Message;
+                    button.IsEnabled = true;
+                    return;
+                }
+                button.IsEnabled = true;
+                if (found.Count == 0)
+                {
+                    info.Text = "Nichts gefunden. OctoPrint (Discovery-Plugin) oder sm2uploader muss sich im selben Netz per Zeroconf melden; sonst Adresse von Hand eintragen.";
+                    return;
+                }
+                info.Text = found.Count == 1 ? "1 gefunden." : found.Count + " gefunden.";
+                var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+                foreach (var service in found)
+                {
+                    var item = new MenuItem { Header = (service.IsSm2uploader ? "sm2uploader · " : "OctoPrint · ") + service.Name + " – " + service.Url };
+                    item.Click += (s2, e2) => Choose(service, info);
+                    menu.Items.Add(item);
+                }
+                menu.IsOpen = true;
+            };
+            return panel;
+        }
+
+        private void Choose(OctoPrintService service, TextBlock info)
+        {
+            var url = EditableProperties.First(p => p.Name == nameof(MachineProfile.OctoPrintUrl));
+            var key = EditableProperties.First(p => p.Name == nameof(MachineProfile.OctoPrintApiKey));
+            _writers[url](service.Url);
+            if (service.IsSm2uploader)
+            {
+                _writers[key]("");
+                info.Text = "Eingetragen: " + service.Url + ". sm2uploader braucht keinen Schlüssel.";
+            }
+            else
+            {
+                info.Text = "Eingetragen: " + service.Url + ". Den API-Schlüssel in OctoPrint unter Einstellungen → Anwendungsschlüssel erzeugen und oben eintragen.";
+            }
         }
 
         private static Button MakeButton(string text, RoutedEventHandler click)
