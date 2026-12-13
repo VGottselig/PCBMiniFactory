@@ -47,7 +47,10 @@ namespace PCBMiniFactory.Machine
         /// Speichert mit Zeilenende LF und ohne BOM, wie Snapmaker Luban. Mit CRLF erkennt Luban den Dateikopf nicht
         /// (header_type endet dann auf ein Wagenrücklaufzeichen) und meldet beim Start einen falschen Jobtyp.
         /// </summary>
-        public void SaveTo(string path) => File.WriteAllText(path, string.Join("\n", Lines) + "\n", new System.Text.UTF8Encoding(false));
+        public void SaveTo(string path) => File.WriteAllText(path, ToText(), new System.Text.UTF8Encoding(false));
+
+        /// <summary>Der ganze Inhalt mit Zeilenende LF, wie er gespeichert oder hochgeladen wird.</summary>
+        public string ToText() => string.Join("\n", Lines) + "\n";
 
         private static (string, string)[] Values(GCodeMachine machine, int totalLines, string origin)
         {

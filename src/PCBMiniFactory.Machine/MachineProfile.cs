@@ -125,6 +125,14 @@ namespace PCBMiniFactory.Machine
         [Description("Versatz des Lasers gegenüber den Werkstückkoordinaten in mm.")]
         public Point2D LaserOffset { get; init; }
 
+        [Category("OctoPrint"), DisplayName("Adresse")]
+        [Description("z. B. http://octopi.local oder http://192.168.1.50. Leer: keine Anbindung, der Knopf „An OctoPrint senden“ erscheint nicht.")]
+        public string OctoPrintUrl { get; init; } = "";
+
+        [Category("OctoPrint"), DisplayName("API-Schlüssel")]
+        [Description("In OctoPrint unter Einstellungen → Anwendungsschlüssel (oder API) erzeugen. Wird unverschlüsselt im Maschinenprofil gespeichert. Für sm2uploader (Snapmaker) leer lassen.")]
+        public string OctoPrintApiKey { get; init; } = "";
+
         [Category("Spindel"), DisplayName("Spindel vorhanden")]
         [Description("Aus bei reinen Lasergravierern: Bohren und Fräsen melden dann einen Fehler, statt G-Code ohne Z-Achse zu erzeugen.")]
         public bool HasSpindle { get; init; } = true;

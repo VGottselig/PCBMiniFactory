@@ -232,6 +232,7 @@ namespace PCBMiniFactorySvg
         private void UpdateMachineText()
         {
             MachineText.Text = Profile.Name;
+            UpdateOctoPrintButton();
             Title = (_drawing != null && _drawing.Name.Length > 0 ? _drawing.Name + " – " : "") + "PCBMiniFactory SVG";
         }
 
@@ -830,25 +831,8 @@ namespace PCBMiniFactorySvg
         /// </summary>
         private async void SaveAll_Click(object sender, RoutedEventArgs e)
         {
-            if (_items.Any(i => i.IsBusy))
-            {
-                MessageBox.Show(this, "Die Werkzeugwege werden noch berechnet. Bitte kurz warten.", "Speichern", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
-            var failed = active.Where(i => i.HasError).ToList();
-            if (failed.Count > 0)
-            {
-                MessageBox.Show(this, "Diese Schritte haben Fehler:\n" + string.Join("\n", failed.Select(i => i.NumberText + " " + i.Title + ": " + i.Error)),
-                    "Speichern", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            var work = active.Where(i => i.Output != null && !i.Output.IsEmpty).ToList();
-            if (work.Count == 0)
-            {
-                MessageBox.Show(this, "Kein aktiver Schritt hat etwas zu tun.", "Speichern", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
+            var work = ActiveWork("Speichern");
+            if (work == null) return;
             var profile = Profile;
             var groups = SvgPlanner.Programs(work.Select(i => i.Tool).ToList(), profile);
             string name = _drawing?.Name ?? "svg";
@@ -908,6 +892,59 @@ namespace PCBMiniFactorySvg
             OpenFolderButton.Visibility = Visibility.Visible;
             SetStatus("Gespeichert in " + Path.GetDirectoryName(targets[0].Path) + ": " + string.Join(" · ", written)
                 + (targets.Count > 1 ? " – das Werkzeug wechselt, die Maschine kann das nicht in einem Programm." : ""));
+        }
+
+        /// <summary>Die angehakten Schritte mit Arbeit; null (nach einer Meldung), wenn noch gerechnet wird, Fehler da sind oder nichts zu tun ist.</summary>
+        private List<StepItem> ActiveWork(string caption)
+        {
+            if (_items.Any(i => i.IsBusy))
+            {
+                MessageBox.Show(this, "Die Werkzeugwege werden noch berechnet. Bitte kurz warten.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return null;
+            }
+            var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
+            var failed = active.Where(i => i.HasError).ToList();
+            if (failed.Count > 0)
+            {
+                MessageBox.Show(this, "Diese Schritte haben Fehler:\n" + string.Join("\n", failed.Select(i => i.NumberText + " " + i.Title + ": " + i.Error)),
+                    caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
+            }
+            var work = active.Where(i => i.Output != null && !i.Output.IsEmpty).ToList();
+            if (work.Count == 0)
+            {
+                MessageBox.Show(this, "Kein aktiver Schritt hat etwas zu tun.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return null;
+            }
+            return work;
+        }
+
+        private void UpdateOctoPrintButton()
+        {
+            if (OctoPrintButton == null) return;
+            OctoPrintButton.Visibility = OctoPrintSender.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// Wie „G-Code speichern“, nur geht das Programm an OctoPrint. Wechselt das Werkzeug ohne Werkzeugwechsel im
+        /// Programm, werden alle Dateien hochgeladen; gestartet wird höchstens die erste.
+        /// </summary>
+        private async void SendToOctoPrint_Click(object sender, RoutedEventArgs e)
+        {
+            var work = ActiveWork(OctoPrintSender.Caption);
+            if (work == null) return;
+            var profile = Profile;
+            var groups = SvgPlanner.Programs(work.Select(i => i.Tool).ToList(), profile);
+            string name = _drawing?.Name ?? "svg";
+            var programs = groups.Select((g, k) =>
+            {
+                var items = g.Select(i => work[i]).ToList();
+                var outputs = items.Select(i => i.Output).ToList();
+                string file = groups.Count == 1 ? name : name + "_" + (k + 1) + "_" + (items[0].Tool == Tool.Laser ? "Laser" : "Fraesen");
+                return new OctoPrintProgram(file + profile.FileExtensionFor(items[0].Tool), items[0].Tool, () => StepOutput.BuildGCode(outputs, profile));
+            }).ToList();
+            string result = await OctoPrintSender.SendAsync(this, profile, programs, SetStatus, SetBusy);
+            if (result != null) SetStatus(result);
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)

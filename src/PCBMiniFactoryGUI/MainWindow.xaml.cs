@@ -111,6 +111,8 @@ namespace PCBMiniFactoryGUI
         private void UpdateMachineText()
         {
             MachineText.Text = Profile.Name;
+            if (OctoPrintButton != null)
+                OctoPrintButton.Visibility = OctoPrintSender.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
             Title = (_board != null && _board.Name.Length > 0 ? _board.Name + " – " : "") + "PCBMiniFactory";
         }
 
@@ -790,6 +792,39 @@ namespace PCBMiniFactoryGUI
             RememberSaveFolder(dialog.FolderName);
             OpenFolderButton.Visibility = Visibility.Visible;
             SetStatus(written.Count + " Dateien gespeichert in " + dialog.FolderName + ": " + string.Join(", ", written));
+        }
+
+        /// <summary>
+        /// Alle aktiven Schritte in ihrer Reihenfolge an OctoPrint, je Schritt eine Datei wie beim Speichern.
+        /// Gestartet wird höchstens der erste; die übrigen startest du nach dem Umrüsten in OctoPrint.
+        /// </summary>
+        private async void SendToOctoPrint_Click(object sender, RoutedEventArgs e)
+        {
+            if (_items.Any(i => i.IsBusy))
+            {
+                MessageBox.Show(this, "Die Werkzeugwege werden noch berechnet. Bitte kurz warten.", OctoPrintSender.Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
+            var failed = active.Where(i => i.HasError).ToList();
+            if (failed.Count > 0)
+            {
+                MessageBox.Show(this, "Diese Schritte haben Fehler:\n" + string.Join("\n", failed.Select(i => i.Step + ": " + i.Error)),
+                    OctoPrintSender.Caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var programs = active.Where(i => i.GCode != null).Select(i =>
+            {
+                var gcode = i.GCode;
+                return new OctoPrintProgram(i.Step.FileStem + gcode.Extension, i.Output?.Tool ?? i.Step.Tool, () => gcode);
+            }).ToList();
+            if (programs.Count == 0)
+            {
+                MessageBox.Show(this, "Kein aktiver Schritt hat G-Code.", OctoPrintSender.Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            string result = await OctoPrintSender.SendAsync(this, Profile, programs, SetStatus, SetBusy);
+            if (result != null) SetStatus(result);
         }
 
         private static void TryRemoveEmpty(string created, string chosen)

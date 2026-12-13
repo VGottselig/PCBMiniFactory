@@ -184,6 +184,11 @@
                                     <TextBlock Text="G-Code speichern …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="OctoPrintButton" Style="{StaticResource FlatButton}" Click="SendToOctoPrint_Click" Padding="14,6" Margin="0,6,0,0"
+                                    Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveAllButton}"
+                                    AutomationProperties.Name="An OctoPrint senden …" ToolTip="Alle angehakten Schritte an OctoPrint hochladen und auf Wunsch starten (Adresse und Schlüssel im Maschinenprofil)">
+                                <TextBlock Text="An OctoPrint senden …"/>
+                            </Button>
                         </StackPanel>
                     </Border>
                     <ListBox x:Name="StepList" Style="{StaticResource StepList}" 
