@@ -90,6 +90,13 @@ namespace PCBMiniFactory.Workflow
 
         public GCodeFile BuildGCode(MachineProfile profile) => GCodeFile.Build(_adjustProfile(profile), _job);
 
+        /// <summary>Mehrere Schritte als ein Programm, in dieser Reihenfolge, jeder mit seiner Leistung.</summary>
+        public static GCodeFile BuildGCode(IReadOnlyList<StepOutput> outputs, MachineProfile profile)
+        {
+            if (outputs == null || outputs.Count == 0) throw new ArgumentException("Es muss mindestens einen Schritt geben.", nameof(outputs));
+            return JobSequence.Build(outputs.Select(o => (o._adjustProfile(profile), o._job)).ToList());
+        }
+
         /// <summary>
         /// Fährt den Schritt mit der simulierten Maschine ab, für die Wiedergabe in der Vorschau. Ohne Werkzeugversatz,
         /// damit die Bewegungen genau auf den gezeigten Bahnen liegen.

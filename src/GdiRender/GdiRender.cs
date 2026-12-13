@@ -73,6 +73,53 @@ namespace GdiRender
             set { _movableBounds = value; Invalidate(); }
         }
 
+        /// <summary>Maus beim Zeichnen: Position in mm, gedrückte Umschalttasten und wie viele mm ein Pixel ist.</summary>
+        public sealed class EditMouseEventArgs : EventArgs
+        {
+            public EditMouseEventArgs(Point2D position, Keys modifiers, double millimetersPerPixel)
+            {
+                Position = position;
+                Modifiers = modifiers;
+                MillimetersPerPixel = millimetersPerPixel;
+            }
+
+            public Point2D Position { get; }
+            public Keys Modifiers { get; }
+            public double MillimetersPerPixel { get; }
+        }
+
+        /// <summary>
+        /// Zeichenmodus: Die linke Maustaste meldet <see cref="EditDown"/>, <see cref="EditDrag"/> und <see cref="EditUp"/>,
+        /// statt das Motiv zu verschieben. Ziehen mit der rechten oder mittleren Taste verschiebt die Ansicht.
+        /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool EditMode
+        {
+            get => _editMode;
+            set { _editMode = value; _editing = false; Cursor = value ? Cursors.Cross : Cursors.Default; Invalidate(); }
+        }
+
+        public event EventHandler<EditMouseEventArgs> EditDown;
+        public event EventHandler<EditMouseEventArgs> EditDrag;
+        public event EventHandler<EditMouseEventArgs> EditUp;
+
+        private bool _editMode;
+        private bool _editing;
+        private IReadOnlyList<Polyline> _overlayLines = Array.Empty<Polyline>();
+        private IReadOnlyList<Polygon> _overlayAreas = Array.Empty<Polygon>();
+        private Color _overlayColor;
+
+        /// <summary>Wird über allem gezeichnet, z. B. die Form beim Aufziehen oder die Auswahl. Bleibt bei <see cref="ClearLayers"/>.</summary>
+        public void SetOverlay(IReadOnlyList<Polyline> lines, IReadOnlyList<Polygon> areas, Color color)
+        {
+            _overlayLines = lines ?? Array.Empty<Polyline>();
+            _overlayAreas = areas ?? Array.Empty<Polygon>();
+            _overlayColor = color;
+            Invalidate();
+        }
+
+        private EditMouseEventArgs EditArgs(Point location) => new EditMouseEventArgs(ToWorld(location), ModifierKeys, 1.0 / _scale);
+
         private readonly List<Layer> _layers = new List<Layer>();
         private float _scale = 10;
         private double _centerX;
@@ -147,8 +194,15 @@ namespace GdiRender
 
         private void OnDown(object sender, MouseEventArgs e)
         {
+            Focus();
             Point2D world = ToWorld(e.Location);
-            if (e.Button == MouseButtons.Left && OverBoard(world))
+            if (_editMode && e.Button == MouseButtons.Left)
+            {
+                _editing = true;
+                EditDown?.Invoke(this, EditArgs(e.Location));
+                return;
+            }
+            if (!_editMode && e.Button == MouseButtons.Left && OverBoard(world))
             {
                 // Platine greifen; die bisherige Verschiebung bleibt der Ausgangspunkt.
                 _moveStart = new Point2D(world.X - _moveX, world.Y - _moveY);
@@ -163,6 +217,12 @@ namespace GdiRender
 
         private void OnUp(object sender, MouseEventArgs e)
         {
+            if (_editing && e.Button == MouseButtons.Left)
+            {
+                _editing = false;
+                EditUp?.Invoke(this, EditArgs(e.Location));
+                return;
+            }
             if (_moveStart != null)
             {
                 _moveStart = null;
@@ -172,7 +232,7 @@ namespace GdiRender
                 return;
             }
             _dragStart = null;
-            Cursor = Cursors.Default;
+            Cursor = _editMode ? Cursors.Cross : Cursors.Default;
         }
 
         /// <summary>Passt die Ansicht auf den Bereich ein und merkt ihn sich für den Doppelklick.</summary>
@@ -213,7 +273,11 @@ namespace GdiRender
         private void OnMove(object sender, MouseEventArgs e)
         {
             _mouse = ToWorld(e.Location);
-            if (_moveStart is Point2D grab)
+            if (_editing)
+            {
+                EditDrag?.Invoke(this, EditArgs(e.Location));
+            }
+            else if (_moveStart is Point2D grab)
             {
                 // Auf 0,1 mm gerastert, damit die Werte im Formular glatt bleiben.
                 _moveX = Math.Round(_mouse.X - grab.X, 1);
@@ -224,7 +288,7 @@ namespace GdiRender
                 _centerX = _dragCenterX - (e.X - start.X) / _scale;
                 _centerY = _dragCenterY + (e.Y - start.Y) / _scale;
             }
-            else
+            else if (!_editMode)
             {
                 Cursor = OverBoard(_mouse) ? Cursors.Hand : Cursors.Default;
             }
@@ -267,6 +331,8 @@ namespace GdiRender
             if (PlaybackActive)
                 DrawPlayback(g);
 
+            DrawOverlay(g);
+
             if (!_movableBounds.IsEmpty)
                 DrawGrabArea(g);
 
@@ -283,6 +349,25 @@ namespace GdiRender
             {
                 DrawCoordinates(g);
                 DrawLegend(g);
+            }
+        }
+
+        private void DrawOverlay(Graphics g)
+        {
+            if (_overlayAreas.Count > 0)
+            {
+                using (var path = new GraphicsPath(FillMode.Alternate))
+                using (var brush = new SolidBrush(Color.FromArgb(90, _overlayColor)))
+                {
+                    foreach (var polygon in _overlayAreas)
+                        if (polygon.Points.Count >= 3) path.AddPolygon(polygon.Points.Select(ToScreen).ToArray());
+                    g.FillPath(brush, path);
+                }
+            }
+            using (var pen = new Pen(_overlayColor, 1.5f) { DashStyle = DashStyle.Dash })
+            {
+                foreach (var line in _overlayLines)
+                    if (line.Points.Count >= 2) g.DrawLines(pen, line.Points.Select(ToScreen).ToArray());
             }
         }
 

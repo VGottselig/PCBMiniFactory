@@ -55,7 +55,14 @@ namespace PCBMiniFactory.Machine
             Spindle = new GCodeSpindle(this);
         }
 
-        public MachineProfile Profile { get; }
+        public MachineProfile Profile { get; private set; }
+
+        /// <summary>
+        /// Ab jetzt gelten die Befehle und Werte dieses Profils, z. B. eine andere Laserleistung für den nächsten Job
+        /// in einem gemeinsamen Programm. Position, Werkzeug und Statistik bleiben.
+        /// </summary>
+        public void ChangeProfile(MachineProfile profile) =>
+            Profile = profile ?? throw new ArgumentNullException(nameof(profile));
 
         public IMotion Motion => _motion;
 

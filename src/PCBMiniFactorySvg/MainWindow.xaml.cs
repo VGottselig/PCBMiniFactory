@@ -19,8 +19,8 @@ using Drawing = System.Drawing;
 namespace PCBMiniFactorySvg
 {
     /// <summary>
-    /// SVG-Grafik lasern oder fräsen: Bearbeitungen links, Vorschau in der Mitte, Einstellungen rechts.
-    /// Maschinenprofile teilt sie mit der Platinen-App, die Einstellungen liegen in svg.json.
+    /// SVG-Grafik lasern oder fräsen: Schritte links in ihrer Reihenfolge, Vorschau mit einfachem Zeichnen in der Mitte,
+    /// Einstellungen rechts. Maschinenprofile teilt sie mit der Platinen-App, die Einstellungen liegen in svg.json.
     /// </summary>
     public partial class MainWindow : Window
     {
@@ -29,9 +29,11 @@ namespace PCBMiniFactorySvg
         private static readonly string UiStatePath = Path.Combine(MachineLibrary.DefaultRoot, "svg-ui.json");
         private readonly UiState _ui = UiState.Load(UiStatePath, null);
 
-        private readonly ObservableCollection<OperationItem> _items = new ObservableCollection<OperationItem>();
+        private readonly ObservableCollection<StepItem> _items = new ObservableCollection<StepItem>();
+        private static readonly string DraftPath = Path.Combine(MachineLibrary.DefaultRoot, "svg-entwurf.svg");
+        private static readonly string DraftSourcePath = Path.Combine(MachineLibrary.DefaultRoot, "svg-entwurf.txt");
         private readonly SvgSettings _settings = SvgSettings.LoadOrDefault(SettingsPath);
-        private readonly Dictionary<OperationItem, int> _computeVersion = new Dictionary<OperationItem, int>();
+        private readonly Dictionary<StepItem, int> _computeVersion = new Dictionary<StepItem, int>();
         private readonly Stopwatch _computeTime = new Stopwatch();
         private MachineLibrary _machines;
         private VectorDrawing _drawing;
@@ -42,8 +44,15 @@ namespace PCBMiniFactorySvg
         public MainWindow()
         {
             InitializeComponent();
-            ((System.Windows.Data.CollectionViewSource)Resources["GroupedSteps"]).Source = _items;
-            Preview.EmptyText = "SVG-Datei hierher ziehen\noder oben „SVG öffnen …“ wählen";
+            StepList.ItemsSource = _items;
+            Preview.EmptyText = "SVG-Datei hierher ziehen\noder oben „SVG öffnen …“ wählen\noder mit „Neu“ selbst zeichnen";
+            InitEditor();
+            foreach (SvgOperation operation in Enum.GetValues(typeof(SvgOperation)))
+            {
+                var menuItem = new System.Windows.Controls.MenuItem { Header = StepItem.GroupOf(operation) + ": " + StepItem.NameOf(operation) };
+                menuItem.Click += (s, e) => AddStep(SvgStep.Create(operation));
+                AddStepMenu.Items.Add(menuItem);
+            }
             RestoreWindow();
             Closing += (s, e) =>
             {
@@ -63,7 +72,7 @@ namespace PCBMiniFactorySvg
             };
             Drop += async (s, e) =>
             {
-                if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
+                if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0 && ConfirmDiscard())
                     await LoadDrawing(paths[0]);
             };
             // Die Vorschau ist ein WinForms-Steuerelement und bekommt die WPF-Ereignisse nicht; Ablegen geht dort direkt.
@@ -72,13 +81,15 @@ namespace PCBMiniFactorySvg
             Preview.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(System.Windows.Forms.DataFormats.FileDrop) ? System.Windows.Forms.DragDropEffects.Copy : System.Windows.Forms.DragDropEffects.None;
             Preview.DragDrop += async (s, e) =>
             {
-                if (e.Data.GetData(System.Windows.Forms.DataFormats.FileDrop) is string[] paths && paths.Length > 0)
+                if (e.Data.GetData(System.Windows.Forms.DataFormats.FileDrop) is string[] paths && paths.Length > 0 && ConfirmDiscard())
                     await LoadDrawing(paths[0]);
             };
 
             Loaded += async (s, e) =>
             {
-                string start = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault() ?? _ui.LastBoard;
+                string start = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
+                if (start == null && RestoreDraft()) return;
+                start ??= _ui.LastBoard;
                 if (!string.IsNullOrEmpty(start) && File.Exists(start))
                     await LoadDrawing(start);
             };
@@ -88,21 +99,114 @@ namespace PCBMiniFactorySvg
 
         private void CreateItems()
         {
-            _items.Add(OperationItem.Overview());
-            foreach (SvgOperation operation in Enum.GetValues(typeof(SvgOperation)))
+            _items.Add(StepItem.Overview());
+            foreach (var step in _settings.Steps)
+                _items.Add(NewItem(step));
+            Renumber();
+        }
+
+        private StepItem NewItem(SvgStep step)
+        {
+            var item = StepItem.For(step);
+            item.PropertyChanged += (s, e) =>
             {
-                var item = OperationItem.For(operation);
-                item.Enabled = _settings.IsEnabled(operation);
-                item.PropertyChanged += (s, e) =>
-                {
-                    if (e.PropertyName != nameof(OperationItem.Enabled)) return;
-                    _settings.Enabled[operation] = item.Enabled;
-                    SaveSettings();
-                    if (item.Enabled && item.Output == null && !item.IsBusy) Recompute(new[] { item });
-                    UpdateTotals();
-                };
-                _items.Add(item);
-            }
+                if (e.PropertyName != nameof(StepItem.Enabled)) return;
+                SaveSettings();
+                if (item.Enabled && item.Output == null && !item.IsBusy) Recompute(new[] { item });
+                UpdateTotals();
+            };
+            return item;
+        }
+
+        private void Renumber()
+        {
+            int n = 0;
+            foreach (var item in _items.Where(i => !i.IsOverview)) item.Number = ++n;
+            UpdateStepButtons();
+        }
+
+        // ---------- Schritte: anlegen, kopieren, verschieben, entfernen ----------
+
+        private void AddStep_Click(object sender, RoutedEventArgs e)
+        {
+            AddStepMenu.PlacementTarget = AddStepButton;
+            AddStepMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            AddStepMenu.IsOpen = true;
+        }
+
+        private void AddStep(SvgStep step)
+        {
+            var current = StepList.SelectedItem as StepItem;
+            int index = current != null && !current.IsOverview ? _items.IndexOf(current) + 1 : _items.Count;
+            _settings.Steps.Insert(index - 1, step);
+            var item = NewItem(step);
+            _items.Insert(index, item);
+            Renumber();
+            SaveSettings();
+            StepList.SelectedItem = item;
+            UpdateTotals();
+        }
+
+        private void CopyStep_Click(object sender, RoutedEventArgs e)
+        {
+            if (StepList.SelectedItem is StepItem item && !item.IsOverview)
+                AddStep(item.Step.Clone());
+        }
+
+        private void MoveUp_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
+
+        private void MoveDown_Click(object sender, RoutedEventArgs e) => MoveSelected(+1);
+
+        private void MoveSelected(int direction)
+        {
+            if (!(StepList.SelectedItem is StepItem item) || item.IsOverview) return;
+            int index = _items.IndexOf(item), target = index + direction;
+            if (target < 1 || target >= _items.Count) return;
+            _items.Move(index, target);
+            _settings.Steps.RemoveAt(index - 1);
+            _settings.Steps.Insert(target - 1, item.Step);
+            Renumber();
+            SaveSettings();
+            StepList.SelectedItem = item;
+            ShowDetail(item, keepView: true);
+        }
+
+        private void RemoveStep_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(StepList.SelectedItem is StepItem item) || item.IsOverview) return;
+            if (MessageBox.Show(this, "Schritt " + item.Number + " „" + item.Title + "“ (" + item.Detail + ") entfernen?", "Schritt entfernen",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+            int index = _items.IndexOf(item);
+            _computeVersion.Remove(item);
+            _settings.Steps.Remove(item.Step);
+            _items.Remove(item);
+            Renumber();
+            SaveSettings();
+            StepList.SelectedIndex = Math.Min(index, _items.Count - 1);
+            UpdateTotals();
+            UpdateBusy();
+        }
+
+        private void UpdateStepButtons()
+        {
+            var item = StepList.SelectedItem as StepItem;
+            bool step = item != null && !item.IsOverview;
+            int index = item == null ? -1 : _items.IndexOf(item);
+            CopyStepButton.IsEnabled = step;
+            RemoveStepButton.IsEnabled = step;
+            UpButton.IsEnabled = step && index > 1;
+            DownButton.IsEnabled = step && index < _items.Count - 1;
+        }
+
+        private void Presets_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new PresetWindow(_settings, SaveSettings) { Owner = this };
+            dialog.ShowDialog();
+            foreach (var item in _items) item.Refresh();
+            RecomputeAll();
+            FormHost.Tag = null;
+            ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
         }
 
         // ---------- Maschine ----------
@@ -139,7 +243,7 @@ namespace PCBMiniFactorySvg
             UpdateMachineText();
             if (MachineProfileStore.ToJson(Profile) == before) return;
             RecomputeAll();
-            ShowDetail(StepList.SelectedItem as OperationItem, keepView: true);
+            ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
         }
 
         // ---------- Laden ----------
@@ -151,8 +255,9 @@ namespace PCBMiniFactorySvg
                 Title = "SVG-Grafik öffnen",
                 Filter = "SVG-Grafik (*.svg)|*.svg|Alle Dateien|*.*",
             };
-            if (_drawingPath != null) dialog.InitialDirectory = Path.GetDirectoryName(_drawingPath);
+            if (_drawingPath != null && Directory.Exists(Path.GetDirectoryName(_drawingPath))) dialog.InitialDirectory = Path.GetDirectoryName(_drawingPath);
             if (dialog.ShowDialog(this) != true) return;
+            if (!ConfirmDiscard()) return;
             await LoadDrawing(dialog.FileName);
         }
 
@@ -184,22 +289,28 @@ namespace PCBMiniFactorySvg
 
             _drawing = drawing;
             _drawingPath = path;
+            _dirty = false;
+            UndoButton.IsEnabled = false;
             _ui.LastBoard = path;
             _ui.TrySave(UiStatePath);
             // Eine Farbe, die es in dieser Datei nicht gibt, würde nichts auswählen: dann wieder alle.
-            foreach (SvgOperation operation in Enum.GetValues(typeof(SvgOperation)))
+            foreach (var step in _settings.Steps)
             {
-                var target = _settings.For(operation);
-                var property = target.GetType().GetProperty("Color");
-                if (property.GetValue(target) is string color && color != SvgSettings.AllColors && !drawing.Colors.Contains(color, StringComparer.OrdinalIgnoreCase))
-                    property.SetValue(target, SvgSettings.AllColors);
+                var target = step.Settings;
+                if (target.Color != SvgSettings.AllColors && !drawing.Colors.Contains(target.Color, StringComparer.OrdinalIgnoreCase))
+                    target.Color = SvgSettings.AllColors;
             }
+            foreach (var item in _items) item.Refresh();
+            DiscardDraft();
+            _undo.Clear();
+            ClearSelection();
             SaveSettings();
             _lastSaveFolder = _ui.SaveFolders.TryGetValue(path, out var folder) && Directory.Exists(folder) ? folder : null;
             OpenFolderButton.Visibility = Visibility.Collapsed;
             foreach (var item in _items) { item.IsSaved = false; item.Output = null; item.GCode = null; item.Moves = null; }
 
             BoardName.Text = drawing.Name;
+            UpdateColorChoices(CurrentColor);
             UpdateDrawingInfo();
             UpdateMachineText();
             SaveAllButton.IsEnabled = true;
@@ -214,6 +325,12 @@ namespace PCBMiniFactorySvg
             if (_drawing == null) return;
             var placed = Placed();
             var b = placed?.Bounds ?? _drawing.Bounds;
+            if (b.IsEmpty)
+            {
+                BoardInfo.Text = "Noch leer · Material " + _settings.Placement.MaterialHeight.ToString("0.##", De) + " mm";
+                BoardWarning.Visibility = Visibility.Collapsed;
+                return;
+            }
             int fills = _drawing.Paths.Count(p => p.IsFill), lines = _drawing.Paths.Count - fills;
             BoardInfo.Text = b.Width.ToString("0.0", De) + " × " + b.Height.ToString("0.0", De) + " mm · "
                 + fills + " Flächen · " + lines + " Linien · " + _drawing.Colors.Count + (_drawing.Colors.Count == 1 ? " Farbe" : " Farben")
@@ -272,7 +389,7 @@ namespace PCBMiniFactorySvg
 
         private void RecomputeAll() => Recompute(_items.Where(i => !i.IsOverview));
 
-        private void Recompute(IEnumerable<OperationItem> items)
+        private void Recompute(IEnumerable<StepItem> items)
         {
             if (_drawing == null) return;
             // Berechnet wird mit einer Kopie der Einstellungen, damit während der Rechnung weiter bearbeitet werden kann.
@@ -293,13 +410,13 @@ namespace PCBMiniFactorySvg
                     item.Summary = "abgewählt – wird beim Anklicken berechnet";
                     continue;
                 }
-                _ = ComputeAsync(item, drawing, settings, profile);
+                _ = ComputeAsync(item, drawing, settings, item.Step.Clone(), profile);
             }
             UpdateBusy();
             UpdateTotals();
         }
 
-        private async Task ComputeAsync(OperationItem item, VectorDrawing drawing, SvgSettings settings, MachineProfile profile)
+        private async Task ComputeAsync(StepItem item, VectorDrawing drawing, SvgSettings settings, SvgStep step, MachineProfile profile)
         {
             int version = _computeVersion.TryGetValue(item, out int v) ? v + 1 : 1;
             _computeVersion[item] = version;
@@ -319,11 +436,10 @@ namespace PCBMiniFactorySvg
                     lastPercent = percent;
                     item.Summary = $"wird berechnet … {percent} %";
                 });
-                var operation = item.Operation.Value;
                 var (output, gcode, moves) = await Task.Run(() =>
                 {
                     var placed = SvgPlanner.Place(drawing, settings.Placement);
-                    var o = SvgPlanner.Plan(placed, settings, operation, progress);
+                    var o = SvgPlanner.Plan(placed, step, settings, progress);
                     return (o, o.IsEmpty ? null : o.BuildGCode(profile), o.IsEmpty ? null : o.Simulate(profile));
                 });
                 if (_computeVersion[item] != version) return;
@@ -362,8 +478,10 @@ namespace PCBMiniFactorySvg
         {
             var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
             double seconds = active.Where(i => i.GCode != null).Sum(i => i.GCode.Statistics.EstimatedSeconds);
-            TotalText.Text = active.Count + (active.Count == 1 ? " Bearbeitung aktiv" : " Bearbeitungen aktiv")
-                + (seconds > 0 ? " · zusammen " + Duration(seconds) : "");
+            int files = active.Count == 0 ? 0 : SvgPlanner.Programs(active.Select(i => i.Tool).ToList(), Profile).Count;
+            TotalText.Text = active.Count + (active.Count == 1 ? " Schritt aktiv" : " Schritte aktiv")
+                + (seconds > 0 ? " · zusammen " + Duration(seconds) : "")
+                + (files > 1 ? " · " + files + " Dateien (Werkzeugwechsel)" : files == 1 ? " · eine Datei" : "");
         }
 
         private static string Duration(double seconds)
@@ -377,24 +495,26 @@ namespace PCBMiniFactorySvg
 
         private void StepList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            var item = StepList.SelectedItem as OperationItem;
+            var item = StepList.SelectedItem as StepItem;
+            UpdateStepButtons();
             if (item != null && !item.IsOverview && item.Output == null && !item.IsBusy && !item.HasError)
                 Recompute(new[] { item });
             ShowDetail(item);
         }
 
-        private string FileName(OperationItem item) =>
+        private string FileName(StepItem item) =>
             (_drawing?.Name ?? "svg") + "_" + item.FileStem + (item.GCode?.Extension ?? Profile.FileExtensionFor(item.Tool));
 
-        private void ShowDetail(OperationItem item, bool keepView = false)
+        private void ShowDetail(StepItem item, bool keepView = false)
         {
             SharedHint.Visibility = Visibility.Collapsed;
+            UpdateStepButtons();
             if (item == null)
             {
                 DetailTitle.Text = "Willkommen";
                 DetailSubtitle.Text = "Zum Start eine SVG-Grafik öffnen.";
                 DetailIcon.Data = Icons.Vector;
-                InstructionText.Text = OperationItem.Overview().Instructions;
+                InstructionText.Text = StepItem.Overview().Instructions;
                 FormHost.Content = null;
                 DetailStats.Text = "";
                 SaveStepButton.IsEnabled = false;
@@ -415,17 +535,24 @@ namespace PCBMiniFactorySvg
             }
             else
             {
-                DetailSubtitle.Text = item.ToolText + " · " + FileName(item);
+                DetailSubtitle.Text = "Schritt " + item.Number + " · " + item.ToolText + " · " + FileName(item);
                 DetailStats.Text = Stats(item);
                 SaveStepButton.IsEnabled = item.GCode != null && !item.IsBusy;
             }
 
             if (!keepView || FormHost.Tag != (object)item)
             {
-                object target = item.IsOverview ? _settings.Placement : _settings.For(item.Operation.Value);
+                object target = item.IsOverview ? _settings.Placement : item.Step.Settings;
                 var colors = new List<string> { SvgSettings.AllColors };
                 if (_drawing != null) colors.AddRange(_drawing.Colors);
-                var form = new PropertyForm(target, new Dictionary<string, IReadOnlyList<string>> { ["Color"] = colors });
+                var choices = new Dictionary<string, IReadOnlyList<string>> { ["Color"] = colors };
+                if (!item.IsOverview)
+                {
+                    var presets = new List<string> { SvgPreset.Custom };
+                    presets.AddRange(_settings.Presets.Where(p => p.Tool == item.Step.Tool).Select(p => p.Name));
+                    choices["Preset"] = presets;
+                }
+                var form = new PropertyForm(target, choices);
                 form.Changed += (s, e) => OnSettingsChanged(item);
                 FormHost.Content = form;
                 FormHost.Tag = item;
@@ -433,19 +560,28 @@ namespace PCBMiniFactorySvg
             ShowPreview(item, keepView);
         }
 
-        private string Stats(OperationItem item)
+        private string Stats(StepItem item)
         {
             if (item.HasError) return "Fehler: " + item.Error;
             if (_drawing == null) return "";
             if (item.IsBusy || item.Output == null) return "Wird berechnet …";
             if (item.GCode == null) return "Nichts zu tun: keine passenden Flächen oder Linien.";
             var s = item.GCode.Statistics;
-            return item.GCode.Lines.Count.ToString("N0", De) + " Zeilen · " + Duration(s.EstimatedSeconds) + "\n"
+            string text = item.GCode.Lines.Count.ToString("N0", De) + " Zeilen · " + Duration(s.EstimatedSeconds) + "\n"
                 + "X " + s.MinX.ToString("0.0", De) + " … " + s.MaxX.ToString("0.0", De)
                 + " · Y " + s.MinY.ToString("0.0", De) + " … " + s.MaxY.ToString("0.0", De) + " mm";
+            if (item.Step.Settings is SvgLaserLineSettings lines && lines.Passes > 1 && lines.Thickness > 0)
+            {
+                text += Profile.LaserFocusHeight == null
+                    ? "\nHinweis: Im Maschinenprofil ist keine Fokushöhe eingetragen, deshalb bleibt Z bei allen Durchgängen gleich."
+                    : "\nFokus je Durchgang " + (lines.Thickness / lines.Passes).ToString("0.###", De) + " mm tiefer, Z " + string.Join(" → ",
+                        SvgPlanner.FocusPasses(Array.Empty<Polyline>(), lines.Passes, lines.Thickness, _settings.Placement.MaterialHeight)
+                            .Select(p => (Profile.LaserFocusHeight.Value + p.MaterialHeight).ToString("0.##", De)));
+            }
+            return text;
         }
 
-        private void OnSettingsChanged(OperationItem item)
+        private void OnSettingsChanged(StepItem item)
         {
             SaveSettings();
             if (item.IsOverview)
@@ -457,12 +593,13 @@ namespace PCBMiniFactorySvg
             }
             else
             {
+                item.Refresh();
                 Recompute(new[] { item });
                 ShowDetail(item, keepView: true);
             }
         }
 
-        private void ShowPreview(OperationItem item, bool keepView)
+        private void ShowPreview(StepItem item, bool keepView)
         {
             if (_drawing == null) return;
             var placed = Placed();
@@ -511,12 +648,12 @@ namespace PCBMiniFactorySvg
                 AddLines(SvgPlanner.Context(placed), muted, 0, "Motiv zur Orientierung", movable: true);
             }
             AddOrigin(placed.Bounds);
-            Preview.MovableBounds = placed.Bounds;
+            Preview.MovableBounds = MoveTool.IsChecked == true ? placed.Bounds : Bounds2D.Empty;
             UpdatePlayback(item, keepView);
 
             if (!keepView)
             {
-                var fit = placed.Bounds.Include(new Point2D(0, 0));
+                var fit = placed.Bounds.IsEmpty ? new Bounds2D(0, 0, 100, 100) : placed.Bounds.Include(new Point2D(0, 0));
                 if (item.Output != null) fit = fit.Include(Bounds2D.Of(item.Output.Paths.SelectMany(l => l.Points)));
                 Preview.ZoomToFit(fit.Inflate(5));
             }
@@ -525,7 +662,7 @@ namespace PCBMiniFactorySvg
         /// <summary>Nullpunkt der Maschine als kleines Achsenkreuz.</summary>
         private void AddOrigin(Bounds2D bounds)
         {
-            double size = Math.Max(5, Math.Max(bounds.Width, bounds.Height) * 0.08);
+            double size = bounds.IsEmpty ? 5 : Math.Max(5, Math.Max(bounds.Width, bounds.Height) * 0.08);
             var axes = new[]
             {
                 new Polyline(new[] { new Point2D(0, 0), new Point2D(size, 0) }),
@@ -546,9 +683,9 @@ namespace PCBMiniFactorySvg
             return Drawing.Color.FromArgb((c.R + 255) / 2, (c.G + 255) / 2, (c.B + 255) / 2);
         }
 
-        private OperationItem _playbackItem;
+        private StepItem _playbackItem;
 
-        private void UpdatePlayback(OperationItem item, bool keepPosition)
+        private void UpdatePlayback(StepItem item, bool keepPosition)
         {
             var moves = item?.Moves;
             if (item == null || item.IsOverview || moves == null || moves.Count == 0)
@@ -626,7 +763,7 @@ namespace PCBMiniFactorySvg
             SaveSettings();
             UpdateDrawingInfo();
             RecomputeAll();
-            var item = StepList.SelectedItem as OperationItem;
+            var item = StepList.SelectedItem as StepItem;
             if (item != null)
             {
                 if (item.IsOverview) FormHost.Tag = null;
@@ -657,7 +794,7 @@ namespace PCBMiniFactorySvg
 
         private void SaveStep_Click(object sender, RoutedEventArgs e)
         {
-            if (!(StepList.SelectedItem is OperationItem item) || item.GCode == null) return;
+            if (!(StepList.SelectedItem is StepItem item) || item.GCode == null) return;
             string folder = _lastSaveFolder ?? DefaultOutputFolder();
             var dialog = new SaveFileDialog
             {
@@ -681,7 +818,11 @@ namespace PCBMiniFactorySvg
             }
         }
 
-        private void SaveAll_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// Alle aktiven Schritte in ihrer Reihenfolge als ein Programm. Wechselt das Werkzeug und kann die Maschine das
+        /// nicht im Programm, entsteht je Werkzeugabschnitt eine Datei, nummeriert in der Reihenfolge.
+        /// </summary>
+        private async void SaveAll_Click(object sender, RoutedEventArgs e)
         {
             if (_items.Any(i => i.IsBusy))
             {
@@ -692,39 +833,504 @@ namespace PCBMiniFactorySvg
             var failed = active.Where(i => i.HasError).ToList();
             if (failed.Count > 0)
             {
-                MessageBox.Show(this, "Diese Bearbeitungen haben Fehler:\n" + string.Join("\n", failed.Select(i => i.Title + ": " + i.Error)),
+                MessageBox.Show(this, "Diese Schritte haben Fehler:\n" + string.Join("\n", failed.Select(i => i.NumberText + " " + i.Title + ": " + i.Error)),
                     "Speichern", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            var dialog = new OpenFolderDialog { Title = "Ordner für den G-Code wählen" };
+            var work = active.Where(i => i.Output != null && !i.Output.IsEmpty).ToList();
+            if (work.Count == 0)
+            {
+                MessageBox.Show(this, "Kein aktiver Schritt hat etwas zu tun.", "Speichern", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var profile = Profile;
+            var groups = SvgPlanner.Programs(work.Select(i => i.Tool).ToList(), profile);
+            string name = _drawing?.Name ?? "svg";
             string folder = _lastSaveFolder ?? DefaultOutputFolder();
-            if (Directory.Exists(folder)) dialog.InitialDirectory = folder;
-            if (dialog.ShowDialog(this) != true) return;
 
+            List<(string Path, List<StepItem> Items)> targets;
+            if (groups.Count == 1)
+            {
+                string extension = profile.FileExtensionFor(work[0].Tool);
+                var dialog = new SaveFileDialog
+                {
+                    Title = "G-Code für " + work.Count + (work.Count == 1 ? " Schritt" : " Schritte") + " speichern",
+                    FileName = name + extension,
+                    Filter = "G-Code (*" + extension + ")|*" + extension + "|Alle Dateien|*.*",
+                    InitialDirectory = Directory.Exists(folder) ? folder : null,
+                };
+                if (dialog.ShowDialog(this) != true) return;
+                targets = new List<(string, List<StepItem>)> { (dialog.FileName, work) };
+            }
+            else
+            {
+                var dialog = new OpenFolderDialog { Title = "Ordner für die " + groups.Count + " G-Code-Dateien wählen (eine je Werkzeug)" };
+                if (Directory.Exists(folder)) dialog.InitialDirectory = folder;
+                if (dialog.ShowDialog(this) != true) return;
+                targets = groups.Select((g, k) =>
+                {
+                    var items = g.Select(i => work[i]).ToList();
+                    string tool = items[0].Tool == Tool.Laser ? "Laser" : "Fraesen";
+                    return (Path.Combine(dialog.FolderName, name + "_" + (k + 1) + "_" + tool + profile.FileExtensionFor(items[0].Tool)), items);
+                }).ToList();
+            }
+
+            SetBusy(true);
+            SetStatus("Erzeuge G-Code …");
             var written = new List<string>();
             try
             {
-                foreach (var item in active.Where(i => i.GCode != null))
+                foreach (var (path, items) in targets)
                 {
-                    string path = Path.Combine(dialog.FolderName, FileName(item));
-                    item.GCode.SaveTo(path);
-                    written.Add(Path.GetFileName(path));
-                    item.IsSaved = true;
+                    var outputs = items.Select(i => i.Output).ToList();
+                    var file = await Task.Run(() => StepOutput.BuildGCode(outputs, profile));
+                    file.SaveTo(path);
+                    written.Add(Path.GetFileName(path) + " (Schritt " + string.Join(", ", items.Select(i => i.Number)) + ")");
+                    foreach (var item in items) item.IsSaved = true;
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException)
             {
                 ShowError("G-Code konnte nicht gespeichert werden", ex);
             }
-            RememberSaveFolder(dialog.FolderName);
+            finally
+            {
+                SetBusy(false);
+            }
+            if (written.Count == 0) return;
+            RememberSaveFolder(Path.GetDirectoryName(targets[0].Path));
             OpenFolderButton.Visibility = Visibility.Visible;
-            SetStatus(written.Count + " Dateien gespeichert in " + dialog.FolderName + ": " + string.Join(", ", written));
+            SetStatus("Gespeichert in " + Path.GetDirectoryName(targets[0].Path) + ": " + string.Join(" · ", written)
+                + (targets.Count > 1 ? " – das Werkzeug wechselt, die Maschine kann das nicht in einem Programm." : ""));
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)
         {
             if (_lastSaveFolder != null && Directory.Exists(_lastSaveFolder))
                 Process.Start(new ProcessStartInfo("explorer.exe", "\"" + _lastSaveFolder + "\"") { UseShellExecute = true });
+        }
+
+        // ---------- Zeichnen ----------
+
+        /// <summary>Eine Farbe in der Auswahl der Werkzeugleiste.</summary>
+        public sealed class ColorChoice
+        {
+            public ColorChoice(string hex, string name)
+            {
+                Hex = hex.ToUpperInvariant();
+                Name = name;
+                Brush = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex));
+            }
+
+            public string Hex { get; }
+            public string Name { get; }
+            public System.Windows.Media.Brush Brush { get; }
+            public override string ToString() => Name;
+        }
+
+        private static readonly (string Hex, string Name)[] BasicColors =
+        {
+            ("#000000", "Schwarz"), ("#FF0000", "Rot"), ("#0000FF", "Blau"), ("#00A000", "Grün"), ("#FF8000", "Orange"), ("#808080", "Grau"),
+        };
+
+        private readonly Stack<(VectorDrawing Drawing, double OffsetX, double OffsetY, int State)> _undo = new Stack<(VectorDrawing, double, double, int)>();
+        // Jede Fassung der Zeichnung hat eine Nummer; ungespeichert ist sie, wenn sie nicht die zuletzt geladene oder gespeicherte ist.
+        private int _state;
+        private int _savedState;
+        private int _nextState;
+        private bool _dirty
+        {
+            get => _state != _savedState;
+            set { if (value) _savedState = -1; else _savedState = _state; }
+        }
+        private int _selected = -1;
+        private Point2D _dragStart;
+        private bool _dragMoved;
+        private bool _updatingColors;
+
+        private ShapeKind? CurrentShape =>
+            LineTool.IsChecked == true ? ShapeKind.Line
+            : RectTool.IsChecked == true ? ShapeKind.Rectangle
+            : CircleTool.IsChecked == true ? ShapeKind.Circle
+            : EllipseTool.IsChecked == true ? ShapeKind.Ellipse
+            : (ShapeKind?)null;
+
+        private string CurrentColor => (ColorCombo.SelectedItem as ColorChoice)?.Hex ?? "#000000";
+
+        private void InitEditor()
+        {
+            UpdateColorChoices("#000000");
+            Preview.EditDown += (s, e) => OnEditDown(e);
+            Preview.EditDrag += (s, e) => OnEditDrag(e);
+            Preview.EditUp += (s, e) => OnEditUp(e);
+            // Tasten in der Vorschau (WinForms) und im übrigen Fenster.
+            Preview.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == System.Windows.Forms.Keys.Delete) { DeleteSelected(); e.Handled = true; }
+                else if (e.KeyCode == System.Windows.Forms.Keys.Z && e.Control) { Undo(); e.Handled = true; }
+                else if (e.KeyCode == System.Windows.Forms.Keys.Escape) { ClearSelection(); e.Handled = true; }
+            };
+            PreviewKeyDown += (s, e) =>
+            {
+                bool ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
+                bool alt = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Alt) != 0;
+                var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+                if (ctrl && key == System.Windows.Input.Key.N) { New_Click(this, null); e.Handled = true; }
+                else if (ctrl && key == System.Windows.Input.Key.O) { Open_Click(this, null); e.Handled = true; }
+                else if (ctrl && key == System.Windows.Input.Key.S) { SaveSvg_Click(this, null); e.Handled = true; }
+                else if (ctrl && key == System.Windows.Input.Key.Z && !(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox)) { Undo(); e.Handled = true; }
+                else if (alt && key == System.Windows.Input.Key.Up) { MoveSelected(-1); e.Handled = true; }
+                else if (alt && key == System.Windows.Input.Key.Down) { MoveSelected(+1); e.Handled = true; }
+            };
+        }
+
+        /// <summary>Grundfarben und alle Farben der Zeichnung; die gewählte bleibt gewählt.</summary>
+        private void UpdateColorChoices(string select)
+        {
+            _updatingColors = true;
+            var choices = BasicColors.Select(c => new ColorChoice(c.Hex, c.Name)).ToList();
+            if (_drawing != null)
+                foreach (var hex in _drawing.Colors.Where(h => !choices.Any(c => string.Equals(c.Hex, h, StringComparison.OrdinalIgnoreCase))))
+                {
+                    try { choices.Add(new ColorChoice(hex, hex.ToUpperInvariant())); }
+                    catch (FormatException) { }
+                }
+            ColorCombo.ItemsSource = choices;
+            ColorCombo.SelectedItem = choices.FirstOrDefault(c => string.Equals(c.Hex, select, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+            _updatingColors = false;
+        }
+
+        private void Tool_Checked(object sender, RoutedEventArgs e)
+        {
+            if (Preview == null || MoveTool == null) return;
+            bool edit = MoveTool.IsChecked != true;
+            Preview.EditMode = edit;
+            if (!edit || CurrentShape != null) ClearSelection();
+            if (edit && _drawing == null) StartNewDrawing();
+            // Gezeichnet wird in der Übersicht, dort ist das ganze Motiv zu sehen.
+            if (edit && StepList.SelectedIndex != 0) StepList.SelectedIndex = 0;
+            else ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
+        }
+
+        private Point2D Snap(Point2D p) => new Point2D(Math.Round(p.X, 1), Math.Round(p.Y, 1));
+
+        private void OnEditDown(GdiRender.GdiRenderControl.EditMouseEventArgs e)
+        {
+            var placed = Placed();
+            if (placed == null) return;
+            _dragMoved = false;
+            if (CurrentShape == null)
+            {
+                _dragStart = e.Position;
+                _selected = SvgEditing.HitTest(placed, e.Position, 6 * e.MillimetersPerPixel);
+                if (_selected >= 0)
+                {
+                    var path = _drawing.Paths[_selected];
+                    _updatingColors = true;
+                    FillCheck.IsChecked = path.IsFill;
+                    _updatingColors = false;
+                    UpdateColorChoices(path.Color);
+                }
+                UpdateSelectionOverlay(default);
+            }
+            else
+            {
+                _dragStart = Snap(e.Position);
+            }
+        }
+
+        private void OnEditDrag(GdiRender.GdiRenderControl.EditMouseEventArgs e)
+        {
+            if (CurrentShape is ShapeKind kind)
+            {
+                var shape = SvgEditing.CreateShape(kind, _dragStart, Snap(e.Position), FillCheck.IsChecked == true, CurrentColor);
+                ShowShapeOverlay(shape);
+            }
+            else if (_selected >= 0)
+            {
+                var delta = Snap(new Point2D(e.Position.X - _dragStart.X, e.Position.Y - _dragStart.Y));
+                _dragMoved = delta.X != 0 || delta.Y != 0;
+                UpdateSelectionOverlay(delta);
+            }
+        }
+
+        private void OnEditUp(GdiRender.GdiRenderControl.EditMouseEventArgs e)
+        {
+            var placement = _settings.Placement;
+            if (CurrentShape is ShapeKind kind)
+            {
+                var end = Snap(e.Position);
+                var shape = SvgEditing.CreateShape(kind, SvgEditing.ToDocument(_dragStart, _drawing, placement), SvgEditing.ToDocument(end, _drawing, placement),
+                    FillCheck.IsChecked == true, CurrentColor);
+                Preview.SetOverlay(null, null, default);
+                if (shape == null) return;
+                Commit(SvgEditing.Add(_drawing, shape), "Form gezeichnet: " + EnumText(kind));
+                _selected = _drawing.Paths.Count - 1;
+                UpdateSelectionOverlay(default);
+            }
+            else if (_selected >= 0 && _dragMoved)
+            {
+                var delta = Snap(new Point2D(e.Position.X - _dragStart.X, e.Position.Y - _dragStart.Y));
+                double f = placement.Scale / 100.0;
+                var moved = SvgEditing.Translate(_drawing.Paths[_selected], new Point2D(delta.X / f, delta.Y / f));
+                int index = _selected;
+                Commit(SvgEditing.Replace(_drawing, index, moved), "Form verschoben");
+                _selected = index;
+                UpdateSelectionOverlay(default);
+            }
+        }
+
+        private static string EnumText(ShapeKind kind) =>
+            typeof(ShapeKind).GetField(kind.ToString()).GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false)
+                .OfType<System.ComponentModel.DescriptionAttribute>().FirstOrDefault()?.Description ?? kind.ToString();
+
+        private void ShowShapeOverlay(DrawingPath shape)
+        {
+            if (shape == null) { Preview.SetOverlay(null, null, default); return; }
+            var color = Visible(shape.Color);
+            var areas = shape.IsFill ? shape.Subpaths.Select(l => new Polygon(l.Points.Take(l.Points.Count - 1).ToList())).ToList() : null;
+            Preview.SetOverlay(shape.Subpaths, areas, color);
+        }
+
+        /// <summary>Die ausgewählte Form gestrichelt hervorheben, beim Ziehen an der neuen Stelle.</summary>
+        private void UpdateSelectionOverlay(Point2D delta)
+        {
+            DeleteShapeButton.IsEnabled = _selected >= 0;
+            var placed = _selected >= 0 ? Placed() : null;
+            if (placed == null || _selected >= placed.Paths.Count) { Preview.SetOverlay(null, null, default); return; }
+            var path = SvgEditing.Translate(placed.Paths[_selected], delta);
+            Preview.SetOverlay(path.Subpaths, null, Drawing.Color.FromArgb(90, 170, 255));
+        }
+
+        private void ClearSelection()
+        {
+            _selected = -1;
+            if (DeleteShapeButton == null) return;
+            UpdateSelectionOverlay(default);
+        }
+
+        private void FillCheck_Click(object sender, RoutedEventArgs e)
+        {
+            if (_updatingColors || _selected < 0) return;
+            var path = _drawing.Paths[_selected];
+            var changed = SvgEditing.WithFill(path, FillCheck.IsChecked == true);
+            if (changed.IsFill == path.IsFill)
+            {
+                if (FillCheck.IsChecked == true) SetStatus("Offene Linien können nicht gefüllt werden.");
+                FillCheck.IsChecked = path.IsFill;
+                return;
+            }
+            int index = _selected;
+            Commit(SvgEditing.Replace(_drawing, index, changed), changed.IsFill ? "Form gefüllt" : "Füllung entfernt");
+            _selected = index;
+            UpdateSelectionOverlay(default);
+        }
+
+        private void ColorCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_updatingColors || _selected < 0 || _drawing == null) return;
+            var path = _drawing.Paths[_selected];
+            if (string.Equals(path.Color, CurrentColor, StringComparison.OrdinalIgnoreCase)) return;
+            int index = _selected;
+            string color = CurrentColor;
+            Commit(SvgEditing.Replace(_drawing, index, path with { Color = color }), "Farbe geändert");
+            _selected = index;
+            UpdateColorChoices(color);
+            UpdateSelectionOverlay(default);
+        }
+
+        private void DeleteShape_Click(object sender, RoutedEventArgs e) => DeleteSelected();
+
+        private void DeleteSelected()
+        {
+            if (_selected < 0 || _drawing == null) return;
+            int index = _selected;
+            _selected = -1;
+            Commit(SvgEditing.Replace(_drawing, index, null), "Form gelöscht");
+        }
+
+        private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
+
+        private void Undo()
+        {
+            if (_undo.Count == 0) return;
+            var (drawing, x, y, state) = _undo.Pop();
+            _settings.Placement.OffsetX = x;
+            _settings.Placement.OffsetY = y;
+            _state = state;
+            _selected = -1;
+            ApplyDrawing(drawing, "Rückgängig gemacht");
+        }
+
+        /// <summary>Neue Fassung der Zeichnung übernehmen: rückgängig machbar, Lage bleibt, Entwurf gesichert, alles neu berechnet.</summary>
+        private void Commit(VectorDrawing changed, string status)
+        {
+            _undo.Push((_drawing, _settings.Placement.OffsetX, _settings.Placement.OffsetY, _state));
+            _state = ++_nextState;
+            SvgEditing.KeepInPlace(_drawing, changed, _settings.Placement);
+            ApplyDrawing(changed, status);
+        }
+
+        private void ApplyDrawing(VectorDrawing drawing, string status)
+        {
+            _drawing = drawing;
+            if (_dirty) SaveDraft(); else DiscardDraft();
+            SaveSettings();
+            UndoButton.IsEnabled = _undo.Count > 0;
+            foreach (var item in _items) item.IsSaved = false;
+            UpdateColorChoices(CurrentColor);
+            UpdateDrawingInfo();
+            UpdateMachineText();
+            RecomputeAll();
+            FormHost.Tag = null;
+            ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
+            UpdateSelectionOverlay(default);
+            SetStatus(status + (_dirty ? " – noch nicht als SVG gespeichert." : "."));
+        }
+
+        // ---------- Neu, SVG speichern, Entwurf ----------
+
+        private void New_Click(object sender, RoutedEventArgs e)
+        {
+            if (!ConfirmDiscard()) return;
+            StartNewDrawing();
+            // Beim nächsten Start nicht wieder die alte Datei öffnen.
+            _ui.LastBoard = null;
+            _ui.TrySave(UiStatePath);
+            if (MoveTool.IsChecked == true) RectTool.IsChecked = true;
+        }
+
+        private void StartNewDrawing()
+        {
+            _loadVersion++;
+            _drawing = new VectorDrawing("Neu", new List<DrawingPath>());
+            _drawingPath = null;
+            _dirty = false;
+            _undo.Clear();
+            UndoButton.IsEnabled = false;
+            _selected = -1;
+            DiscardDraft();
+            _lastSaveFolder = null;
+            OpenFolderButton.Visibility = Visibility.Collapsed;
+            foreach (var item in _items) { item.IsSaved = false; item.Output = null; item.GCode = null; item.Moves = null; }
+            BoardName.Text = "Neue Zeichnung";
+            UpdateColorChoices(CurrentColor);
+            UpdateDrawingInfo();
+            UpdateMachineText();
+            SaveAllButton.IsEnabled = true;
+            RecomputeAll();
+            StepList.SelectedIndex = 0;
+            ShowDetail(_items[0]);
+            Preview.SetOverlay(null, null, default);
+            SetStatus("Neue Zeichnung: Form wählen und in der Vorschau aufziehen. Die Lage gilt ab dem Nullpunkt.");
+        }
+
+        private void SaveSvg_Click(object sender, RoutedEventArgs e) => SaveSvg();
+
+        /// <summary>Speichert die Zeichnung als SVG. Kurven werden dabei zu feinen Linienzügen.</summary>
+        private bool SaveSvg()
+        {
+            if (_drawing == null) return false;
+            var dialog = new SaveFileDialog
+            {
+                Title = "Zeichnung als SVG speichern",
+                FileName = _drawingPath == null ? "Zeichnung.svg" : Path.GetFileNameWithoutExtension(_drawingPath) + (_dirty ? "_bearbeitet" : "") + ".svg",
+                Filter = "SVG-Grafik (*.svg)|*.svg",
+                InitialDirectory = _drawingPath != null ? Path.GetDirectoryName(_drawingPath) : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            };
+            if (dialog.ShowDialog(this) != true) return false;
+            try
+            {
+                SvgExporter.Save(_drawing, dialog.FileName);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                ShowError("Die SVG-Datei konnte nicht gespeichert werden", ex);
+                return false;
+            }
+            _drawingPath = dialog.FileName;
+            _drawing = new VectorDrawing(Path.GetFileNameWithoutExtension(dialog.FileName), _drawing.Paths);
+            _dirty = false;
+            DiscardDraft();
+            _ui.LastBoard = dialog.FileName;
+            _ui.TrySave(UiStatePath);
+            BoardName.Text = _drawing.Name;
+            UpdateMachineText();
+            SetStatus("SVG gespeichert: " + dialog.FileName);
+            return true;
+        }
+
+        /// <summary>Vor dem Verwerfen ungespeicherter Zeichenänderungen fragen. False: abbrechen.</summary>
+        private bool ConfirmDiscard()
+        {
+            if (!_dirty) return true;
+            var answer = MessageBox.Show(this, "Die Zeichnung hat Änderungen, die noch nicht als SVG gespeichert sind. Jetzt speichern?",
+                "Zeichnung geändert", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel) return false;
+            if (answer == MessageBoxResult.Yes) return SaveSvg();
+            DiscardDraft();
+            _dirty = false;
+            return true;
+        }
+
+        /// <summary>Jede Änderung landet sofort im Entwurf; so geht beim Schließen oder Absturz nichts verloren.</summary>
+        private void SaveDraft()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(DraftPath));
+                SvgExporter.Save(_drawing, DraftPath);
+                File.WriteAllText(DraftSourcePath, (_drawingPath ?? "") + "\n" + _drawing.Name);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                SetStatus("Entwurf konnte nicht gesichert werden: " + ex.Message);
+            }
+        }
+
+        private void DiscardDraft()
+        {
+            try
+            {
+                if (File.Exists(DraftPath)) File.Delete(DraftPath);
+                if (File.Exists(DraftSourcePath)) File.Delete(DraftSourcePath);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+        }
+
+        /// <summary>Ungespeicherte Zeichnung vom letzten Mal wieder öffnen. False: es gibt keine.</summary>
+        private bool RestoreDraft()
+        {
+            if (!File.Exists(DraftPath)) return false;
+            VectorDrawing draft;
+            string source = null, name = "Neu";
+            try
+            {
+                draft = SvgImporter.Load(DraftPath);
+                if (File.Exists(DraftSourcePath))
+                {
+                    var lines = File.ReadAllText(DraftSourcePath).Split('\n');
+                    source = lines.Length > 0 && lines[0].Trim().Length > 0 ? lines[0].Trim() : null;
+                    if (lines.Length > 1 && lines[1].Trim().Length > 0) name = lines[1].Trim();
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            StartNewDrawing();
+            _drawing = new VectorDrawing(name, draft.Paths);
+            _drawingPath = source;
+            _dirty = true;
+            SaveDraft();
+            BoardName.Text = name;
+            UpdateColorChoices(CurrentColor);
+            UpdateDrawingInfo();
+            UpdateMachineText();
+            RecomputeAll();
+            ShowDetail(_items[0]);
+            SetStatus("Ungespeicherte Zeichnung vom letzten Mal wiederhergestellt. Mit „SVG speichern …“ sichern.");
+            return true;
         }
 
         // ---------- Allgemein ----------

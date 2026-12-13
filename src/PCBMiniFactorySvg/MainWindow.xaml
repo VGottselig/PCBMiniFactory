@@ -9,11 +9,32 @@
         WindowStartupLocation="CenterScreen" AllowDrop="True">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
-        <CollectionViewSource x:Key="GroupedSteps">
-            <CollectionViewSource.GroupDescriptions>
-                <PropertyGroupDescription PropertyName="Group"/>
-            </CollectionViewSource.GroupDescriptions>
-        </CollectionViewSource>
+        <Style x:Key="EditTool" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="8,4" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F3F5"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SelectedBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <DockPanel>
         <!-- Kopfzeile mit Werkzeugleiste -->
@@ -27,7 +48,18 @@
                     </Viewbox>
                     <TextBlock Text="PCBMiniFactory SVG" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
                     <Border Width="1" Background="{StaticResource LineBrush}" Margin="0,4,10,4"/>
-                    <Button x:Name="OpenButton" Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="SVG-Grafik öffnen"
+                    <Button x:Name="NewButton" Style="{StaticResource ToolButton}" Click="New_Click" ToolTip="Leere Zeichnung anlegen (Strg+N)"
+                            AutomationProperties.Name="Neu">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="{x:Static local:Icons.Vector}" Style="{StaticResource IconPath}"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="Neu" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="OpenButton" Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="SVG-Grafik öffnen (Strg+O)"
                             AutomationProperties.Name="SVG öffnen …">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="18" Height="18" Margin="0,0,6,0">
@@ -36,6 +68,29 @@
                                 </Canvas>
                             </Viewbox>
                             <TextBlock Text="SVG öffnen …" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SaveSvgButton" Style="{StaticResource ToolButton}" Click="SaveSvg_Click" ToolTip="Zeichnung als SVG speichern (Strg+S)"
+                            AutomationProperties.Name="SVG speichern …">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="{x:Static local:Icons.Save}" Style="{StaticResource IconPath}"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="SVG speichern …" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Background="{StaticResource LineBrush}" Margin="8,4,8,4"/>
+                    <Button x:Name="PresetsButton" Style="{StaticResource ToolButton}" Click="Presets_Click" ToolTip="Vorlagen für Vorschub und Leistung bearbeiten"
+                            AutomationProperties.Name="Vorlagen …">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="{x:Static local:Icons.Settings}" Style="{StaticResource IconPath}"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="Vorlagen …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -92,31 +147,47 @@
                 <DockPanel>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,12">
                         <StackPanel>
+                            <WrapPanel Margin="0,0,0,10">
+                                <Button x:Name="AddStepButton" Style="{StaticResource FlatButton}" Click="AddStep_Click" Padding="10,4" Margin="0,0,4,4"
+                                        AutomationProperties.Name="Schritt hinzufügen" ToolTip="Neuen Schritt am Ende anfügen">
+                                    <Button.ContextMenu>
+                                        <ContextMenu x:Name="AddStepMenu"/>
+                                    </Button.ContextMenu>
+                                    <TextBlock Text="+ Schritt"/>
+                                </Button>
+                                <Button x:Name="CopyStepButton" Style="{StaticResource FlatButton}" Click="CopyStep_Click" Padding="10,4" Margin="0,0,4,4"
+                                        AutomationProperties.Name="Schritt kopieren" ToolTip="Gewählten Schritt mit seinen Einstellungen kopieren, z. B. für eine andere Farbe">
+                                    <TextBlock Text="Kopieren"/>
+                                </Button>
+                                <Button x:Name="UpButton" Style="{StaticResource FlatButton}" Click="MoveUp_Click" Padding="10,4" Margin="0,0,4,4"
+                                        AutomationProperties.Name="Schritt nach oben" ToolTip="Früher ausführen (Alt+Pfeil hoch)">
+                                    <TextBlock Text="▲"/>
+                                </Button>
+                                <Button x:Name="DownButton" Style="{StaticResource FlatButton}" Click="MoveDown_Click" Padding="10,4" Margin="0,0,4,4"
+                                        AutomationProperties.Name="Schritt nach unten" ToolTip="Später ausführen (Alt+Pfeil runter)">
+                                    <TextBlock Text="▼"/>
+                                </Button>
+                                <Button x:Name="RemoveStepButton" Style="{StaticResource FlatButton}" Click="RemoveStep_Click" Padding="10,4" Margin="0,0,4,4"
+                                        AutomationProperties.Name="Schritt entfernen" ToolTip="Gewählten Schritt entfernen">
+                                    <TextBlock Text="Entfernen"/>
+                                </Button>
+                            </WrapPanel>
                             <TextBlock x:Name="TotalText" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <Button x:Name="SaveAllButton" Style="{StaticResource PrimaryButton}" Click="SaveAll_Click" IsEnabled="False" Padding="14,8"
-                                    AutomationProperties.Name="Alle aktiven Bearbeitungen speichern …">
+                                    AutomationProperties.Name="G-Code speichern …" ToolTip="Alle angehakten Schritte in ihrer Reihenfolge in eine Datei, bei Werkzeugwechsel eine je Werkzeug">
                                 <StackPanel Orientation="Horizontal">
                                     <Viewbox Width="16" Height="16" Margin="0,0,8,0">
                                         <Canvas Width="24" Height="24">
                                             <Path Data="{x:Static local:Icons.Save}" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Text="Alle aktiven Bearbeitungen speichern …" VerticalAlignment="Center"/>
+                                    <TextBlock Text="G-Code speichern …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
                     </Border>
-                    <ListBox x:Name="StepList" Style="{StaticResource StepList}" ItemsSource="{Binding Source={StaticResource GroupedSteps}}"
-                             SelectionChanged="StepList_SelectionChanged" AutomationProperties.Name="Bearbeitungen">
-                        <ListBox.GroupStyle>
-                            <GroupStyle>
-                                <GroupStyle.HeaderTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource GroupTitle}"/>
-                                    </DataTemplate>
-                                </GroupStyle.HeaderTemplate>
-                            </GroupStyle>
-                        </ListBox.GroupStyle>
+                    <ListBox x:Name="StepList" Style="{StaticResource StepList}" 
+                             SelectionChanged="StepList_SelectionChanged" AutomationProperties.Name="Schritte">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel>
@@ -130,7 +201,7 @@
                                         </Grid.ColumnDefinitions>
                                         <CheckBox Grid.Column="0" VerticalAlignment="Center" IsChecked="{Binding Enabled}"
                                                   Visibility="{Binding CanBeDisabled, Converter={StaticResource BoolToVisibility}}"
-                                                  AutomationProperties.Name="{Binding AutomationName}" ToolTip="Bearbeitung beim Speichern berücksichtigen"/>
+                                                  AutomationProperties.Name="{Binding AutomationName}" ToolTip="Schritt beim Speichern berücksichtigen"/>
                                         
                                         <Viewbox Grid.Column="2" Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center">
                                             <Canvas Width="24" Height="24">
@@ -138,7 +209,15 @@
                                             </Canvas>
                                         </Viewbox>
                                         <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding NumberText}" Foreground="{StaticResource MutedBrush}" Margin="0,0,4,0"/>
+                                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Visibility="{Binding CanBeDisabled, Converter={StaticResource BoolToVisibility}}">
+                                                <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" BorderBrush="#9AA1AB" BorderThickness="1"
+                                                        Margin="0,0,5,0" VerticalAlignment="Center" Visibility="{Binding SwatchVisibility}"/>
+                                                <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="11.5" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding Summary}" ToolTip="{Binding Summary}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Text="{Binding Error}" FontSize="11.5" Foreground="#C42B1C" TextWrapping="Wrap"
                                                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"/>
@@ -166,6 +245,43 @@
 
             <!-- Vorschau -->
             <DockPanel Grid.Column="1" Margin="12">
+                <!-- Zeichnen -->
+                <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="6,4" CornerRadius="6"
+                        Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                    <WrapPanel VerticalAlignment="Center">
+                        <RadioButton x:Name="MoveTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked" IsChecked="True"
+                                     AutomationProperties.Name="Verschieben" ToolTip="Ganzes Motiv mit der Maus verschieben"><TextBlock Text="Verschieben"/></RadioButton>
+                        <RadioButton x:Name="SelectTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
+                                     AutomationProperties.Name="Auswählen" ToolTip="Eine Form anklicken; ziehen verschiebt sie, Entf löscht sie"><TextBlock Text="Auswählen"/></RadioButton>
+                        <RadioButton x:Name="LineTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
+                                     AutomationProperties.Name="Linie" ToolTip="Linie aufziehen"><TextBlock Text="Linie"/></RadioButton>
+                        <RadioButton x:Name="RectTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
+                                     AutomationProperties.Name="Rechteck" ToolTip="Rechteck aufziehen"><TextBlock Text="Rechteck"/></RadioButton>
+                        <RadioButton x:Name="CircleTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
+                                     AutomationProperties.Name="Kreis" ToolTip="Von der Mitte aus aufziehen"><TextBlock Text="Kreis"/></RadioButton>
+                        <RadioButton x:Name="EllipseTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
+                                     AutomationProperties.Name="Oval" ToolTip="Oval in einem Rahmen aufziehen"><TextBlock Text="Oval"/></RadioButton>
+                        <Border Width="1" Background="{StaticResource LineBrush}" Margin="8,2"/>
+                        <CheckBox x:Name="FillCheck" Content="Gefüllt" VerticalAlignment="Center" Margin="2,0,10,0" Click="FillCheck_Click"
+                                  ToolTip="Neue Formen gefüllt zeichnen; ändert auch die ausgewählte Form"/>
+                        <ComboBox x:Name="ColorCombo" Width="130" VerticalAlignment="Center" SelectionChanged="ColorCombo_SelectionChanged"
+                                  AutomationProperties.Name="Farbe" ToolTip="Farbe neuer Formen; ändert auch die ausgewählte Form">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="12" Height="12" CornerRadius="2" Background="{Binding Brush}" BorderBrush="#9AA1AB" BorderThickness="1" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{Binding Name}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Border Width="1" Background="{StaticResource LineBrush}" Margin="8,2"/>
+                        <Button x:Name="DeleteShapeButton" Style="{StaticResource ToolButton}" Click="DeleteShape_Click" IsEnabled="False"
+                                AutomationProperties.Name="Form löschen" ToolTip="Ausgewählte Form löschen (Entf)"><TextBlock Text="Löschen"/></Button>
+                        <Button x:Name="UndoButton" Style="{StaticResource ToolButton}" Click="Undo_Click" IsEnabled="False"
+                                AutomationProperties.Name="Rückgängig" ToolTip="Letzte Änderung an der Zeichnung zurücknehmen (Strg+Z)"><TextBlock Text="Rückgängig"/></Button>
+                    </WrapPanel>
+                </Border>
                 <!-- Wiedergabe: Programm Bewegung für Bewegung abspielen -->
                 <Border x:Name="PlaybackBar" DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="10,6" CornerRadius="6"
                         Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Visibility="Collapsed">
@@ -217,14 +333,14 @@
                         <StackPanel>
                             <TextBlock x:Name="DetailStats" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <Button x:Name="SaveStepButton" Style="{StaticResource FlatButton}" Click="SaveStep_Click" IsEnabled="False" Padding="14,8"
-                                    AutomationProperties.Name="Diese Bearbeitung speichern …">
+                                    AutomationProperties.Name="Nur diesen Schritt speichern …">
                                 <StackPanel Orientation="Horizontal">
                                     <Viewbox Width="16" Height="16" Margin="0,0,8,0">
                                         <Canvas Width="24" Height="24">
                                             <Path Data="{x:Static local:Icons.Save}" Style="{StaticResource IconPath}"/>
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Text="Diese Bearbeitung speichern …" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Nur diesen Schritt speichern …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>

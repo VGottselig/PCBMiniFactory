@@ -1,15 +1,27 @@
 using PCBMiniFactory.Core;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace PCBMiniFactory.Machine
 {
+    /// <summary>Bahnen, die auf derselben Höhe gelasert werden.</summary>
+    /// <param name="MaterialHeight">Höhe der Fokusebene über der Unterlage: die Oberfläche oder tiefer im Material.</param>
+    public sealed record LaserPass(IReadOnlyList<Polyline> Paths, double MaterialHeight);
+
     /// <summary>Fährt Laserbahnen ab: Leerfahrt zum Start, Laser an, Bahn abfahren, Laser aus.</summary>
     public static class LaserJob
     {
         /// <param name="materialHeight">Höhe der Oberfläche über der Unterlage. Mit <see cref="MachineProfile.LaserFocusHeight"/>
         /// fährt der Laser vor dem ersten Brennen so hoch, dass er auf die Oberfläche scharf ist.</param>
-        public static void Run(IMachine machine, IEnumerable<Polyline> passes, int feed, double materialHeight = 0)
+        public static void Run(IMachine machine, IEnumerable<Polyline> passes, int feed, double materialHeight = 0) =>
+            Run(machine, new[] { new LaserPass(passes.ToList(), materialHeight) }, feed);
+
+        /// <summary>
+        /// Mehrere Durchgänge, jeder auf seiner Höhe. Mit <see cref="MachineProfile.LaserFocusHeight"/> fährt der Laser vor
+        /// jedem Durchgang, dessen Höhe sich ändert, so hoch, dass er auf diese Ebene scharf ist; ohne bleibt Z unberührt.
+        /// </summary>
+        public static void Run(IMachine machine, IReadOnlyList<LaserPass> passes, int feed)
         {
             IMotion motion = machine.Motion;
             motion.Initialize();
@@ -18,16 +30,21 @@ namespace PCBMiniFactory.Machine
             machine.SelectTool(Tool.Laser);
             machine.Laser.Off();
             motion.HomeXY();
-            if (machine.Profile.LaserFocusHeight is double focus)
-            {
-                motion.SetFeed(machine.Profile.TravelFeed);
-                motion.MoveZ(focus + materialHeight);
-                motion.SetFeed(feed);
-            }
+            double? z = null;
             foreach (var pass in passes)
             {
-                if (pass.Points.Count < 2) continue;
-                RunPass(machine, pass, feed);
+                if (machine.Profile.LaserFocusHeight is double focus && z != focus + pass.MaterialHeight)
+                {
+                    z = focus + pass.MaterialHeight;
+                    motion.SetFeed(machine.Profile.TravelFeed);
+                    motion.MoveZ(z.Value);
+                    motion.SetFeed(feed);
+                }
+                foreach (var path in pass.Paths)
+                {
+                    if (path.Points.Count < 2) continue;
+                    RunPass(machine, path, feed);
+                }
             }
             motion.DisableMotors();
         }

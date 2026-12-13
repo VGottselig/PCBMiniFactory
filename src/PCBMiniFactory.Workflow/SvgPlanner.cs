@@ -37,32 +37,61 @@ namespace PCBMiniFactory.Workflow
         public static IReadOnlyList<Polyline> Context(VectorDrawing placed) =>
             placed.Paths.SelectMany(p => p.Subpaths).ToList();
 
+        /// <summary>Werkzeug eines Schritts.</summary>
+        public static Tool ToolOf(SvgStep step) => ToolOf(step.Operation);
+
+        /// <summary>
+        /// Vorschub, Leistung (Laser, in %) und Eintauchvorschub (Fräser): aus der Vorlage des Schritts, oder die eigenen Werte.
+        /// </summary>
+        public static (int Feed, double Power, int Plunge) Speeds(SvgStep step, SvgSettings settings)
+        {
+            var own = step.Settings;
+            (int Feed, double Power, int Plunge) values = own switch
+            {
+                SvgLaserFillSettings s => (s.Feed, s.Power, 0),
+                SvgLaserLineSettings s => (s.Feed, s.Power, 0),
+                SvgEngraveSettings s => (s.Feed, 0, s.PlungeFeed),
+                SvgPocketSettings s => (s.Feed, 0, s.PlungeFeed),
+                SvgCutSettings s => (s.Feed, 0, s.PlungeFeed),
+                _ => throw new ArgumentOutOfRangeException(nameof(step)),
+            };
+            if (string.IsNullOrEmpty(own.Preset) || own.Preset == SvgPreset.Custom) return values;
+            var preset = settings.FindPreset(own.Preset, step.Tool)
+                ?? throw new InvalidOperationException("Die Vorlage „" + own.Preset + "“ gibt es nicht mehr. Bitte eine andere wählen.");
+            return step.Tool == SvgPresetTool.Laser ? (preset.Feed, preset.Power, 0) : (preset.Feed, 0, preset.PlungeFeed);
+        }
+
         /// <param name="placed">Grafik in Maschinenkoordinaten, aus <see cref="Place"/>.</param>
-        public static StepOutput Plan(VectorDrawing placed, SvgSettings settings, SvgOperation operation, IProgress<double> progress = null)
+        /// <param name="settings">Für die Materialstärke und die Vorlagen.</param>
+        public static StepOutput Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, IProgress<double> progress = null)
         {
             if (placed == null) throw new ArgumentNullException(nameof(placed));
+            if (step == null) throw new ArgumentNullException(nameof(step));
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             double material = settings.Placement.MaterialHeight;
             var context = Context(placed);
-            switch (operation)
+            var speeds = Speeds(step, settings);
+            if (speeds.Feed <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Vorschub muss größer als 0 sein.");
+            if (step.Tool == SvgPresetTool.Mill && speeds.Plunge <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Eintauchvorschub muss größer als 0 sein.");
+            switch (step.Settings)
             {
-                case SvgOperation.LaserFill:
+                case SvgLaserFillSettings s:
                 {
-                    var s = settings.LaserFill;
                     if (s.LineWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.LineWidth), "Die Linienbreite muss größer als 0 sein.");
                     var paths = StepPlanner.FillArea(Fills(placed, s.Color), s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest);
-                    return Laser(Repeat(paths, s.Passes), context, s.LineWidth, s.Feed, s.Power, material);
+                    var all = Repeat(paths, s.Passes);
+                    return Laser(all, context, s.LineWidth, speeds.Feed, speeds.Power, m => LaserJob.Run(m, all, speeds.Feed, material));
                 }
-                case SvgOperation.LaserLines:
+                case SvgLaserLineSettings s:
                 {
-                    var s = settings.LaserLines;
                     if (s.Side != CutSide.OnLine && s.Kerf <= 0) throw new ArgumentOutOfRangeException(nameof(s.Kerf), "Die Schnittbreite muss größer als 0 sein.");
                     var paths = Lines(placed, s.Color, s.Side, s.Kerf / 2);
-                    return Laser(Repeat(paths, s.Passes), context, s.Side == CutSide.OnLine ? 0.1 : s.Kerf, s.Feed, s.Power, material);
+                    var passes = FocusPasses(paths, s.Passes, s.Thickness, material);
+                    return Laser(Repeat(paths, s.Passes), context, s.Side == CutSide.OnLine ? 0.1 : s.Kerf, speeds.Feed, speeds.Power,
+                        m => LaserJob.Run(m, passes, speeds.Feed));
                 }
-                case SvgOperation.MillEngrave:
+                case SvgEngraveSettings s:
                 {
-                    var s = settings.MillEngrave;
                     if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe muss größer als 0 sein.");
                     if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe ist größer als die Materialstärke.");
                     var paths = Lines(placed, s.Color, CutSide.OnLine, 0);
@@ -72,14 +101,13 @@ namespace PCBMiniFactory.Workflow
                         TravelHeight = s.TravelHeight,
                         DepthPerPass = s.DepthPerPass,
                         ExtraDepth = -(material - s.Depth),
-                        Feed = s.Feed,
-                        PlungeFeed = s.PlungeFeed,
+                        Feed = speeds.Feed,
+                        PlungeFeed = speeds.Plunge,
                     };
                     return new StepOutput(Tool.Spindle, paths, Array.Empty<Drill>(), context, s.ToolDiameter, m => MillJob.Run(m, paths, mill));
                 }
-                case SvgOperation.MillPocket:
+                case SvgPocketSettings s:
                 {
-                    var s = settings.MillPocket;
                     if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
                     if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe muss größer als 0 sein.");
                     if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe ist größer als die Materialstärke.");
@@ -90,20 +118,51 @@ namespace PCBMiniFactory.Workflow
                         TravelHeight = s.TravelHeight,
                         DepthPerPass = s.DepthPerPass,
                         ExtraDepth = -(material - s.Depth),
-                        Feed = s.Feed,
-                        PlungeFeed = s.PlungeFeed,
+                        Feed = speeds.Feed,
+                        PlungeFeed = speeds.Plunge,
                         LayerByLayer = true,
                     };
                     return new StepOutput(Tool.Spindle, paths, Array.Empty<Drill>(), context, s.ToolDiameter, m => MillJob.Run(m, paths, mill));
                 }
-                case SvgOperation.MillCut:
-                    return Cut(placed, settings.MillCut, material, context);
+                case SvgCutSettings s:
+                    return Cut(placed, s, speeds, material, context);
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(operation));
+                    throw new ArgumentOutOfRangeException(nameof(step));
             }
         }
 
-        private static StepOutput Cut(VectorDrawing placed, SvgCutSettings s, double material, IReadOnlyList<Polyline> context)
+        /// <summary>
+        /// Durchgänge mit ihrer Fokusebene: der erste auf der Oberfläche, jeder weitere um Dicke ÷ Durchgänge tiefer.
+        /// </summary>
+        public static IReadOnlyList<LaserPass> FocusPasses(IReadOnlyList<Polyline> paths, int passes, double thickness, double material)
+        {
+            if (passes < 1) throw new ArgumentOutOfRangeException(nameof(passes), "Es muss mindestens einen Durchgang geben.");
+            if (thickness < 0) throw new ArgumentOutOfRangeException(nameof(thickness), "Die Materialdicke darf nicht negativ sein.");
+            if (passes > 1 && thickness > material + 1e-9)
+                throw new ArgumentOutOfRangeException(nameof(thickness), "Die Materialdicke ist größer als die Materialstärke unter „Motiv und Lage“.");
+            double step = passes > 1 ? thickness / passes : 0;
+            return Enumerable.Range(0, passes).Select(i => new LaserPass(paths, Math.Round(material - i * step, 4))).ToList();
+        }
+
+        /// <summary>
+        /// Teilt die Schritte auf Programme auf: aufeinanderfolgende Schritte mit demselben Werkzeug kommen in eine Datei.
+        /// Bei einem Werkzeugwechsel beginnt eine neue, außer das Profil hat einen Befehl für den Wechsel im Programm.
+        /// </summary>
+        /// <returns>Je Programm die Indizes der Schritte.</returns>
+        public static IReadOnlyList<IReadOnlyList<int>> Programs(IReadOnlyList<Tool> tools, MachineProfile profile)
+        {
+            var programs = new List<List<int>>();
+            bool canChange = !string.IsNullOrWhiteSpace(profile.ToolChangeCommand);
+            for (int i = 0; i < tools.Count; i++)
+            {
+                if (programs.Count == 0 || (!canChange && tools[programs[^1][^1]] != tools[i]))
+                    programs.Add(new List<int>());
+                programs[^1].Add(i);
+            }
+            return programs;
+        }
+
+        private static StepOutput Cut(VectorDrawing placed, SvgCutSettings s, (int Feed, double Power, int Plunge) speeds, double material, IReadOnlyList<Polyline> context)
         {
             if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
             if (s.TabCount < 0) throw new ArgumentOutOfRangeException(nameof(s.TabCount), "Die Anzahl der Haltestege darf nicht negativ sein.");
@@ -131,8 +190,8 @@ namespace PCBMiniFactory.Workflow
                 TravelHeight = s.TravelHeight,
                 DepthPerPass = s.DepthPerPass,
                 ExtraDepth = s.ExtraDepth,
-                Feed = s.Feed,
-                PlungeFeed = s.PlungeFeed,
+                Feed = speeds.Feed,
+                PlungeFeed = speeds.Plunge,
                 TabLength = tabLength,
                 TabHeight = s.TabHeight,
             };
@@ -143,12 +202,11 @@ namespace PCBMiniFactory.Workflow
             { Tabs = markers };
         }
 
-        private static StepOutput Laser(IReadOnlyList<Polyline> paths, IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, double materialHeight)
+        private static StepOutput Laser(IReadOnlyList<Polyline> paths, IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, Action<IMachine> job)
         {
             if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "Der Vorschub muss größer als 0 sein.");
             double fraction = Math.Clamp(power, 0, 100) / 100.0;
-            return new StepOutput(Tool.Laser, paths, Array.Empty<Drill>(), context, lineWidth,
-                m => LaserJob.Run(m, paths, feed, materialHeight),
+            return new StepOutput(Tool.Laser, paths, Array.Empty<Drill>(), context, lineWidth, job,
                 profile => profile with { LaserPower = (int)Math.Round(profile.LaserPower * fraction, MidpointRounding.AwayFromZero) });
         }
 
