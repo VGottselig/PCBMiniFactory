@@ -1,0 +1,133 @@
+using PCBMiniFactory.Machine;
+using PCBMiniFactory.Workflow;
+using System;
+using System.Globalization;
+using System.Linq;
+using Xunit;
+
+namespace PCBMiniFactory.Tests
+{
+    public class MaterialTestTests
+    {
+        private static readonly MachineProfile Snapmaker = MachineProfile.SnapmakerA350T;
+
+        [Fact]
+        public void Engrave_IsSpeedByPowerMatrix_WithFilledSquares()
+        {
+            var s = new LaserMaterialTestSettings { SpeedCount = 3, SpeedMin = 600, SpeedMax = 1800, PowerCount = 4, PowerMin = 25, PowerMax = 100, CellSize = 5, Gap = 2, FillInterval = 0.5, Labels = false };
+
+            var plan = LaserMaterialTest.Plan(s, Snapmaker);
+
+            Assert.Equal(12, plan.Cells.Count);
+            Assert.Equal(new[] { 600, 1200, 1800 }, plan.Cells.Select(c => c.Feed).Distinct().ToArray());
+            Assert.Equal(new[] { 25.0, 50, 75, 100 }, plan.Cells.Select(c => c.Power).Distinct().ToArray());
+            // Oben links der kleinste Vorschub mit der kleinsten Leistung.
+            var first = plan.Cells.Single(c => c.Row == 0 && c.Column == 0);
+            Assert.Equal(plan.Cells.Max(c => c.Bounds.MaxY), first.Bounds.MaxY);
+            Assert.Equal(plan.Cells.Min(c => c.Bounds.MinX), first.Bounds.MinX);
+            // Gefüllt: 5 mm / 0,5 mm = 10 Linien je Feld.
+            Assert.All(plan.Outputs, o => Assert.Equal(10, o.Paths.Count));
+            Assert.Equal(12, plan.Outputs.Count);
+        }
+
+        [Fact]
+        public void Engrave_GCode_HasOwnFeedAndPowerPerCell()
+        {
+            var s = new LaserMaterialTestSettings { SpeedCount = 2, SpeedMin = 600, SpeedMax = 1200, PowerCount = 2, PowerMin = 50, PowerMax = 100, CellSize = 2, FillInterval = 1, Labels = false };
+
+            var lines = LaserMaterialTest.Plan(s, Snapmaker).BuildGCode(Snapmaker).Lines;
+
+            // Snapmaker: Leistung an den Fahrbefehlen, 255 = 100 %.
+            Assert.Contains(lines, l => l.StartsWith("G1 ") && l.EndsWith(" S128"));
+            Assert.Contains(lines, l => l.StartsWith("G1 ") && l.EndsWith(" S255"));
+            Assert.Contains("G1 F600", lines);
+            Assert.Contains("G1 F1200", lines);
+            Assert.Equal("bottom-left", lines.Single(l => l.StartsWith(";origin:")).Substring(9));
+            Assert.Contains("M4 S0", lines);
+        }
+
+        [Fact]
+        public void Cut_IsSpeedByPassesMatrix_FullPower_OutlinesOnly()
+        {
+            var s = new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, SpeedCount = 2, SpeedMin = 100, SpeedMax = 300, PassesMin = 1, PassesMax = 3, CellSize = 10, Labels = false };
+
+            var plan = LaserMaterialTest.Plan(s, Snapmaker);
+
+            Assert.Equal(6, plan.Cells.Count);
+            Assert.All(plan.Cells, c => Assert.Equal(100, c.Power));
+            Assert.Equal(new[] { 1, 2, 3 }, plan.Cells.Select(c => c.Passes).Distinct().ToArray());
+            // Je Durchgang ein geschlossener Umriss, keine Füllung.
+            for (int i = 0; i < plan.Cells.Count; i++)
+            {
+                Assert.Equal(plan.Cells[i].Passes, plan.Outputs[i].Paths.Count);
+                Assert.All(plan.Outputs[i].Paths, p => Assert.Equal(5, p.Points.Count));
+            }
+            var lines = plan.BuildGCode(Snapmaker).Lines;
+            Assert.Contains("M3 S0", lines);
+            Assert.DoesNotContain("M4 S0", lines);
+            Assert.All(lines.Where(l => l.StartsWith("G1 X")), l => Assert.EndsWith(" S255", l));
+        }
+
+        [Fact]
+        public void Labels_AreEngravedFirst_WithTheirOwnPower()
+        {
+            var s = new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, SpeedCount = 2, SpeedMin = 100, SpeedMax = 300, PassesMin = 1, PassesMax = 2, Labels = true, LabelPower = 40, LabelFeed = 1500 };
+
+            var plan = LaserMaterialTest.Plan(s, Snapmaker);
+
+            Assert.Equal(plan.Cells.Count + 1, plan.Outputs.Count);
+            Assert.NotEmpty(plan.Labels);
+            var lines = plan.BuildGCode(Snapmaker).Lines.ToList();
+            int firstLabel = lines.FindIndex(l => l.StartsWith("G1 X") && l.EndsWith(" S102"));   // 40 % von 255
+            int firstCut = lines.FindIndex(l => l.StartsWith("G1 X") && l.EndsWith(" S255"));
+            Assert.True(firstLabel >= 0 && firstLabel < firstCut);
+            // Der Test beginnt genau an der eingestellten Lage (hier 0/0).
+            Assert.Equal(0, plan.Bounds.MinX, 6);
+            Assert.Equal(0, plan.Bounds.MinY, 6);
+            // Ziffern liegen links und oberhalb der Felder, nicht darin.
+            var cells = plan.Cells.Select(c => c.Bounds).ToList();
+            Assert.All(plan.Labels.SelectMany(l => l.Points), p => Assert.DoesNotContain(cells, b => p.X > b.MinX + 1e-6 && p.X < b.MaxX - 1e-6 && p.Y > b.MinY + 1e-6 && p.Y < b.MaxY - 1e-6));
+        }
+
+        [Theory]
+        [InlineData("1500")]
+        [InlineData("12.5")]
+        public void StrokeDigits_FitTheirWidth(string text)
+        {
+            var lines = StrokeDigits.Render(text, 10, 20, 3);
+            double width = StrokeDigits.Width(text, 3);
+            Assert.NotEmpty(lines);
+            Assert.All(lines.SelectMany(l => l.Points), p =>
+            {
+                Assert.InRange(p.X, 10 - 1e-9, 10 + width + 1e-9);
+                Assert.InRange(p.Y, 20 - 1e-9, 23 + 1e-9);
+            });
+        }
+
+        [Fact]
+        public void InvalidSettings_GiveClearMessages()
+        {
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(new LaserMaterialTestSettings { SpeedCount = 0 }, Snapmaker));
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(new LaserMaterialTestSettings { PowerMin = 80, PowerMax = 20 }, Snapmaker));
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, PassesMin = 3, PassesMax = 2 }, Snapmaker));
+        }
+
+        [Fact]
+        public void Settings_RoundTrip_KeepAllValues()
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pcbmf-mt-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var s = new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, SpeedCount = 7, PassesMax = 9, LabelHeight = 2.5, OffsetX = 12 };
+                s.Save(path);
+                var loaded = LaserMaterialTestSettings.LoadOrDefault(path);
+                Assert.Equal(s.ToJson(), loaded.ToJson());
+                Assert.Contains("\"Cut\"", System.IO.File.ReadAllText(path));
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+    }
+}

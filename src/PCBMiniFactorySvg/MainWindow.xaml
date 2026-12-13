@@ -93,6 +93,17 @@
                             <TextBlock Text="Vorlagen …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                    <Button Style="{StaticResource ToolButton}" Click="MaterialTest_Click" ToolTip="Testmatrix für ein neues Material: Vorschub × Leistung (Gravieren) oder Vorschub × Durchgänge (Schneiden)"
+                            AutomationProperties.Name="Materialtest …">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" Style="{StaticResource IconPath}"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="Materialtest …" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="Maschine" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>

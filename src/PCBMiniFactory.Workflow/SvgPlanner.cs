@@ -219,7 +219,7 @@ namespace PCBMiniFactory.Workflow
             { Tabs = markers };
         }
 
-        private static StepOutput Laser(IReadOnlyList<Polyline> paths, IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, Action<IMachine> job)
+        internal static StepOutput Laser(IReadOnlyList<Polyline> paths, IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, Action<IMachine> job)
         {
             if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "Der Vorschub muss größer als 0 sein.");
             double fraction = Math.Clamp(power, 0, 100) / 100.0;

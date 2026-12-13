@@ -199,6 +199,9 @@ namespace PCBMiniFactorySvg
             DownButton.IsEnabled = step && index < _items.Count - 1;
         }
 
+        private void MaterialTest_Click(object sender, RoutedEventArgs e) =>
+            new MaterialTestWindow(Profile) { Owner = this }.ShowDialog();
+
         private void Presets_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new PresetWindow(_settings, SaveSettings) { Owner = this };

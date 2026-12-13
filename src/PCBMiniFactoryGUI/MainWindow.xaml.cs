@@ -108,6 +108,9 @@ namespace PCBMiniFactoryGUI
             UpdateMachineText();
         }
 
+        private void MaterialTest_Click(object sender, RoutedEventArgs e) =>
+            new MaterialTestWindow(Profile) { Owner = this }.ShowDialog();
+
         private void UpdateMachineText()
         {
             MachineText.Text = Profile.Name;
