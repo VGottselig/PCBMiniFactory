@@ -24,7 +24,8 @@ namespace PCBMiniFactory.Machine
         public GCodeStatistics Statistics { get; }
 
         /// <summary>Führt einen Job aus und setzt den Dateikopf des verwendeten Werkzeugs davor.</summary>
-        public static GCodeFile Build(MachineProfile profile, Action<IMachine> job)
+        /// <param name="origin">Lage des Nullpunkts für den Platzhalter {origin}, wie bei Luban: center, bottom-left …</param>
+        public static GCodeFile Build(MachineProfile profile, Action<IMachine> job, string origin = "center")
         {
             var body = new GCodeBuffer();
             var machine = new GCodeMachine(profile, body);
@@ -37,7 +38,7 @@ namespace PCBMiniFactory.Machine
             {
                 // Die Zeilenzahl hängt nicht vom eingesetzten Wert ab, deshalb zuerst mit Platzhalter zählen.
                 int headerLines = GCodeMachine.Render(template, ("lines", "0")).Count;
-                header = GCodeMachine.Render(template, Values(machine, headerLines + body.Lines.Count));
+                header = GCodeMachine.Render(template, Values(machine, headerLines + body.Lines.Count, origin));
             }
             return new GCodeFile(header.Concat(body.Lines).ToList(), profile.FileExtensionFor(tool), machine.Statistics);
         }
@@ -48,7 +49,7 @@ namespace PCBMiniFactory.Machine
         /// </summary>
         public void SaveTo(string path) => File.WriteAllText(path, string.Join("\n", Lines) + "\n", new System.Text.UTF8Encoding(false));
 
-        private static (string, string)[] Values(GCodeMachine machine, int totalLines)
+        private static (string, string)[] Values(GCodeMachine machine, int totalLines, string origin)
         {
             GCodeStatistics s = machine.Statistics;
             return new[]
@@ -65,6 +66,7 @@ namespace PCBMiniFactory.Machine
                 ("jog_speed", s.JogFeed.ToString(CultureInfo.InvariantCulture)),
                 ("s", machine.Profile.LaserPower.ToString(CultureInfo.InvariantCulture)),
                 ("pct", machine.LaserPowerPercent.ToString(CultureInfo.InvariantCulture)),
+                ("origin", string.IsNullOrEmpty(origin) ? "center" : origin),
             };
         }
 

@@ -11,10 +11,10 @@ namespace PCBMiniFactory.Machine
     /// </summary>
     public static class JobSequence
     {
-        public static GCodeFile Build(IReadOnlyList<(MachineProfile Profile, Action<IMachine> Job)> jobs)
+        public static GCodeFile Build(IReadOnlyList<(MachineProfile Profile, Action<IMachine> Job)> jobs, string origin = "center")
         {
             if (jobs == null || jobs.Count == 0) throw new ArgumentException("Es muss mindestens einen Job geben.", nameof(jobs));
-            return GCodeFile.Build(jobs[0].Profile, machine => Run(machine, jobs));
+            return GCodeFile.Build(jobs[0].Profile, machine => Run(machine, jobs), origin);
         }
 
         /// <summary>Führt die Jobs auf einer Maschine aus; ein <see cref="GCodeMachine"/> wechselt dabei das Profil.</summary>

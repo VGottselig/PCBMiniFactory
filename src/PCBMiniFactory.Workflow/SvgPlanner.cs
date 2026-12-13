@@ -65,6 +65,23 @@ namespace PCBMiniFactory.Workflow
         /// <param name="settings">Für die Materialstärke und die Vorlagen.</param>
         public static StepOutput Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, IProgress<double> progress = null)
         {
+            var output = PlanStep(placed, step, settings, progress);
+            output.Origin = OriginOf(settings.Placement, placed.Bounds);
+            return output;
+        }
+
+        /// <summary>
+        /// Lage des Nullpunkts für den Dateikopf, wie Luban sie kennt: „center“, wenn das Motiv um den Nullpunkt liegt,
+        /// sonst „bottom-left“ (Nullpunkt links unten, alles im Positiven).
+        /// </summary>
+        public static string OriginOf(SvgPlacementSettings placement, Bounds2D placed)
+        {
+            if (placement.Origin == SvgOrigin.Center) return "center";
+            return placed.IsEmpty || (placed.MinX >= -1e-6 && placed.MinY >= -1e-6) ? "bottom-left" : "center";
+        }
+
+        private static StepOutput PlanStep(VectorDrawing placed, SvgStep step, SvgSettings settings, IProgress<double> progress)
+        {
             if (placed == null) throw new ArgumentNullException(nameof(placed));
             if (step == null) throw new ArgumentNullException(nameof(step));
             if (settings == null) throw new ArgumentNullException(nameof(settings));
@@ -80,7 +97,7 @@ namespace PCBMiniFactory.Workflow
                     if (s.LineWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.LineWidth), "Die Linienbreite muss größer als 0 sein.");
                     var paths = StepPlanner.FillArea(Fills(placed, s.Color), s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest);
                     var all = Repeat(paths, s.Passes);
-                    return Laser(all, context, s.LineWidth, speeds.Feed, speeds.Power, m => LaserJob.Run(m, all, speeds.Feed, material));
+                    return Laser(all, context, s.LineWidth, speeds.Feed, speeds.Power, m => LaserJob.Run(m, all, speeds.Feed, material, s.ConstantPower));
                 }
                 case SvgLaserLineSettings s:
                 {
@@ -88,7 +105,7 @@ namespace PCBMiniFactory.Workflow
                     var paths = Lines(placed, s.Color, s.Side, s.Kerf / 2);
                     var passes = FocusPasses(paths, s.Passes, s.Thickness, material);
                     return Laser(Repeat(paths, s.Passes), context, s.Side == CutSide.OnLine ? 0.1 : s.Kerf, speeds.Feed, speeds.Power,
-                        m => LaserJob.Run(m, passes, speeds.Feed));
+                        m => LaserJob.Run(m, passes, speeds.Feed, s.ConstantPower));
                 }
                 case SvgEngraveSettings s:
                 {

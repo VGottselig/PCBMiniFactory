@@ -97,6 +97,10 @@ namespace PCBMiniFactory.Workflow
         [ShowWhen(nameof(HatchRest), true)]
         public double HatchSpacing { get; set; } = 100;
 
+        [DisplayName("Konstante Leistung")]
+        [Description("Aus: Die Leistung folgt der Geschwindigkeit, Ecken und Zeilenenden werden nicht dunkler – besser zum Gravieren. Nur bei Maschinen, die das unterscheiden (z. B. Snapmaker: M3 statt M4).")]
+        public bool ConstantPower { get; set; }
+
         [DisplayName("Durchgänge")]
         public int Passes { get; set; } = 1;
 
@@ -133,9 +137,13 @@ namespace PCBMiniFactory.Workflow
         public int Passes { get; set; } = 1;
 
         [DisplayName("Materialdicke (mm)")]
-        [Description("Der Fokus wandert je Durchgang um Materialdicke ÷ Durchgänge tiefer ins Material; der erste Durchgang liegt auf der Oberfläche. 0: Fokus bleibt oben. Braucht eine Fokushöhe im Maschinenprofil.")]
+        [Description("Der Fokus wandert je Durchgang um Materialdicke ÷ Durchgänge tiefer ins Material; der erste Durchgang liegt auf der Oberfläche. 0: Fokus bleibt oben. Nur bei Maschinen mit Z (Fokushöhe im Maschinenprofil).")]
         [ShowWhenAbove(nameof(Passes), 1)]
         public double Thickness { get; set; } = 3;
+
+        [DisplayName("Konstante Leistung")]
+        [Description("An: immer die volle eingestellte Leistung, gleichmäßig tief – besser zum Schneiden. Nur bei Maschinen, die das unterscheiden (z. B. Snapmaker: M3 statt M4).")]
+        public bool ConstantPower { get; set; } = true;
 
         [DisplayName("Vorschub (mm/min)")]
         [ShowWhen(nameof(Preset), SvgPreset.Custom)]

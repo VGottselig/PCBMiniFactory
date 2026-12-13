@@ -88,13 +88,16 @@ namespace PCBMiniFactory.Workflow
             }
         }
 
-        public GCodeFile BuildGCode(MachineProfile profile) => GCodeFile.Build(_adjustProfile(profile), _job);
+        /// <summary>Lage des Nullpunkts für den Dateikopf, wie bei Luban: center oder bottom-left.</summary>
+        public string Origin { get; internal set; } = "center";
+
+        public GCodeFile BuildGCode(MachineProfile profile) => GCodeFile.Build(_adjustProfile(profile), _job, Origin);
 
         /// <summary>Mehrere Schritte als ein Programm, in dieser Reihenfolge, jeder mit seiner Leistung.</summary>
         public static GCodeFile BuildGCode(IReadOnlyList<StepOutput> outputs, MachineProfile profile)
         {
             if (outputs == null || outputs.Count == 0) throw new ArgumentException("Es muss mindestens einen Schritt geben.", nameof(outputs));
-            return JobSequence.Build(outputs.Select(o => (o._adjustProfile(profile), o._job)).ToList());
+            return JobSequence.Build(outputs.Select(o => (o._adjustProfile(profile), o._job)).ToList(), outputs[0].Origin);
         }
 
         /// <summary>

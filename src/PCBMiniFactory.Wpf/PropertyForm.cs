@@ -25,9 +25,12 @@ namespace PCBMiniFactory.Wpf
         private readonly System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>> _choices;
 
         /// <param name="choices">Für Texteigenschaften: Name der Eigenschaft → erlaubte Werte, als Auswahlliste.</param>
-        public PropertyForm(object target, System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>> choices = null)
+        /// <param name="hidden">Eigenschaften, die nicht gezeigt werden, z. B. weil die Maschine sie nicht kann.</param>
+        public PropertyForm(object target, System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>> choices = null,
+            System.Collections.Generic.IEnumerable<string> hidden = null)
         {
             _choices = choices;
+            _hidden = new System.Collections.Generic.HashSet<string>(hidden ?? Array.Empty<string>());
             if (target == null) return;
             var properties = target.GetType()
                 .GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -47,11 +50,12 @@ namespace PCBMiniFactory.Wpf
 
         private readonly System.Collections.Generic.List<(UIElement Row, PropertyInfo Property)> _rows = new System.Collections.Generic.List<(UIElement, PropertyInfo)>();
         private readonly object _target;
+        private readonly System.Collections.Generic.HashSet<string> _hidden;
 
         private void UpdateVisibility()
         {
             foreach (var (row, property) in _rows)
-                row.Visibility = PCBMiniFactory.Workflow.ShowWhenAttribute.IsRelevant(_target, property) ? Visibility.Visible : Visibility.Collapsed;
+                row.Visibility = !_hidden.Contains(property.Name) && PCBMiniFactory.Workflow.ShowWhenAttribute.IsRelevant(_target, property) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private UIElement BuildRow(object target, PropertyInfo property)

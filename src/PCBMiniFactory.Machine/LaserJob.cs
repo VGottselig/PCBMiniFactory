@@ -14,20 +14,22 @@ namespace PCBMiniFactory.Machine
     {
         /// <param name="materialHeight">Höhe der Oberfläche über der Unterlage. Mit <see cref="MachineProfile.LaserFocusHeight"/>
         /// fährt der Laser vor dem ersten Brennen so hoch, dass er auf die Oberfläche scharf ist.</param>
-        public static void Run(IMachine machine, IEnumerable<Polyline> passes, int feed, double materialHeight = 0) =>
-            Run(machine, new[] { new LaserPass(passes.ToList(), materialHeight) }, feed);
+        public static void Run(IMachine machine, IEnumerable<Polyline> passes, int feed, double materialHeight = 0, bool constantPower = false) =>
+            Run(machine, new[] { new LaserPass(passes.ToList(), materialHeight) }, feed, constantPower);
 
         /// <summary>
         /// Mehrere Durchgänge, jeder auf seiner Höhe. Mit <see cref="MachineProfile.LaserFocusHeight"/> fährt der Laser vor
         /// jedem Durchgang, dessen Höhe sich ändert, so hoch, dass er auf diese Ebene scharf ist; ohne bleibt Z unberührt.
         /// </summary>
-        public static void Run(IMachine machine, IReadOnlyList<LaserPass> passes, int feed)
+        /// <param name="constantPower">Konstante Leistung (M3); sonst folgt sie der Geschwindigkeit (M4), wenn die Maschine das kann.</param>
+        public static void Run(IMachine machine, IReadOnlyList<LaserPass> passes, int feed, bool constantPower = false)
         {
             IMotion motion = machine.Motion;
             motion.Initialize();
             motion.SetFeed(feed);
             motion.Dwell(0);
             machine.SelectTool(Tool.Laser);
+            machine.Laser.Begin(constantPower);
             machine.Laser.Off();
             motion.HomeXY();
             double? z = null;
@@ -46,6 +48,7 @@ namespace PCBMiniFactory.Machine
                     RunPass(machine, path, feed);
                 }
             }
+            machine.Laser.End();
             motion.DisableMotors();
         }
 

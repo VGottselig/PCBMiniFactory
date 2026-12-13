@@ -96,7 +96,7 @@ namespace GdiRender
         public bool EditMode
         {
             get => _editMode;
-            set { _editMode = value; _editing = false; Cursor = value ? Cursors.Cross : Cursors.Default; Invalidate(); }
+            set { if (_editMode == value) return; _editMode = value; _editing = false; Cursor = value ? Cursors.Cross : Cursors.Default; Invalidate(); }
         }
 
         public event EventHandler<EditMouseEventArgs> EditDown;

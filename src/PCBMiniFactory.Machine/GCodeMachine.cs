@@ -1,6 +1,7 @@
 using PCBMiniFactory.Core;
 using System;
 using System.Globalization;
+using System.Linq;
 
 namespace PCBMiniFactory.Machine
 {
@@ -71,6 +72,8 @@ namespace PCBMiniFactory.Machine
         public ISpindle Spindle { get; }
 
         public Tool ActiveTool { get; private set; }
+
+        private bool _laserOn;
 
         public GCodeStatistics Statistics { get; } = new GCodeStatistics();
 
@@ -151,7 +154,14 @@ namespace PCBMiniFactory.Machine
                 _machine.Emit(_machine.Profile.FeedCommand, ("f", Integer(mmPerMinute)));
             }
 
-            public void MoveTo(Point2D target) => Move(target, _machine.Profile.MoveCommand, false);
+            public void MoveTo(Point2D target)
+            {
+                // Leistung an den Fahrbefehlen: Jede Arbeitsbewegung des Lasers trägt ihre Leistung, ohne Brennen 0.
+                if (_machine.ActiveTool == Tool.Laser && _machine.Profile.LaserPowerOnMoves && !string.IsNullOrWhiteSpace(_machine.Profile.LaserMoveCommand))
+                    Move(target, _machine.Profile.LaserMoveCommand, false, ("s", Integer(_machine._laserOn ? _machine.Profile.LaserPower : 0)));
+                else
+                    Move(target, _machine.Profile.MoveCommand, false);
+            }
 
             public void RapidTo(Point2D target)
             {
@@ -161,16 +171,15 @@ namespace PCBMiniFactory.Machine
                 Move(target, template, true);
             }
 
-            private void Move(Point2D target, string template, bool rapid)
+            private void Move(Point2D target, string template, bool rapid, params (string Name, string Value)[] extra)
             {
                 int decimals = _machine.Decimals;
                 var rounded = new Point2D(Math.Round(target.X, decimals), Math.Round(target.Y, decimals));
                 if (rounded == Position) return;
                 Point2D offset = _machine.Profile.OffsetFor(_machine.ActiveTool);
                 var machineTarget = new Point2D(rounded.X + offset.X, rounded.Y + offset.Y);
-                _machine.Emit(template,
-                    ("x", _machine.Number(machineTarget.X)),
-                    ("y", _machine.Number(machineTarget.Y)));
+                var values = new[] { ("x", _machine.Number(machineTarget.X)), ("y", _machine.Number(machineTarget.Y)) };
+                _machine.Emit(template, values.Concat(extra).ToArray());
                 Track(Position, rounded, machineTarget, rapid);
                 Position = rounded;
             }
@@ -233,8 +242,23 @@ namespace PCBMiniFactory.Machine
                 _machine = machine;
             }
 
+            public void Begin(bool constantPower)
+            {
+                _machine._laserOn = false;
+                var p = _machine.Profile;
+                _machine.Emit(constantPower ? p.LaserConstantModeCommand : p.LaserDynamicModeCommand);
+            }
+
+            public void End()
+            {
+                if (_machine.Profile.LaserPowerOnMoves) _machine.Emit(_machine.Profile.LaserOffCommand);
+                _machine._laserOn = false;
+            }
+
             public void On()
             {
+                _machine._laserOn = true;
+                if (_machine.Profile.LaserPowerOnMoves) return;
                 _machine.Motion.WaitForMoves();
                 _machine.Emit(_machine.Profile.LaserOnCommand,
                     ("s", Integer(_machine.Profile.LaserPower)),
@@ -245,6 +269,8 @@ namespace PCBMiniFactory.Machine
 
             public void Off()
             {
+                _machine._laserOn = false;
+                if (_machine.Profile.LaserPowerOnMoves) return;
                 _machine.Motion.WaitForMoves();
                 _machine.Emit(_machine.Profile.LaserOffCommand);
                 if (_machine.Profile.LaserOffDelayMs > 0)

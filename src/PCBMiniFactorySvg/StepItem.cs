@@ -172,7 +172,7 @@ namespace PCBMiniFactorySvg
                 + "Verschieben bewegt das ganze Motiv, Auswählen greift einzelne Formen, Linie bis Oval zeichnen neue. "
                 + "Schritte links laufen von oben nach unten; jeder kann sich auf eine Farbe beschränken.",
             SvgOperation.LaserFill => "Laser montieren und auf das Material scharf stellen, oder die Fokushöhe im Maschinenprofil eintragen. Graviert die gefüllten Flächen.",
-            SvgOperation.LaserLines => "Laser montieren. Fährt jede Linie und jeden Flächenrand ab; mit mehreren Durchgängen auch zum Schneiden, der Fokus wandert dabei ins Material.",
+            SvgOperation.LaserLines => "Laser montieren. Fährt jede Linie und jeden Flächenrand ab; mit mehreren Durchgängen auch zum Schneiden. Bei Maschinen mit Fokushöhe wandert der Fokus je Durchgang ins Material.",
             SvgOperation.MillEngrave => "Gravierfräser montieren und die Höhe auf die Unterlage einmessen. Fräst entlang der Linien bis zur eingestellten Tiefe.",
             SvgOperation.MillPocket => "Fräser montieren und die Höhe auf die Unterlage einmessen. Räumt die gefüllten Flächen Lage für Lage bis zur Tiefe aus.",
             _ => "Fräser montieren, eine Opferplatte unterlegen und die Höhe auf die Unterlage einmessen. Schneidet die Teile aus; sie bleiben an den Haltestegen hängen.",

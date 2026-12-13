@@ -75,7 +75,7 @@ namespace PCBMiniFactory.Machine
         public string LaserStartCommands { get; init; } = "";
 
         [Category("Laser"), DisplayName("Dateikopf")]
-        [Description("Kopf am Dateianfang. Platzhalter: {lines} {time} {min_x} {max_x} {min_y} {max_y} {min_z} {max_z} {work_speed} {jog_speed} {s} {pct}. Leer: kein Kopf.")]
+        [Description("Kopf am Dateianfang. Platzhalter: {lines} {time} {min_x} {max_x} {min_y} {max_y} {min_z} {max_z} {work_speed} {jog_speed} {s} {pct} {origin}. Leer: kein Kopf.")]
         public string LaserFileHeader { get; init; } = "";
 
         [Category("Laser"), DisplayName("Dateiendung")]
@@ -86,7 +86,24 @@ namespace PCBMiniFactory.Machine
         public string LaserOnCommand { get; init; } = "M106 S{s} ;Laser ON";
 
         [Category("Laser"), DisplayName("Laser aus")]
+        [Description("Mit „Leistung an den Fahrbefehlen“ nur einmal am Ende eines Laserjobs.")]
         public string LaserOffCommand { get; init; } = "M107 S0 ;Laser OFF";
+
+        [Category("Laser"), DisplayName("Leistung an den Fahrbefehlen")]
+        [Description("Wie Snapmaker Luban: Der Laser wird je Job einmal eingeschaltet, jede Arbeitsbewegung trägt ihre Leistung (Laser-Fahrbefehl), Leerfahrten brennen nicht. Kein Anhalten und Schalten an jedem Bahnanfang. Aus: „Laser ein“ und „Laser aus“ je Bahn.")]
+        public bool LaserPowerOnMoves { get; init; }
+
+        [Category("Laser"), DisplayName("Laser-Fahrbefehl")]
+        [Description("Nur mit „Leistung an den Fahrbefehlen“. {x} {y} {s}; bei Bewegungen ohne Brennen ist {s} 0.")]
+        public string LaserMoveCommand { get; init; } = "G1 X{x} Y{y} S{s}";
+
+        [Category("Laser"), DisplayName("Konstante Leistung einschalten")]
+        [Description("Zu Beginn eines Laserjobs mit konstanter Leistung, z. B. M3 S0. Sind beide Felder leer, gibt es in den Schritten keine Wahl.")]
+        public string LaserConstantModeCommand { get; init; } = "";
+
+        [Category("Laser"), DisplayName("Dynamische Leistung einschalten")]
+        [Description("Zu Beginn eines Laserjobs mit dynamischer Leistung: Sie folgt der Geschwindigkeit, Ecken werden nicht dunkler. Z. B. M4 S0.")]
+        public string LaserDynamicModeCommand { get; init; } = "";
 
         [Category("Laser"), DisplayName("Leistung")]
         [Description("Wert für {s}, z. B. 255 bei Marlin-Lüfterausgang, 1000 bei GRBL.")]
@@ -161,6 +178,10 @@ namespace PCBMiniFactory.Machine
             _ => default,
         };
 
+        /// <summary>Ob die Maschine zwischen konstanter und dynamischer Laserleistung wählen kann.</summary>
+        public bool CanChooseLaserPowerMode() =>
+            !string.IsNullOrWhiteSpace(LaserConstantModeCommand) || !string.IsNullOrWhiteSpace(LaserDynamicModeCommand);
+
         public string FileHeaderFor(Tool tool) => tool switch
         {
             Tool.Laser => LaserFileHeader,
@@ -207,7 +228,7 @@ namespace PCBMiniFactory.Machine
             ";power(%): {pct}\n" +
             ";work_size_x: 320\n" +
             ";work_size_y: 350\n" +
-            ";origin: center\n" +
+            ";origin: {origin}\n" +
             ";Header End";
 
         /// <summary>
@@ -229,7 +250,11 @@ namespace PCBMiniFactory.Machine
             DwellCommand = "G4 P{ms}",
             WaitForMovesCommand = "M400",
             TravelFeed = 3000,
-            LaserStartCommands = "M2000 W1 P100\nM2000 W2 P100\nM4 S0\nM9\nM2000 L23 P1",
+            LaserStartCommands = "M2000 W1 P100\nM2000 W2 P100\nM9\nM2000 L23 P1",
+            LaserPowerOnMoves = true,
+            LaserMoveCommand = "G1 X{x} Y{y} S{s}",
+            LaserConstantModeCommand = "M3 S0",
+            LaserDynamicModeCommand = "M4 S0",
             LaserFileHeader = SnapmakerHeader.Replace("{type}", "laser").Replace("{tool_head}", "levelOneLaserToolheadForSM2"),
             LaserFileExtension = ".nc",
             LaserOnCommand = "M3 P{pct} S{s}",

@@ -42,6 +42,12 @@ namespace PCBMiniFactory.Machine
 
     public interface ILaser
     {
+        /// <summary>Zu Beginn eines Laserjobs: Leistungsart wählen. Konstant: immer die eingestellte Leistung; sonst folgt sie der Geschwindigkeit.</summary>
+        void Begin(bool constantPower);
+
+        /// <summary>Am Ende eines Laserjobs.</summary>
+        void End();
+
         void On();
 
         void Off();

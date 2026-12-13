@@ -93,6 +93,10 @@ namespace PCBMiniFactory.Machine
         {
             public bool IsOn { get; private set; }
 
+            public void Begin(bool constantPower) => IsOn = false;
+
+            public void End() => IsOn = false;
+
             public void On() => IsOn = true;
 
             public void Off() => IsOn = false;

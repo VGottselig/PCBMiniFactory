@@ -28,6 +28,60 @@ namespace PCBMiniFactory.Tests
             file.Lines.Single(l => l.StartsWith(";" + key + ":")).Substring(key.Length + 2).Trim();
 
         [Fact]
+        public void Laser_PowerOnMoves_LikeLuban_NoSwitchingPerPath()
+        {
+            var lines = LaserFile(Snapmaker).Lines;
+            int body = lines.ToList().IndexOf(";Header End") + 1;
+            var code = lines.Skip(body).ToList();
+
+            Assert.Single(code, l => l == "M4 S0");
+            Assert.DoesNotContain(code, l => l.StartsWith("M3"));
+            Assert.DoesNotContain("M400", code);
+            Assert.Contains("G1 X10 Y-5 S255", code);
+            Assert.Equal("M5", code.Last(l => !l.StartsWith(";")));
+            // Leerfahrten brennen nicht.
+            Assert.All(code.Where(l => l.StartsWith("G0")), l => Assert.DoesNotContain(" S", l));
+        }
+
+        [Fact]
+        public void Laser_ConstantPower_UsesM3()
+        {
+            var file = GCodeFile.Build(Snapmaker, m => LaserJob.Run(m, new[] { Square }, 600, constantPower: true));
+            Assert.Contains("M3 S0", file.Lines);
+            Assert.DoesNotContain("M4 S0", file.Lines);
+        }
+
+        [Fact]
+        public void Header_Origin_FollowsPlacement()
+        {
+            Assert.Equal("center", HeaderValue(LaserFile(Snapmaker), "origin"));
+            var file = GCodeFile.Build(Snapmaker, m => LaserJob.Run(m, new[] { Square }, 600), "bottom-left");
+            Assert.Equal("bottom-left", HeaderValue(file, "origin"));
+        }
+
+        [Fact]
+        public void OldStoredSnapmakerProfile_IsUpgraded_KeepingUserValues()
+        {
+            var old = Snapmaker with
+            {
+                LaserStartCommands = "M2000 W1 P100\nM2000 W2 P100\nM4 S0\nM9\nM2000 L23 P1",
+                LaserFileHeader = Snapmaker.LaserFileHeader.Replace(";origin: {origin}", ";origin: center"),
+                LaserPowerOnMoves = false, LaserConstantModeCommand = "", LaserDynamicModeCommand = "",
+                TravelFeed = 1234,
+            };
+            var node = System.Text.Json.Nodes.JsonNode.Parse(MachineProfileStore.ToJson(old)).AsObject();
+            node.Remove(nameof(MachineProfile.LaserPowerOnMoves));
+
+            var loaded = MachineProfileStore.FromJson(node.ToJsonString());
+
+            Assert.True(loaded.LaserPowerOnMoves);
+            Assert.Equal("M2000 W1 P100\nM2000 W2 P100\nM9\nM2000 L23 P1", loaded.LaserStartCommands);
+            Assert.Contains(";origin: {origin}", loaded.LaserFileHeader);
+            Assert.Equal("M4 S0", loaded.LaserDynamicModeCommand);
+            Assert.Equal(1234, loaded.TravelFeed);
+        }
+
+        [Fact]
         public void SavedFile_HasOnlyLfLineEndsAndNoBom_LikeLuban()
         {
             // Mit CRLF liest Luban „header_type: laser\r“ und meldet „Inconsistent Job Type“.
@@ -75,7 +129,7 @@ namespace PCBMiniFactory.Tests
             var lines = LaserFile(Snapmaker).Lines;
 
             Assert.Contains("M2000 L23 P1", lines);
-            Assert.Contains("M3 P100 S255", lines);
+            Assert.Contains("M4 S0", lines);
             Assert.Contains("M5", lines);
             Assert.Contains("G0 X-10 Y-5", lines);
             Assert.DoesNotContain(lines, l => l.StartsWith("G28") || l.StartsWith("M106") || l.StartsWith("M107") || l.StartsWith("M18"));
@@ -84,9 +138,10 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Laser_PowerPercent_FollowsPower()
         {
-            var lines = LaserFile(Snapmaker with { LaserPower = 25 }).Lines;
+            var file = LaserFile(Snapmaker with { LaserPower = 25 });
 
-            Assert.Contains("M3 P10 S25", lines);
+            Assert.Contains("G1 X10 Y-5 S25", file.Lines);
+            Assert.Equal("10", HeaderValue(file, "power(%)"));
         }
 
         [Fact]
@@ -95,9 +150,8 @@ namespace PCBMiniFactory.Tests
             var lines = LaserFile(Snapmaker).Lines.ToList();
 
             int rapid = lines.IndexOf("G0 X-10 Y-5");
-            int on = lines.IndexOf("M3 P100 S255");
-            int cut = lines.IndexOf("G1 X10 Y-5");
-            Assert.True(rapid >= 0 && rapid < on && on < cut);
+            int cut = lines.IndexOf("G1 X10 Y-5 S255");
+            Assert.True(rapid >= 0 && rapid < cut);
         }
 
         [Fact]

@@ -552,7 +552,11 @@ namespace PCBMiniFactorySvg
                     presets.AddRange(_settings.Presets.Where(p => p.Tool == item.Step.Tool).Select(p => p.Name));
                     choices["Preset"] = presets;
                 }
-                var form = new PropertyForm(target, choices);
+                // Nur anbieten, was die gewählte Maschine kann.
+                var hidden = new List<string>();
+                if (Profile.LaserFocusHeight == null) hidden.Add(nameof(SvgLaserLineSettings.Thickness));
+                if (!Profile.CanChooseLaserPowerMode()) hidden.Add(nameof(SvgLaserLineSettings.ConstantPower));
+                var form = new PropertyForm(target, choices, hidden);
                 form.Changed += (s, e) => OnSettingsChanged(item);
                 FormHost.Content = form;
                 FormHost.Tag = item;
@@ -570,11 +574,9 @@ namespace PCBMiniFactorySvg
             string text = item.GCode.Lines.Count.ToString("N0", De) + " Zeilen · " + Duration(s.EstimatedSeconds) + "\n"
                 + "X " + s.MinX.ToString("0.0", De) + " … " + s.MaxX.ToString("0.0", De)
                 + " · Y " + s.MinY.ToString("0.0", De) + " … " + s.MaxY.ToString("0.0", De) + " mm";
-            if (item.Step.Settings is SvgLaserLineSettings lines && lines.Passes > 1 && lines.Thickness > 0)
+            if (item.Step.Settings is SvgLaserLineSettings lines && lines.Passes > 1 && lines.Thickness > 0 && Profile.LaserFocusHeight != null)
             {
-                text += Profile.LaserFocusHeight == null
-                    ? "\nHinweis: Im Maschinenprofil ist keine Fokushöhe eingetragen, deshalb bleibt Z bei allen Durchgängen gleich."
-                    : "\nFokus je Durchgang " + (lines.Thickness / lines.Passes).ToString("0.###", De) + " mm tiefer, Z " + string.Join(" → ",
+                text += "\nFokus je Durchgang " + (lines.Thickness / lines.Passes).ToString("0.###", De) + " mm tiefer, Z " + string.Join(" → ",
                         SvgPlanner.FocusPasses(Array.Empty<Polyline>(), lines.Passes, lines.Thickness, _settings.Placement.MaterialHeight)
                             .Select(p => (Profile.LaserFocusHeight.Value + p.MaterialHeight).ToString("0.##", De)));
             }
@@ -648,7 +650,11 @@ namespace PCBMiniFactorySvg
                 AddLines(SvgPlanner.Context(placed), muted, 0, "Motiv zur Orientierung", movable: true);
             }
             AddOrigin(placed.Bounds);
-            Preview.MovableBounds = MoveTool.IsChecked == true ? placed.Bounds : Bounds2D.Empty;
+            // Verschieben und Zeichnen nur in „Motiv und Lage“; die Schritte zeigen nur, was gefahren wird.
+            Preview.MovableBounds = item.IsOverview && MoveTool.IsChecked == true ? placed.Bounds : Bounds2D.Empty;
+            Preview.EditMode = item.IsOverview && MoveTool.IsChecked != true;
+            if (item.IsOverview) UpdateSelectionOverlay(default);
+            else Preview.SetOverlay(null, null, default);
             UpdatePlayback(item, keepView);
 
             if (!keepView)
