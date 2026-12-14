@@ -48,6 +48,16 @@ namespace PCBMiniFactory.Machine
                     RunPass(machine, path, feed);
                 }
             }
+            if (machine.Profile.LaserEndAtCenter)
+            {
+                // Wie Luban: zum Schluss über die Mitte des Motivs.
+                var bounds = Bounds2D.Of(passes.SelectMany(p => p.Paths).Where(p => p.Points.Count >= 2).SelectMany(p => p.Points));
+                if (!bounds.IsEmpty)
+                {
+                    motion.SetFeed(machine.Profile.TravelFeed);
+                    motion.RapidTo(bounds.Center);
+                }
+            }
             machine.Laser.End();
             motion.DisableMotors();
         }

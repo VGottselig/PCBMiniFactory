@@ -65,7 +65,10 @@ namespace PCBMiniFactory.Tests
             var lines = plan.BuildGCode(Snapmaker).Lines;
             Assert.Contains("M3 S0", lines);
             Assert.DoesNotContain("M4 S0", lines);
-            Assert.All(lines.Where(l => l.StartsWith("G1 X")), l => Assert.EndsWith(" S255", l));
+            // Wie Luban steht S nur am ersten Schnitt nach jeder Leerfahrt; jede gesetzte Leistung ist 100 %.
+            var powered = lines.Where(l => l.StartsWith("G1 X") && l.Contains(" S")).ToList();
+            Assert.NotEmpty(powered);
+            Assert.All(powered, l => Assert.EndsWith(" S255", l));
         }
 
         [Fact]

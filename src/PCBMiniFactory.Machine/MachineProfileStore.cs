@@ -33,10 +33,41 @@ namespace PCBMiniFactory.Machine
         private static MachineProfile Upgrade(MachineProfile profile, string json)
         {
             using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty(nameof(MachineProfile.LaserPowerOnMoves), out _)) return profile;
             bool snapmaker = (profile.LaserFileHeader ?? "").Contains("header_type") && (profile.LaserStartCommands ?? "").Contains("M2000");
             if (!snapmaker) return profile;
+            if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.LaserPowerOnMoves), out _))
+                profile = UpgradePowerOnMoves(profile);
+            if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.CompactMoves), out _))
+                profile = UpgradeLubanFormat(profile);
+            // Start über sm2uploader überspringt Einrichtung und Materialmessung am Touchscreen: nur hochladen.
+            if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.OctoPrintRemoteStart), out _))
+                profile = profile with { OctoPrintRemoteStart = false };
+            return profile;
+        }
 
+        /// <summary>
+        /// Snapmaker-Profile vor der Luban-Schreibweise: knappe Befehle, G0 mit eigenem Vorschub, zwei Nachkommastellen,
+        /// Ende wie bei Luban, Laserkopf wie in Luban eingestellt. Nur die bisherigen festen Werte werden ersetzt.
+        /// </summary>
+        private static MachineProfile UpgradeLubanFormat(MachineProfile profile)
+        {
+            string header = profile.LaserFileHeader.Replace("levelOneLaserToolheadForSM2", MachineProfile.SnapmakerLaserToolHead);
+            if (header.TrimEnd().EndsWith(";Header End", StringComparison.Ordinal))
+                header = header.TrimEnd() + "\n" + MachineProfile.SnapmakerLaserStartComments;
+            return profile with
+            {
+                LaserFileHeader = header,
+                CoordinateDecimals = profile.CoordinateDecimals == 3 ? 2 : profile.CoordinateDecimals,
+                EndCommands = string.IsNullOrWhiteSpace(profile.EndCommands) ? MachineProfile.SnapmakerLaserEndCommands : profile.EndCommands,
+                LaserOffCommand = profile.LaserOffCommand?.Trim() == "M5" ? "M5 S0" : profile.LaserOffCommand,
+                RapidFeedCommand = string.IsNullOrWhiteSpace(profile.RapidFeedCommand) ? "G0 F{f}" : profile.RapidFeedCommand,
+                CompactMoves = true,
+                LaserEndAtCenter = true,
+            };
+        }
+
+        private static MachineProfile UpgradePowerOnMoves(MachineProfile profile)
+        {
             var start = (profile.LaserStartCommands ?? "").Replace("\r", "").Split('\n');
             return profile with
             {

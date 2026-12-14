@@ -37,8 +37,9 @@ namespace PCBMiniFactory.Tests
             Assert.Single(code, l => l == "M4 S0");
             Assert.DoesNotContain(code, l => l.StartsWith("M3"));
             Assert.DoesNotContain("M400", code);
-            Assert.Contains("G1 X10 Y-5 S255", code);
-            Assert.Equal("M5", code.Last(l => !l.StartsWith(";")));
+            Assert.Contains("G1 X10.00 S255", code);
+            Assert.Single(code, l => l == "M5 S0");
+            Assert.True(code.IndexOf("M5 S0") > code.FindLastIndex(l => l.StartsWith("G1 X") || l.StartsWith("G1 Y")));
             // Leerfahrten brennen nicht.
             Assert.All(code.Where(l => l.StartsWith("G0")), l => Assert.DoesNotContain(" S", l));
         }
@@ -111,7 +112,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(";Header Start", file.Lines[0]);
             Assert.Contains(";Header End", file.Lines);
             Assert.Equal("laser", HeaderValue(file, "header_type"));
-            Assert.Equal("levelOneLaserToolheadForSM2", HeaderValue(file, "tool_head"));
+            Assert.Equal("levelTwoLaserToolheadForSM2", HeaderValue(file, "tool_head"));
             Assert.Equal(file.Lines.Count.ToString(CultureInfo.InvariantCulture), HeaderValue(file, "file_total_lines"));
             Assert.Equal("-10", HeaderValue(file, "min_x(mm)"));
             Assert.Equal("10", HeaderValue(file, "max_x(mm)"));
@@ -130,8 +131,8 @@ namespace PCBMiniFactory.Tests
 
             Assert.Contains("M2000 L23 P1", lines);
             Assert.Contains("M4 S0", lines);
-            Assert.Contains("M5", lines);
-            Assert.Contains("G0 X-10 Y-5", lines);
+            Assert.Contains("M5 S0", lines);
+            Assert.Contains("G0 X-10.00 Y-5.00", lines);
             Assert.DoesNotContain(lines, l => l.StartsWith("G28") || l.StartsWith("M106") || l.StartsWith("M107") || l.StartsWith("M18"));
         }
 
@@ -140,7 +141,7 @@ namespace PCBMiniFactory.Tests
         {
             var file = LaserFile(Snapmaker with { LaserPower = 25 });
 
-            Assert.Contains("G1 X10 Y-5 S25", file.Lines);
+            Assert.Contains("G1 X10.00 S25", file.Lines);
             Assert.Equal("10", HeaderValue(file, "power(%)"));
         }
 
@@ -149,8 +150,8 @@ namespace PCBMiniFactory.Tests
         {
             var lines = LaserFile(Snapmaker).Lines.ToList();
 
-            int rapid = lines.IndexOf("G0 X-10 Y-5");
-            int cut = lines.IndexOf("G1 X10 Y-5 S255");
+            int rapid = lines.IndexOf("G0 X-10.00 Y-5.00");
+            int cut = lines.IndexOf("G1 X10.00 S255");
             Assert.True(rapid >= 0 && rapid < cut);
         }
 
@@ -164,8 +165,126 @@ namespace PCBMiniFactory.Tests
             Assert.Equal("-1.8", HeaderValue(file, "min_z(mm)"));
             Assert.Equal(".cnc", file.Extension);
             Assert.Contains("M3 P100", file.Lines);
-            Assert.Contains("G0 X1 Y2", file.Lines);
+            Assert.Contains("G0 X1.00 Y2.00", file.Lines);
             Assert.Contains("G1 Z-1.8", file.Lines);
+        }
+
+        /// <summary>
+        /// Rechteck wie in einer Datei aus Luban 4.15 (Linien, konstante Leistung, Ursprung links unten): Ab dem Programmstart
+        /// stimmt alles überein bis auf die Lage von „M3 S0“ und „G1 F180“, die Luban weiter oben ausgibt.
+        /// </summary>
+        [Fact]
+        public void Laser_Rectangle_LikeLuban()
+        {
+            var rect = new Polyline(new List<Point2D>
+            {
+                new Point2D(246.479, 100.09), new Point2D(301.403, 100.09), new Point2D(301.403, 43.996),
+                new Point2D(246.479, 43.996), new Point2D(246.479, 100.09),
+            });
+            var file = GCodeFile.Build(Snapmaker, m => LaserJob.Run(m, new[] { rect }, 180, constantPower: true), "bottom-left");
+            var lines = file.Lines.ToList();
+            var code = lines.Skip(lines.IndexOf("; G-code START <<<") + 1).ToList();
+
+            Assert.Equal(new[]
+            {
+                "G90", "G21", "M2000 W1 P100", "M2000 W2 P100", "M9", "M2000 L23 P1", "M3 S0",
+                "G0 F3000", "G0 X246.48 Y100.09", "G1 F180",
+                "G1 X301.40 S255", "G1 Y44.00", "G1 X246.48", "G1 Y100.09",
+                "G0 X273.94 Y72.04", "M5 S0",
+                "; G-code END <<<", "G91", "G0 Z0 F150", "G90",
+            }, code);
+            Assert.Equal("bottom-left", HeaderValue(file, "origin"));
+            // Luban schreibt hier die ungerundete Geometrie (246.479); bei uns gilt der gerundete Fahrbefehl.
+            Assert.Equal("246.48", HeaderValue(file, "min_x(mm)"));
+            Assert.Equal("100.09", HeaderValue(file, "max_y(mm)"));
+        }
+
+        [Fact]
+        public void Compact_PowerIsRepeatedAfterEveryRapid_AndFeedOnlyWhenItChanges()
+        {
+            var second = new Polyline(new List<Point2D> { new Point2D(20, 0), new Point2D(30, 0) });
+            var code = GCodeFile.Build(Snapmaker, m => LaserJob.Run(m, new[] { Square, second }, 600)).Lines.ToList();
+
+            Assert.Single(code, l => l == "G0 F3000");
+            Assert.Single(code, l => l == "G1 F600");
+            Assert.Equal(2, code.Count(l => l.StartsWith("G1 ") && l.EndsWith(" S255")));
+            int rapid = code.IndexOf("G0 X20.00 Y0.00");
+            Assert.True(rapid > 0);
+            Assert.Equal("G1 X30.00 S255", code[rapid + 1]);
+            Assert.DoesNotContain(code, l => l.StartsWith("G4"));
+        }
+
+        [Fact]
+        public void Compact_FirstMove_AlwaysHasBothAxes_EvenAtZero()
+        {
+            var fromOrigin = new Polyline(new List<Point2D> { new Point2D(0, 5), new Point2D(0, 10) });
+            var code = GCodeFile.Build(Snapmaker, m => LaserJob.Run(m, new[] { fromOrigin }, 600)).Lines.ToList();
+
+            Assert.Contains("G0 X0.00 Y5.00", code);
+            Assert.Contains("G1 Y10.00 S255", code);
+        }
+
+        [Fact]
+        public void Mill_WithSeparateRapidFeed_SetsWorkFeedBeforeZMoves()
+        {
+            var lines = DrillFile().Lines.ToList();
+            int firstZ = lines.FindIndex(l => l.StartsWith("G1 Z"));
+            Assert.True(firstZ > 0);
+            Assert.Contains(lines.Take(firstZ), l => l.StartsWith("G1 F"));
+        }
+
+        [Fact]
+        public void StoredSnapmakerProfile_BeforeLubanFormat_IsUpgraded_KeepingUserValues()
+        {
+            var old = Snapmaker with
+            {
+                CoordinateDecimals = 3,
+                EndCommands = "",
+                LaserOffCommand = "M5",
+                LaserFileHeader = Snapmaker.LaserFileHeader
+                    .Replace("\n" + MachineProfile.SnapmakerLaserStartComments, "")
+                    .Replace("levelTwoLaserToolheadForSM2", "levelOneLaserToolheadForSM2"),
+                RapidFeedCommand = "", CompactMoves = false, LaserEndAtCenter = false,
+                TravelFeed = 1234,
+            };
+            var node = System.Text.Json.Nodes.JsonNode.Parse(MachineProfileStore.ToJson(old)).AsObject();
+            node.Remove(nameof(MachineProfile.RapidFeedCommand));
+            node.Remove(nameof(MachineProfile.CompactMoves));
+            node.Remove(nameof(MachineProfile.LaserEndAtCenter));
+
+            var loaded = MachineProfileStore.FromJson(node.ToJsonString());
+
+            Assert.Equal(Snapmaker.LaserFileHeader, loaded.LaserFileHeader);
+            Assert.Equal(2, loaded.CoordinateDecimals);
+            Assert.Equal(Snapmaker.EndCommands, loaded.EndCommands);
+            Assert.Equal("M5 S0", loaded.LaserOffCommand);
+            Assert.Equal("G0 F{f}", loaded.RapidFeedCommand);
+            Assert.True(loaded.CompactMoves);
+            Assert.True(loaded.LaserEndAtCenter);
+            Assert.Equal(1234, loaded.TravelFeed);
+        }
+
+        [Fact]
+        public void Snapmaker_OnlyUploads_OthersMayStartFromTheApp()
+        {
+            Assert.False(Snapmaker.OctoPrintRemoteStart);
+            Assert.True(MachineProfile.Default.OctoPrintRemoteStart);
+        }
+
+        [Fact]
+        public void StoredProfiles_WithoutRemoteStartSetting_SnapmakerOnlyUploads_OthersKeepStart()
+        {
+            string Without(MachineProfile p)
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(MachineProfileStore.ToJson(p with { OctoPrintRemoteStart = true })).AsObject();
+                node.Remove(nameof(MachineProfile.OctoPrintRemoteStart));
+                return node.ToJsonString();
+            }
+
+            Assert.False(MachineProfileStore.FromJson(Without(Snapmaker)).OctoPrintRemoteStart);
+            Assert.True(MachineProfileStore.FromJson(Without(MachineProfile.Default)).OctoPrintRemoteStart);
+            // Hat der Anwender es selbst eingeschaltet, bleibt es an.
+            Assert.True(MachineProfileStore.FromJson(MachineProfileStore.ToJson(Snapmaker with { OctoPrintRemoteStart = true })).OctoPrintRemoteStart);
         }
 
         [Fact]

@@ -120,8 +120,15 @@ namespace PCBMiniFactory.Machine
 
         private int Decimals => Profile.CoordinateDecimals ?? DefaultDecimals;
 
-        private string Number(double value) =>
-            Math.Round(value, Decimals).ToString(CultureInfo.InvariantCulture);
+        // Knappe Schreibweise wie Luban: feste Nachkommastellen, z. B. 44.00.
+        private string Number(double value)
+        {
+            if (!(Profile.CompactMoves && Profile.CoordinateDecimals is int fixedDecimals))
+                return Math.Round(value, Decimals).ToString(CultureInfo.InvariantCulture);
+            double rounded = Math.Round(value, fixedDecimals);
+            if (rounded == 0) rounded = 0; // kein „-0.00“
+            return rounded.ToString("F" + fixedDecimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        }
 
         private static string Integer(int value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -137,6 +144,15 @@ namespace PCBMiniFactory.Machine
             private readonly GCodeMachine _machine;
             private int _feed;
 
+            // Nur mit eigenem Vorschub für Leerfahrten: zuletzt ausgegebene Vorschübe, null = noch keiner.
+            private int? _emittedWorkFeed;
+            private int? _emittedRapidFeed;
+
+            // Nur in knapper Schreibweise: zuletzt ausgegebene Werte, null = unbekannt, wird sicher ausgegeben.
+            private string _emittedX;
+            private string _emittedY;
+            private string _emittedS;
+
             public GCodeMotion(GCodeMachine machine)
             {
                 _machine = machine;
@@ -146,12 +162,41 @@ namespace PCBMiniFactory.Machine
 
             public double Z { get; private set; }
 
-            public void Initialize() => _machine.Emit(_machine.Profile.StartCommands);
+            private bool SeparateRapidFeed => !string.IsNullOrWhiteSpace(_machine.Profile.RapidFeedCommand);
+
+            private bool Compact => _machine.Profile.CompactMoves;
+
+            public void Initialize()
+            {
+                _emittedWorkFeed = _emittedRapidFeed = null;
+                _emittedX = _emittedY = _emittedS = null;
+                _machine.Emit(_machine.Profile.StartCommands);
+            }
 
             public void SetFeed(int mmPerMinute)
             {
                 _feed = mmPerMinute;
-                _machine.Emit(_machine.Profile.FeedCommand, ("f", Integer(mmPerMinute)));
+                // Mit eigenem Vorschub für G0 erst bei der nächsten Bewegung, dann steht fest, ob G0 oder G1.
+                if (!SeparateRapidFeed)
+                    _machine.Emit(_machine.Profile.FeedCommand, ("f", Integer(mmPerMinute)));
+            }
+
+            /// <summary>Gibt den gewählten Vorschub vor einer Bewegung aus, wenn er sich für diese Bewegungsart geändert hat.</summary>
+            private void EmitPendingFeed(bool rapid)
+            {
+                if (!SeparateRapidFeed) return;
+                if (rapid)
+                {
+                    if (_emittedRapidFeed == _feed) return;
+                    _machine.Emit(_machine.Profile.RapidFeedCommand, ("f", Integer(_feed)));
+                    _emittedRapidFeed = _feed;
+                }
+                else
+                {
+                    if (_emittedWorkFeed == _feed) return;
+                    _machine.Emit(_machine.Profile.FeedCommand, ("f", Integer(_feed)));
+                    _emittedWorkFeed = _feed;
+                }
             }
 
             public void MoveTo(Point2D target)
@@ -178,11 +223,35 @@ namespace PCBMiniFactory.Machine
                 if (rounded == Position) return;
                 Point2D offset = _machine.Profile.OffsetFor(_machine.ActiveTool);
                 var machineTarget = new Point2D(rounded.X + offset.X, rounded.Y + offset.Y);
-                var values = new[] { ("x", _machine.Number(machineTarget.X)), ("y", _machine.Number(machineTarget.Y)) };
-                _machine.Emit(template, values.Concat(extra).ToArray());
+                var values = new[] { ("x", _machine.Number(machineTarget.X)), ("y", _machine.Number(machineTarget.Y)) }.Concat(extra).ToArray();
+                EmitPendingFeed(rapid);
+                if (Compact) template = OmitUnchanged(template, values, rapid);
+                _machine.Emit(template, values);
                 Track(Position, rounded, machineTarget, rapid);
                 Position = rounded;
             }
+
+            /// <summary>
+            /// Knappe Schreibweise: X, Y und S entfallen, wenn sie dem zuletzt ausgegebenen Wert gleichen. Nach einer Leerfahrt
+            /// wird die Leistung wieder ausgegeben, wie bei Luban.
+            /// </summary>
+            private string OmitUnchanged(string template, (string Name, string Value)[] values, bool rapid)
+            {
+                string Value(string name) => values.FirstOrDefault(v => v.Name == name).Value;
+                string x = Value("x"), y = Value("y"), s = Value("s");
+                string result = template;
+                if (x != null && x == _emittedX) result = Strip(result, "x");
+                if (y != null && y == _emittedY) result = Strip(result, "y");
+                if (s != null && s == _emittedS) result = Strip(result, "s");
+                if (x != null) _emittedX = x;
+                if (y != null) _emittedY = y;
+                _emittedS = rapid ? null : s ?? _emittedS;
+                return result;
+            }
+
+            /// <summary>Entfernt ein Wort wie „X{x}“ samt Leerzeichen davor aus einer Vorlage.</summary>
+            private static string Strip(string template, string name) =>
+                System.Text.RegularExpressions.Regex.Replace(template, @"[ \t]*[A-Za-z]\{" + name + @"\}", "");
 
             private void Track(Point2D from, Point2D to, Point2D machineTarget, bool rapid)
             {
@@ -200,6 +269,7 @@ namespace PCBMiniFactory.Machine
 
             public void MoveZ(double z)
             {
+                EmitPendingFeed(rapid: false);
                 _machine.Emit(_machine.Profile.MoveZCommand, ("z", z.ToString(CultureInfo.InvariantCulture)));
                 WaitForMoves();
                 if (_feed > 0) _machine.Statistics.EstimatedSeconds += Math.Abs(z - Z) / _feed * 60.0;
@@ -211,6 +281,7 @@ namespace PCBMiniFactory.Machine
             {
                 _machine.Emit(_machine.Profile.HomeXYCommand);
                 Position = default;
+                _emittedX = _emittedY = null;
             }
 
             public void HomeZ()
@@ -223,6 +294,7 @@ namespace PCBMiniFactory.Machine
 
             public void Dwell(int milliseconds)
             {
+                if (Compact && milliseconds <= 0) return;
                 _machine.Emit(_machine.Profile.DwellCommand, ("ms", Integer(milliseconds)),
                     ("sec", (milliseconds / 1000.0).ToString("0.###", CultureInfo.InvariantCulture)));
                 _machine.Statistics.EstimatedSeconds += milliseconds / 1000.0;

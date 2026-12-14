@@ -37,7 +37,7 @@ namespace PCBMiniFactory.Wpf
                 var (ready, state) = await client.GetPrinterStateAsync();
                 busy(false);
 
-                bool? start = Ask(owner, named, version + " unter " + client.BaseUri, state, ready);
+                bool? start = Ask(owner, named, version + " unter " + client.BaseUri, state, ready, profile.OctoPrintRemoteStart);
                 if (start == null)
                 {
                     status("Senden an OctoPrint abgebrochen.");
@@ -87,14 +87,22 @@ namespace PCBMiniFactory.Wpf
             }
         }
 
+        /// <param name="remoteStart">Aus dem Profil: ob „sofort starten“ angeboten wird. Sonst nur hochladen.</param>
         /// <returns>true: hochladen und starten, false: nur hochladen, null: abbrechen.</returns>
-        private static bool? Ask(Window owner, IReadOnlyList<OctoPrintProgram> programs, string server, string state, bool? ready)
+        private static bool? Ask(Window owner, IReadOnlyList<OctoPrintProgram> programs, string server, string state, bool? ready, bool remoteStart)
         {
             string stateText = ready == null ? "Status unbekannt (der Server meldet keinen, z. B. sm2uploader)" : state.Length > 0 ? state : "unbekannt";
             string text = server + "\nDrucker: " + stateText + "\n\n"
                 + (programs.Count == 1 ? "Datei: " + programs[0].FileName
                     : programs.Count + " Dateien in dieser Reihenfolge:\n" + string.Join("\n", programs.Select(p => "  " + p.FileName)))
                 + "\n\n";
+            if (!remoteStart)
+            {
+                // Z. B. Snapmaker: Ein Start über sm2uploader überspringt Einrichtung und Materialmessung am Touchscreen.
+                text += "Die Datei" + (programs.Count == 1 ? " wird" : "en werden") + " nur hochgeladen. "
+                    + "Gestartet wird am Gerät, dort laufen Einrichtung und Messung der Materialdicke.";
+                return MessageBox.Show(owner, text, Caption, MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK ? false : null;
+            }
             if (ready == false)
             {
                 text += "Der Drucker ist nicht bereit, deshalb wird nur hochgeladen.";
