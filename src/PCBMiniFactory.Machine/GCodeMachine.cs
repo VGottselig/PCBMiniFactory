@@ -170,7 +170,11 @@ namespace PCBMiniFactory.Machine
             {
                 _emittedWorkFeed = _emittedRapidFeed = null;
                 _emittedX = _emittedY = _emittedS = null;
-                _machine.Emit(_machine.Profile.StartCommands);
+                var profile = _machine.Profile;
+                _machine.Emit(profile.StartCommands);
+                // Gehäuse: leerer Befehl = die Maschine kann es nicht.
+                if (profile.LightOnAtStart) _machine.Emit(profile.LightOnCommand);
+                if (profile.ExhaustOnAtStart) _machine.Emit(profile.ExhaustOnCommand);
             }
 
             public void SetFeed(int mmPerMinute)

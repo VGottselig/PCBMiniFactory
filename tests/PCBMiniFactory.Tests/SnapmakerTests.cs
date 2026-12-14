@@ -187,7 +187,7 @@ namespace PCBMiniFactory.Tests
 
             Assert.Equal(new[]
             {
-                "G90", "G21", "M2000 W1 P100", "M2000 W2 P100", "M9", "M2000 L23 P1", "M3 S0",
+                "G90", "G21", "M1010 S3 P100", "M1010 S4 P100", "M2000 W1 P100", "M2000 W2 P100", "M9", "M2000 L23 P1", "M3 S0",
                 "G0 F3000", "G0 X246.48 Y100.09", "G1 F180",
                 "G1 X301.40 S255", "G1 Y44.00", "G1 X246.48", "G1 Y100.09",
                 "G0 X273.94 Y72.04", "M5 S0",
@@ -285,6 +285,55 @@ namespace PCBMiniFactory.Tests
             Assert.True(MachineProfileStore.FromJson(Without(MachineProfile.Default)).OctoPrintRemoteStart);
             // Hat der Anwender es selbst eingeschaltet, bleibt es an.
             Assert.True(MachineProfileStore.FromJson(MachineProfileStore.ToJson(Snapmaker with { OctoPrintRemoteStart = true })).OctoPrintRemoteStart);
+        }
+
+        [Fact]
+        public void Snapmaker_SwitchesLightAndExhaustOn_AtStartOfLaserAndCncJobs()
+        {
+            var laser = GCodeFile.Build(Snapmaker, m => LaserJob.Run(m, new[] { Square }, 600)).Lines.ToList();
+            Assert.Single(laser, l => l == "M1010 S3 P100");
+            Assert.Single(laser, l => l == "M1010 S4 P100");
+            Assert.True(laser.IndexOf("M1010 S4 P100") < laser.FindIndex(l => l.StartsWith("G1 X")));
+
+            var cnc = DrillFile().Lines;
+            Assert.Contains("M1010 S3 P100", cnc);
+            Assert.Contains("M1010 S4 P100", cnc);
+        }
+
+        [Fact]
+        public void LightAndExhaust_CanBeSwitchedOffSeparately_AndMachinesWithoutCommandEmitNothing()
+        {
+            var noLight = GCodeFile.Build(Snapmaker with { LightOnAtStart = false }, m => LaserJob.Run(m, new[] { Square }, 600)).Lines;
+            Assert.DoesNotContain("M1010 S3 P100", noLight);
+            Assert.Contains("M1010 S4 P100", noLight);
+
+            var noExhaust = GCodeFile.Build(Snapmaker with { ExhaustOnAtStart = false }, m => LaserJob.Run(m, new[] { Square }, 600)).Lines;
+            Assert.Contains("M1010 S3 P100", noExhaust);
+            Assert.DoesNotContain("M1010 S4 P100", noExhaust);
+
+            Assert.DoesNotContain(LaserFile(MachineProfile.Default).Lines, l => l.StartsWith("M1010"));
+        }
+
+        [Fact]
+        public void StoredProfiles_WithoutEnclosureCommands_SnapmakerGetsThem_OthersStayEmpty()
+        {
+            string Without(MachineProfile p)
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(MachineProfileStore.ToJson(p with { LightOnCommand = "", ExhaustOnCommand = "" })).AsObject();
+                foreach (var name in new[] { nameof(MachineProfile.LightOnCommand), nameof(MachineProfile.LightOnAtStart), nameof(MachineProfile.ExhaustOnCommand), nameof(MachineProfile.ExhaustOnAtStart) })
+                    node.Remove(name);
+                return node.ToJsonString();
+            }
+
+            var snap = MachineProfileStore.FromJson(Without(Snapmaker));
+            Assert.Equal("M1010 S3 P100", snap.LightOnCommand);
+            Assert.Equal("M1010 S4 P100", snap.ExhaustOnCommand);
+            Assert.True(snap.LightOnAtStart && snap.ExhaustOnAtStart);
+            var marlin = MachineProfileStore.FromJson(Without(MachineProfile.Default));
+            Assert.Equal("", marlin.LightOnCommand);
+            Assert.Equal("", marlin.ExhaustOnCommand);
+            // Hat der Anwender den Befehl selbst geleert, bleibt er leer.
+            Assert.Equal("", MachineProfileStore.FromJson(MachineProfileStore.ToJson(Snapmaker with { LightOnCommand = "" })).LightOnCommand);
         }
 
         [Fact]

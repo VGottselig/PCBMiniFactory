@@ -42,6 +42,11 @@ namespace PCBMiniFactory.Machine
             // Start über sm2uploader überspringt Einrichtung und Materialmessung am Touchscreen: nur hochladen.
             if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.OctoPrintRemoteStart), out _))
                 profile = profile with { OctoPrintRemoteStart = false };
+            // Profile vor den Gehäuse-Optionen: Licht und Abzug des Snapmaker-Gehäuses eintragen.
+            if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.LightOnCommand), out _))
+                profile = profile with { LightOnCommand = MachineProfile.SnapmakerLightOnCommand };
+            if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.ExhaustOnCommand), out _))
+                profile = profile with { ExhaustOnCommand = MachineProfile.SnapmakerExhaustOnCommand };
             return profile;
         }
 

@@ -149,6 +149,25 @@ namespace PCBMiniFactory.Machine
         [Description("An: Beim Senden lässt sich der Job gleich starten. Aus: nur hochladen, gestartet wird am Gerät. Beim Snapmaker aus, weil ein Start über sm2uploader die Einrichtung und die Messung der Materialdicke am Touchscreen überspringt.")]
         public bool OctoPrintRemoteStart { get; init; } = true;
 
+        [Category("Gehäuse"), DisplayName("Licht an")]
+        [Description("Befehl für die Beleuchtung im Gehäuse, z. B. \"M1010 S3 P100\" beim Snapmaker. Leer: Die Maschine kann es nicht.")]
+        public string LightOnCommand { get; init; } = "";
+
+        [Category("Gehäuse"), DisplayName("Licht beim Start einschalten")]
+        [Description("Zu Beginn jedes Jobs „Licht an“ ausgeben.")]
+        public bool LightOnAtStart { get; init; } = true;
+
+        [Category("Gehäuse"), DisplayName("Abzug an")]
+        [Description("Befehl für den Lüfter bzw. Abzug im Gehäuse, z. B. \"M1010 S4 P100\" beim Snapmaker. Leer: Die Maschine kann es nicht.")]
+        public string ExhaustOnCommand { get; init; } = "";
+
+        [Category("Gehäuse"), DisplayName("Abzug beim Start einschalten")]
+        [Description("Zu Beginn jedes Jobs „Abzug an“ ausgeben.")]
+        public bool ExhaustOnAtStart { get; init; } = true;
+
+        public const string SnapmakerLightOnCommand = "M1010 S3 P100";
+        public const string SnapmakerExhaustOnCommand = "M1010 S4 P100";
+
         [Category("Spindel"), DisplayName("Spindel vorhanden")]
         [Description("Aus bei reinen Lasergravierern: Bohren und Fräsen melden dann einen Fehler, statt G-Code ohne Z-Achse zu erzeugen.")]
         public bool HasSpindle { get; init; } = true;
@@ -299,6 +318,8 @@ namespace PCBMiniFactory.Machine
             LaserEndAtCenter = true,
             // Start am Touchscreen: nur dort laufen Einrichtung und Messung der Materialdicke.
             OctoPrintRemoteStart = false,
+            LightOnCommand = SnapmakerLightOnCommand,
+            ExhaustOnCommand = SnapmakerExhaustOnCommand,
             LaserOnDelayMs = 0,
             LaserOffDelayMs = 0,
             SpindleStartCommands = "",
