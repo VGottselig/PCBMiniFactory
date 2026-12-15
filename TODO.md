@@ -12,6 +12,9 @@
 - Haltestege liegen gleichmäßig verteilt, nicht gezielt auf geraden Kanten.
 - Einmess-Job für den Werkzeugversatz nach dem Wechsel Laser/Bohrer.
 - Snapmaker: Die Vorlage setzt die Stiftmitte auf den Nullpunkt (0, 0). Ein schon gespeichertes Snapmaker-Profil hat noch die Vorgabe (175, 175).
+- Snapmaker-Laser direkt aus der App starten, wie Luban. Die App spricht dabei nur mit sm2uploader, nie direkt mit dem Snapmaker; sm2uploader muss die nötigen Aufrufe der Snapmaker-HTTP-API (Port 8080) durchreichen.
+  - Stufe 1: Nullpunkt wird vorher am Touchscreen gesetzt. In der App Materialstärke von Hand eingeben oder die automatische Messung beauftragen (`request_Laser_Material_Thickness?x&y&feedRate`). Vor dem Start Fokus-Z in Maschinenkoordinaten anfahren: `G53` / `G0 Z<Brennweite + Materialstärke> F1500` / `G54` (heute `G1 Z…` im Werkstück-System). Brennweite des Laserkopfs als „Fokushöhe über Unterlage“ im Profil (Wert aus der Fokuskalibrierung). Dann hochladen und starten (Luban: `prepare_print`, `start_print`); der Ablauf am Touchscreen entfällt.
+  - Stufe 2: Kamerafoto des Betts holen und als Hintergrund nutzen, Pfade direkt darauf platzieren; dann entfällt auch das Nullpunktsetzen am Touchscreen. Foto: `request_capture_photo` (Kopf fährt hin, Bild je `index`; 10-W-Laser ein Bild, 1,6-W-Laser neun zum Zusammensetzen), `get_camera_image`; Kalibrierung über `request_10w_laser_camera_calibration` / `set_10w_laser_camera_calibration_matrix`. G-Code in Maschinenkoordinaten; vor dem Start wie Luban `G53` / `G0 X Y` / `G54` / `G92 X Y`, damit Werkstück = Maschine.
 
 ## Beim Fork von GerberTools
 
