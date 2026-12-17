@@ -103,8 +103,8 @@ namespace PCBMiniFactory.Workflow
                 {
                     if (s.Side != CutSide.OnLine && s.Kerf <= 0) throw new ArgumentOutOfRangeException(nameof(s.Kerf), "Die Schnittbreite muss größer als 0 sein.");
                     var paths = Lines(placed, s.Color, s.Side, s.Kerf / 2);
-                    var passes = FocusPasses(paths, s.Passes, s.Thickness, material);
-                    return Laser(Repeat(paths, s.Passes), context, s.Side == CutSide.OnLine ? 0.1 : s.Kerf, speeds.Feed, speeds.Power,
+                    var passes = InnerFirstPasses(paths, s.Passes, s.Thickness, material);
+                    return Laser(passes.SelectMany(p => p.Paths).ToList(), context, s.Side == CutSide.OnLine ? 0.1 : s.Kerf, speeds.Feed, speeds.Power,
                         m => LaserJob.Run(m, passes, speeds.Feed, s.ConstantPower));
                 }
                 case SvgEngraveSettings s:
@@ -159,6 +159,51 @@ namespace PCBMiniFactory.Workflow
                 throw new ArgumentOutOfRangeException(nameof(thickness), "Die Materialdicke ist größer als die Materialstärke unter „Motiv und Lage“.");
             double step = passes > 1 ? thickness / passes : 0;
             return Enumerable.Range(0, passes).Select(i => new LaserPass(paths, Math.Round(material - i * step, 4))).ToList();
+        }
+
+        /// <summary>
+        /// Wie <see cref="FocusPasses"/>, aber Bahn für Bahn: Eine angefangene Bahn bekommt sofort alle ihre Durchgänge,
+        /// erst dann kommt die nächste. Die Reihenfolge geht von innen nach außen: die innersten Bahnen zuerst, die
+        /// äußersten zuletzt. So hält das Teil, bis seine Ausschnitte fertig sind.
+        /// Eine offene Linie zählt zu der Ebene, in der ihr Anfang liegt.
+        /// </summary>
+        public static IReadOnlyList<LaserPass> InnerFirstPasses(IReadOnlyList<Polyline> paths, int passes, double thickness, double material)
+        {
+            var closed = paths.Where(p => p.Points.Count >= 3 && DrawingPath.IsClosed(p)).ToList();
+            var areas = closed.Select(p => Math.Abs(Area(p.Points))).ToList();
+            int Depth(Polyline path)
+            {
+                double area = closed.Contains(path) ? Math.Abs(Area(path.Points)) : 0;
+                var probe = path.Points[0];
+                return closed.Where((c, i) => !ReferenceEquals(c, path) && areas[i] > area && Inside(probe, c.Points)).Count();
+            }
+            var ordered = paths.Where(p => p.Points.Count >= 2)
+                .Select((p, i) => (Path: p, Depth: Depth(p), Index: i))
+                .OrderByDescending(x => x.Depth).ThenBy(x => x.Index)
+                .Select(x => x.Path)
+                .ToList();
+            if (ordered.Count == 0) return FocusPasses(paths, passes, thickness, material);
+            return ordered.SelectMany(p => FocusPasses(new[] { p }, passes, thickness, material)).ToList();
+        }
+
+        private static double Area(IReadOnlyList<Point2D> points)
+        {
+            double sum = 0;
+            for (int i = 0, j = points.Count - 1; i < points.Count; j = i++)
+                sum += points[j].X * points[i].Y - points[i].X * points[j].Y;
+            return sum / 2;
+        }
+
+        private static bool Inside(Point2D p, IReadOnlyList<Point2D> polygon)
+        {
+            bool inside = false;
+            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            {
+                Point2D a = polygon[i], b = polygon[j];
+                if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < (b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y) + a.X)
+                    inside = !inside;
+            }
+            return inside;
         }
 
         /// <summary>

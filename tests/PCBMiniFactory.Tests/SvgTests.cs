@@ -238,6 +238,27 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(3 * 20, output.PathLength, 3);
         }
 
+        private static Polyline Square(double from, double to) => new Polyline(new[]
+        {
+            new Point2D(from, from), new Point2D(to, from), new Point2D(to, to), new Point2D(from, to), new Point2D(from, from),
+        });
+
+        [Fact]
+        public void InnerFirstPasses_InnermostFirst_EachPathFinishedBeforeTheNext()
+        {
+            var outer = Square(0, 30);
+            var hole = Square(5, 25);
+            var island = Square(10, 20);
+            var lineInPart = new Polyline(new[] { new Point2D(2, 2), new Point2D(4, 2) });
+            var outside = new Polyline(new[] { new Point2D(40, 0), new Point2D(50, 0) });
+
+            var passes = SvgPlanner.InnerFirstPasses(new[] { outer, outside, hole, lineInPart, island }, 2, 2, 3);
+
+            Assert.All(passes, p => Assert.Single(p.Paths));
+            Assert.Equal(new[] { island, island, hole, hole, lineInPart, lineInPart, outer, outer, outside, outside }, passes.Select(p => p.Paths[0]));
+            Assert.Equal(Enumerable.Repeat(new[] { 3.0, 2.0 }, 5).SelectMany(h => h), passes.Select(p => p.MaterialHeight));
+        }
+
         [Fact]
         public void LaserLines_ThicknessAboveMaterial_IsAnError()
         {
