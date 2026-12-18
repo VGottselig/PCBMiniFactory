@@ -8,9 +8,6 @@ namespace PCBMiniFactory.Tests
         public static string Fixture(params string[] parts) =>
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", Path.Combine(parts));
 
-        public static string Golden(string name) =>
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Golden", name);
-
         /// <summary>Temporäres Verzeichnis, das beim Dispose wieder entfernt wird.</summary>
         public sealed class TempDirectory : IDisposable
         {

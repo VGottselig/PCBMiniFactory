@@ -1,12 +1,10 @@
-using ClipperLib;
+using Clipper2Lib;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace PCBMiniFactory.Toolpath
 {
-    using ClipperPolygons = List<List<IntPoint>>;
-
     /// <summary>
     /// Mittellinie einer Fläche als offene Linienzüge: Die Fläche wird fein gerastert, zum Skelett verdünnt
     /// (Zhang-Suen) und das Skelett als zusammenhängende Linienzüge verfolgt.
@@ -19,9 +17,9 @@ namespace PCBMiniFactory.Toolpath
         /// <param name="region">Fläche in Clipper-Einheiten, Löcher mit umgekehrter Umlaufrichtung.</param>
         /// <param name="pixel">Rasterweite in Clipper-Einheiten.</param>
         /// <param name="spurLength">Seitenäste bis zu dieser Länge (Clipper-Einheiten) werden weggelassen.</param>
-        public static ClipperPolygons Compute(ClipperPolygons region, double pixel, double spurLength)
+        public static Paths64 Compute(Paths64 region, double pixel, double spurLength)
         {
-            var result = new ClipperPolygons();
+            var result = new Paths64();
             var points = region.SelectMany(p => p).ToList();
             if (points.Count == 0) return result;
             long minX = points.Min(p => p.X), maxX = points.Max(p => p.X);
@@ -48,12 +46,11 @@ namespace PCBMiniFactory.Toolpath
             lines = lines.Where((line, l) => line.Count > spur || !Touches(l)).ToList();
             foreach (var line in lines)
             {
-                var path = line.Select(i => new IntPoint(
+                var path = new Path64(line.Select(i => new Point64(
                         (long)Math.Round(ox + (i % nx + 0.5) * pixel),
-                        (long)Math.Round(oy + (i / nx + 0.5) * pixel)))
-                    .ToList();
+                        (long)Math.Round(oy + (i / nx + 0.5) * pixel))));
                 path = Simplify(path, pixel * 0.7);
-                if (path.Count == 1) path.Add(new IntPoint(path[0].X + 1, path[0].Y));
+                if (path.Count == 1) path.Add(new Point64(path[0].X + 1, path[0].Y));
                 result.Add(path);
             }
             return result;
@@ -62,15 +59,15 @@ namespace PCBMiniFactory.Toolpath
         private static int[] offsetsAround(int nx) => new[] { 0, -nx, -nx + 1, 1, nx + 1, nx, nx - 1, -1, -nx - 1 };
 
         /// <summary>Zu klein für das Raster: ein kurzer Strich in der Mitte.</summary>
-        private static ClipperPolygons CenterOfPoints(ClipperPolygons region)
+        private static Paths64 CenterOfPoints(Paths64 region)
         {
             var pts = region.SelectMany(p => p).ToList();
-            var c = new IntPoint((long)pts.Average(p => p.X), (long)pts.Average(p => p.Y));
-            return new ClipperPolygons { new List<IntPoint> { c, new IntPoint(c.X + 1, c.Y) } };
+            var c = new Point64((long)pts.Average(p => p.X), (long)pts.Average(p => p.Y));
+            return new Paths64 { new Path64 { c, new Point64(c.X + 1, c.Y) } };
         }
 
         /// <summary>Gerade/ungerade-Füllung je Zeile durch die Zellmitten.</summary>
-        private static bool[] Rasterize(ClipperPolygons region, int nx, int ny, double ox, double oy, double pixel)
+        private static bool[] Rasterize(Paths64 region, int nx, int ny, double ox, double oy, double pixel)
         {
             var grid = new bool[nx * ny];
             var crossings = new List<double>();
@@ -249,7 +246,7 @@ namespace PCBMiniFactory.Toolpath
         }
 
         /// <summary>Douglas-Peucker: entfernt Punkte, die weniger als <paramref name="tolerance"/> von der Sehne abweichen.</summary>
-        private static List<IntPoint> Simplify(List<IntPoint> points, double tolerance)
+        private static Path64 Simplify(Path64 points, double tolerance)
         {
             if (points.Count < 3) return points;
             var keep = new bool[points.Count];
@@ -273,10 +270,10 @@ namespace PCBMiniFactory.Toolpath
                     stack.Push((index, b));
                 }
             }
-            return points.Where((p, i) => keep[i]).ToList();
+            return new Path64(points.Where((p, i) => keep[i]));
         }
 
-        private static double DistanceToSegment(IntPoint p, IntPoint a, IntPoint b)
+        private static double DistanceToSegment(Point64 p, Point64 a, Point64 b)
         {
             double dx = b.X - a.X, dy = b.Y - a.Y, len = dx * dx + dy * dy;
             double t = len == 0 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len, 0, 1);

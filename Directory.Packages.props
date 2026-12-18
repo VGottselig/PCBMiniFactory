@@ -6,6 +6,7 @@
   <ItemGroup>
     <!-- Kommt ueber GerberLibrary.Core in Version 3.1.11 mit bekannten Sicherheitsluecken; behoben ab 3.2.0. -->
     <PackageVersion Include="SixLabors.ImageSharp" Version="3.2.0" />
+    <PackageVersion Include="Clipper2" Version="1.4.0" />
     <PackageVersion Include="Svg" Version="3.4.8" />
     <PackageVersion Include="System.Drawing.Common" Version="10.0.14" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />

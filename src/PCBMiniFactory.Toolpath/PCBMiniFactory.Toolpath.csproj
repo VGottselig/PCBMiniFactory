@@ -4,7 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
-    <!-- Nur wegen ClipperLib, das in GerberLibrary mitgeliefert wird. Taucht nicht in der öffentlichen Schnittstelle auf. -->
-    <ProjectReference Include="..\..\external\GerberTools\GerberLibrary.Core\GerberLibrary.Core.csproj" PrivateAssets="compile" />
+    <PackageReference Include="Clipper2" />
   </ItemGroup>
 </Project>

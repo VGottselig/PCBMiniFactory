@@ -22,104 +22,51 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void EmptyInput_GivesEmptyResult()
         {
-            var result = OffsetPolyLinesCalculator.Negative(new List<Polygon>(), 0.05f, 5);
+            var result = OffsetPolyLinesCalculator.Hatch(new List<Polygon>(), 0.1, 0);
 
             Assert.Empty(result.Outlines);
             Assert.Empty(result.Passes);
         }
 
         [Fact]
-        public void Negative_CreatesOneShellPerStep()
+        public void FirstContour_LiesHalfALineInside_Exactly()
         {
-            var result = OffsetPolyLinesCalculator.Negative(new[] { Square(10, 10, 10) }, 0.1f, 4);
+            // Früher liefen die Koordinaten über float: bei 100 mm rund 8 µm daneben.
+            var result = OffsetPolyLinesCalculator.Hatch(new[] { Square(100, 100, 10) }, 0.1, 0, contourPasses: 1, hatchRest: false);
 
-            Assert.Equal(4, result.Passes.Count);
-            Assert.Single(result.Outlines);
+            var outline = Assert.Single(result.Outlines);
+            Assert.Equal(100.05, outline.Points.Min(v => v.X), 9);
+            Assert.Equal(109.95, outline.Points.Max(v => v.X), 9);
+            Assert.Equal(outline.Points[0], outline.Points[^1]);
         }
 
         [Fact]
-        public void Negative_GrowsOutward_ByStepWidth()
+        public void ReversedPolygon_GivesTheSamePasses()
         {
-            var result = OffsetPolyLinesCalculator.Negative(new[] { Square(10, 10, 10) }, 0.5f, 1);
+            var normal = OffsetPolyLinesCalculator.Hatch(new[] { Square(10, 10, 4) }, 0.25, 0, contourPasses: 3);
+            var reversed = OffsetPolyLinesCalculator.Hatch(new[] { Reversed(Square(10, 10, 4)) }, 0.25, 0, contourPasses: 3);
 
-            var xs = result.Passes.Single().Points.Select(v => v.X).ToList();
-            Assert.Equal(9.5, xs.Min(), 3);
-            Assert.Equal(20.5, xs.Max(), 3);
+            Assert.Equal(normal.Passes.Count, reversed.Passes.Count);
+            Assert.Equal(normal.Passes.Sum(p => p.Points.Count), reversed.Passes.Sum(p => p.Points.Count));
         }
 
         [Fact]
-        public void Passes_AreClosed()
-        {
-            var result = OffsetPolyLinesCalculator.Negative(new[] { Square(10, 10, 10) }, 0.5f, 2);
-
-            Assert.All(result.Passes, p => Assert.Equal(p.Points[0], p.Points[^1]));
-        }
-
-        [Fact]
-        public void Positive_FillsInward_UntilNothingIsLeft()
-        {
-            var result = OffsetPolyLinesCalculator.Positive(new[] { Square(10, 10, 2) }, 0.25f);
-
-            Assert.Equal(3, result.Passes.Count);
-            var largest = result.Passes.First(s => s.Points.Min(v => v.X) < 10.5);
-            Assert.Equal(10.25, largest.Points.Min(v => v.X), 3);
-        }
-
-        [Fact]
-        public void Positive_FillsLargeAreaCompletely()
-        {
-            // 40 mm bei 0,05 mm Linienbreite brauchen rund 400 Bahnen. Früher war nach 289 Schluss.
-            var result = OffsetPolyLinesCalculator.Positive(new[] { Square(10, 10, 40) }, 0.05f);
-
-            var innermost = result.Passes
-                .OrderBy(s => s.Points.Max(v => v.X) - s.Points.Min(v => v.X))
-                .First();
-            double innerWidth = innermost.Points.Max(v => v.X) - innermost.Points.Min(v => v.X);
-            Assert.True(innerWidth <= 0.2, $"Die Mitte bleibt ungefüllt, innerste Bahn ist {innerWidth} mm breit.");
-        }
-
-        [Fact]
-        public void Positive_ReversedPolygon_FillsLikeNormalPolygon()
-        {
-            // Clipper richtet die Polygone am untersten Polygon aus.
-            var result = OffsetPolyLinesCalculator.Positive(new[] { Reversed(Square(10, 10, 4)) }, 0.25f);
-            var normal = OffsetPolyLinesCalculator.Positive(new[] { Square(10, 10, 4) }, 0.25f);
-
-            Assert.Equal(normal.Passes.Count, result.Passes.Count);
-        }
-
-        [Fact]
-        public void Positive_ZeroWidth_IsRejected()
-        {
-            Assert.Throws<ArgumentOutOfRangeException>(
-                () => OffsetPolyLinesCalculator.Positive(new[] { Square(10, 10, 4) }, 0f));
-        }
-
-        [Fact]
-        public void Negative_InvalidArguments_AreRejected()
+        public void InvalidArguments_AreRejected()
         {
             var polygons = new[] { Square(10, 10, 4) };
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Negative(polygons, 0f, 1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Negative(polygons, 0.1f, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0.1, 0, contourPasses: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0.1, 0, spacing: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0.1, 0, spacing: 1.5));
         }
 
         [Fact]
-        public void PolygonsWithSameStartPoint_DoNotThrow()
+        public void SeparateAreas_AreWorkedNearestFirst()
         {
-            // Früher löste ein doppelter Startpunkt eine ArgumentException aus.
-            var duplicated = OffsetPolyLinesCalculator.Negative(new[] { Square(10, 10, 4), Square(10, 10, 4) }, 0.25f, 1);
+            var result = OffsetPolyLinesCalculator.Hatch(new[] { Square(50, 50, 2), Square(1, 1, 2), Square(20, 20, 2) }, 0.1, 0, hatchRest: false);
 
-            Assert.NotEmpty(duplicated.Passes);
-        }
-
-        [Fact]
-        public void Passes_AreOrderedByNearestStart()
-        {
-            var result = OffsetPolyLinesCalculator.Negative(
-                new[] { Square(50, 50, 2), Square(1, 1, 2), Square(20, 20, 2) }, 0.1f, 1);
-
-            var minX = result.Passes.Select(s => s.Points.Min(v => v.X)).ToList();
+            var minX = result.Outlines.Select(s => s.Points.Min(v => v.X)).ToList();
             Assert.Equal(minX.OrderBy(x => x), minX);
         }
     }
