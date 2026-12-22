@@ -1,0 +1,300 @@
+# Snapmaker A350T: Koordinaten und HTTP-Schnittstelle
+
+Stand 2026-12-22. Ausgelesen am Gerät mit montiertem Druckkopf (einfacher 3D-Druckkopf, Gehäuse dran),
+Controller-Firmware `Marlin SM2-4.7.2` (Paket `Snapmaker_V4.7.2`, kompiliert 3. Juni 2024). Was nicht am Gerät
+geprüft wurde, ist als solches markiert.
+
+## 1. Koordinatenschichten
+
+Die angezeigte Position (Touchscreen, `M114`, `/api/v1/status`) entsteht aus drei Schichten:
+
+```
+Anzeige = Motorposition + home_offset (M206) − Bettkarte (nur Z) + Nullpunkt-Versatz (position_shift)
+```
+
+| Schicht | Woher | Wert am Gerät | Überlebt Home? |
+|---|---|---|---|
+| Motorposition | Schrittzähler ÷ Schritte je mm (`M114` → `Count`, `M92`) | Home: X 0 · Y 358 · Z 334 mm | wird beim Home neu gesetzt |
+| `home_offset` | `M206` in `M503` | X −19 · Y −4 · Z 0 | ja (gespeichert) |
+| Bettkarte (Z) | `G29`/`M420 S1`, 5 × 5 Punkte | Z +7,32 … +7,75 mm | ja (gespeichert) |
+| Nullpunkt-Versatz | `G92` bzw. „Set Origin“ in Luban (`M1007`, Status `offsetX/Y/Z`) | nach Home 0 / 0 / 0 | **nein**, Home setzt ihn auf 0 |
+
+Schritte je mm (`M92`): X 160 · Y 160 · Z 400 (Spindel X/Y 20 mm, Z 8 mm Steigung).
+
+### Home-Position
+
+| | X | Y | Z |
+|---|---|---|---|
+| Schrittzähler | 0 | 57280 | 133600 |
+| Motorposition (mm) | 0 | 358 | 334 |
+| Anzeige | −19 | 354 | 326,35 |
+
+- X und Y: Motorposition + `home_offset`.
+- Z: Motorposition − Bettkarte (rund 7,65 mm an dieser Stelle). Deshalb ist **Z 0 nach jedem Home die
+  Bettoberfläche**: Die eingemessene Bettkarte ist gespeichert und gilt nach dem Home weiter. Die Werte der Karte
+  sind keine kleinen Korrekturen, sondern die Höhe der Bettoberfläche über Motor-Z 0.
+- Welchen Kartenwert die Firmware an der Home-Position außerhalb des Rasters nimmt, ist nicht nachgerechnet
+  (Eckwert 7,606, beobachtet ≈ 7,646).
+
+### Versuch Nullpunkt setzen, dann Home
+
+1. Kopf von Hand verfahren auf Motorposition 60 / 318 / 293,96 (Anzeige 41 / 314 / 286,35).
+2. `G92 X0 Y0 Z0`: bewegt nichts, Anzeige 0 / 0 / 0, `M1007` meldet Versatz −41 / −314 / −286,35.
+   Kein G54–G59 aktiv („Selected origin num: 0“), der Versatz steht direkt in `position_shift`.
+3. `G28`: Anzeige wieder −19 / 354 / 326,35, Versatz 0 / 0 / 0.
+
+Folge: **Ein Nullpunkt muss nach jedem Home neu gesetzt werden.** Am Touchscreen gibt es dafür beim Druckkopf
+keine Option. Luban setzt ihn vor dem Start selbst (Kamera-Modus: `G53` / `G0 X Y` / `G54` / `G92 X Y`).
+
+### Grenzen (`M211`)
+
+Software-Endschalter an, in Anzeige-Koordinaten: X −19 … 339 · Y −4 … 354 · Z 0 … 334, „z home limited 327.35“.
+Achslängen (`M1005`): X, Y1, Y2, Z1, Z2 je 356 mm.
+
+### `G53` und das Fokus-Z
+
+`G53` schaltet bei Marlin nur den Nullpunkt-Versatz ab (`position_shift` = 0). `home_offset` und Bettkarte
+bleiben aktiv. `G53 / G0 Z…` fährt also nicht in reinen Motorkoordinaten, sondern in „Motor + home_offset −
+Bettkarte“. Ob beim Laserkopf eine Bettkarte gilt und welche Fokushöhe gespeichert ist, steht noch aus
+(`M1006` mit montiertem Laser).
+
+## 2. HTTP-Schnittstelle (Port 8080)
+
+Hinweis: Die App selbst soll nur über sm2uploader mit dem Drucker reden (siehe TODO.md). Der direkte Zugang hier
+dient zum Untersuchen der Maschine.
+
+Adresse: `http://snapmaker.local:8080` (so steht es auch bei sm2uploader unter `-host`).
+
+Token: `<token>`
+
+Wer diese Datei lesen kann, kann sich damit direkt mit dem Drucker verbinden und ihn bewegen.
+
+### Verbinden (Beispiel mit curl)
+
+```sh
+H=http://snapmaker.local:8080
+T=<token>
+
+# verbinden: immer mit Token
+curl -s -X POST "$H/api/v1/connect" --data-urlencode "token=$T"
+
+# Zustand lesen
+curl -s "$H/api/v1/status?token=$T"
+
+# G-Code ausführen, Antwort ist die Konsolenausgabe
+curl -s -X POST "$H/api/v1/execute_code" --data-urlencode "token=$T" --data-urlencode "code=M114"
+
+# trennen, sonst sind sm2uploader und n8n blockiert
+curl -s -X POST "$H/api/v1/disconnect" --data-urlencode "token=$T"
+```
+
+### Token-Regeln
+
+- Immer mit dem festen Token verbinden: `POST /api/v1/connect`, Feld `token`. Ohne Token entsteht ein neuer, der
+  einen bestehenden verdrängt (der Drucker merkt sich nur wenige).
+- Bei 403 „busy“ Token behalten und später erneut versuchen, nie ohne Token neu verbinden.
+- Kein „Allow“ am Touchscreen. Erscheint die Abfrage, war der Token schon ungültig.
+- Nach Gebrauch `POST /api/v1/disconnect`, sonst sind sm2uploader und n8n blockiert.
+- Der Token läuft nicht ab und übersteht Neustart und Stromausfall.
+- Nach `G28` über `execute_code` verwirft der Drucker die Sitzung („Machine is not connected yet“,
+  `disconnect` → 401). Mit demselben Token neu verbinden funktioniert.
+
+### Lesende Endpunkte (getestet)
+
+| Aufruf | Antwort |
+|---|---|
+| `POST /api/v1/connect` | `{"token":…,"readonly":false,"series":"Snapmaker 2.0 A350","headType":1,"hasEnclosure":true}` |
+| `GET /api/v1/status?token=` | Zustand, Position X/Y/Z, `homed`, Nullpunkt-Versatz `offsetX/Y/Z`, `toolHead`, Temperaturen, `workSpeed`, `printStatus`, Module, Tür (siehe Anhang) |
+| `GET /api/v1/enclosure?token=` | `{"isReady":true,"isDoorEnabled":false,"led":100,"fan":0}` |
+| `GET /api/v1/module_list?token=` | Module mit `moduleId` 0 (Druckkopf), 512 (Heizbett), 5 (Gehäuse) |
+| `GET /api/v1/module_info?token=` | Temperaturen je Modul, Gehäuse mit LED, Lüfter, Tür |
+| `GET /api/v1/active_extruder?token=` | 409 „Wrong head type.“ (nur Zweikopf-Drucker) |
+| `GET /api/v1/print_file?token=` | 403 „File not Exist.“ (kein Auftrag geladen) |
+| `POST /api/v1/execute_code` (`token`, `code`) | führt G-Code aus, Antwort ist die Konsolenausgabe |
+| `POST /api/v1/disconnect` | 200 |
+
+### Weitere Endpunkte (aus dem Luban-Quellcode, nicht getestet)
+
+Ändern den Zustand oder bewegen die Maschine, deshalb nicht aufgerufen:
+
+- Auftrag: `POST /api/v1/upload` (nur Datei), `POST /api/v1/prepare_print` (Datei als Auftrag, Feld `type`
+  3DP / Laser / CNC), `/api/v1/start_print`, `pause_print`, `resume_print`, `stop_print`.
+- Während des Auftrags: `override_work_speed`, `override_laser_power`, `override_nozzle_temperature`,
+  `override_bed_temperature`, `override_z_offset`.
+- Druckkopf: `filament_load`, `filament_unload`, `switch_extruder`.
+- Gehäuse und Luftreiniger: `POST /api/v1/enclosure` (LED, Lüfter, Tür), `air_purifier_switch`,
+  `air_purifier_fan_speed`.
+- Laser: `GET /api/request_Laser_Material_Thickness?token&x&y&feedRate` (fährt hin und misst die Materialdicke).
+- Kamera (nur mit Laserkopf): `request_capture_photo?index&x&y&z&feedRate` (fährt hin, macht ein Bild),
+  `get_camera_image?index`, `request_camera_calibration` bzw. `request_10w_laser_camera_calibration`,
+  `camera_calibration_photo` bzw. `10w_laser_camera_calibration_photo`,
+  `set_camera_calibration_matrix` bzw. `set_10w_laser_camera_calibration_matrix`.
+
+### Lesende G-Codes (über `execute_code` getestet)
+
+| Befehl | Inhalt |
+|---|---|
+| `M114` | Anzeige-Position und Schrittzähler (`Count`), die einzige Stelle mit Motorpositionen |
+| `M1007` | gehomt, aktives Koordinatensystem, Nullpunkt-Versatz je Achse |
+| `M503` | gespeicherte Einstellungen: `M92`, `M203`, `M201`, `M204`, `M205`, `M206`, `M218`, `M420`, Bettkarte `G29 W`, `M301`, `M851`, `M900` |
+| `M420 V` | Bettkarte 5 × 5 und unterteilt 13 × 13, „Bed Leveling ON“, „Fade Height OFF“ |
+| `M211` | Software-Endschalter und Grenzen |
+| `M119` | Endschalter, Sonden, Filamentsensoren |
+| `M105` | Temperaturen |
+| `M115` | Firmware und Fähigkeiten |
+| `M1005` | Firmware-, Paket- und Modulversionen, Achsen mit Länge und Steigung, Maschinengröße |
+| `M1006` | montierter Kopf; beim Laser auch Zustand, Leistung und **Fokushöhe** |
+| `M220`, `M221` | Vorschub- und Flussfaktor |
+| `M2000 S0` | Controller-Zustand und **alle Versätze auf einmal**: aktives Koordinatensystem, gespeichertes G54, `position_shift`, `home_offset`, `workspace_offset`, interne Position, Live-Z-Offset, Achsgrenzen |
+| `M31` | Druckzeit des laufenden Auftrags („Print time: 0s“ im Leerlauf) |
+
+`M20` (Dateiliste) kennt diese Firmware nicht: „Unknown command“. Die Dateien liegen beim Touchscreen, nicht beim
+Controller.
+
+Die Konsole in Luban (Workspace) schickt dieselben Befehle; `g` und `m` zeigen dort nur eine fest eingebaute Liste
+gängiger Befehle aus Luban selbst, keine Abfrage am Gerät.
+
+`M206` ohne Werte zeigt bei dieser Firmware die Position, nicht den gespeicherten Versatz; den zeigt nur `M503`.
+
+### Makros in Luban
+
+Luban bringt zehn Makros mit (gespeichert in `%USERPROFILE%\.snapmaker-luban.json`, Schlüssel `macros`):
+
+| Makro | Befehl | Wirkung |
+|---|---|---|
+| Restore Factory Defaults | `M502`, `M500` | **setzt alle Einstellungen auf Werkszustand und speichert**, auch `home_offset` und Bettkarte. Nicht ausführen. |
+| Controller Status (zweimal) | `M2000 S0` | lesend, siehe oben |
+| Booting Log | `M1999` | **startet den Controller neu** (`will reboot machine`), trotz des Namens. Nicht ausgeführt. |
+| Firmware Info | `M1005` | lesend |
+| Bed Leveling Data | `M420 V` | lesend |
+| Limit&Proximity Switch Status | `M119` | lesend |
+| Controller Settings | `M503` | lesend |
+| Toolhead Status | `M1006` | lesend |
+| Origin Info | `M1007` | lesend |
+
+### Firmware-Stand
+
+Am Gerät: Controller `SM2-4.7.2`, alle Module `v1.14.6`. Das ist aktuell, es gibt kein Update.
+
+Nicht verwechseln: Die Pakete `Snapmaker2_V1.x.x` im Snapmaker-Forum zählen die Gesamt-Firmware (Touchscreen
+samt Controller). Das letzte, `V1.21.0` (2026), ändert laut Changelog nur den Touchscreen (Direktverbindung zu
+Snapmaker Orca, „Repeat Job“); der Controller bleibt `4.7.2`. Die Tags bis `v5.2.1` im GitHub-Repository des
+Controllers und die Beta `V2.4.0` mit Schwingungsausgleich (FT-Motion) sind keine offiziellen Versionen.
+
+## Anhang: Rohdaten vom 2026-12-22 (Druckkopf, gehomt)
+
+`GET /api/v1/status`:
+
+```json
+{"status":"IDLE","x":-19,"y":354,"z":326.354,"homed":true,"offsetX":0,"offsetY":0,"offsetZ":0,
+ "toolHead":"TOOLHEAD_3DPRINTING_1","nozzleTemperature":200,"nozzleTargetTemperature":200,
+ "heatedBedTemperature":19,"heatedBedTargetTemperature":0,"isFilamentOut":false,"workSpeed":3000,
+ "printStatus":"Idle","moduleList":{"enclosure":true,"rotaryModule":false,"emergencyStopButton":false,
+ "airPurifier":false},"isEnclosureDoorOpen":false,"doorSwitchCount":0}
+```
+
+`M1005`:
+
+```
+Marlin SM2-4.7.2
+Compiled: Jun  3 2024, 17:42:45
+PACKAGE: Snapmaker_V4.7.2
+Module Ver: 7 Module, alle v1.14.6
+linear_tmc X1 length: 356 mm, lead: 20 mm
+linear_tmc Y1 length: 356 mm, lead: 20 mm
+linear_tmc Z1 length: 356 mm, lead: 8 mm
+linear_tmc Y2 length: 356 mm, lead: 20 mm
+linear_tmc Z2 length: 356 mm, lead: 8 mm
+Machine Size: L
+```
+
+`M115` (Auszug):
+
+```
+FIRMWARE_NAME:Marlin SM2-4.7.2 (Github) SOURCE_CODE_URL:https://github.com/whimsycwd/SnapmakerMarlin
+PROTOCOL_VERSION:1.0 MACHINE_TYPE:GD32F305VGT6 EXTRUDER_COUNT:2
+Cap:EEPROM:1  Cap:AUTOREPORT_TEMP:1  Cap:PRINT_JOB:1  Cap:Z_PROBE:1  Cap:LEVELING_DATA:1  Cap:THERMAL_PROTECTION:1
+(übrige Fähigkeiten 0)
+```
+
+Die Adresse `whimsycwd/SnapmakerMarlin` in `M115` ist fest im offiziellen Quellcode eingetragen
+(`Snapmaker/Snapmaker2-Controller`, `Marlin/src/inc/Version.h`). Es ist also die Original-Firmware von Snapmaker.
+
+`M503`:
+
+```
+G21 ; (mm)
+M92 X160.00 Y160.00 Z400.00 B888.89 Current E212.21, BACKUP SINGLE E212.21, BACKUP DUAL E667.22
+M203 X100.00 Y100.00 Z40.00 E40.00
+M201 X1000.00 Y1000.00 Z500.00 E3000.00
+M204 P1000.00 R1100.00 T1000.00
+M205 B20000.00 S0.00 T0.00 P0.05 L3.00 C0.05 J0.02
+M206 X-19.00 Y-4.00 Z0.00
+M218 T1 X26.00 Y0.00 Z-1.500
+left_z_compensation: 1.00  right_z_compensation: 1.00
+M420 S1 Z0.00
+G29 W … (25 Punkte, siehe M420 V)
+M301 E0 P13.00 I0.10 D17.00
+M301 E1 P13.00 I0.10 D17.00
+M851 Z0.00
+M900 T0 K0.14
+M900 T1 K0.04
+```
+
+`M420 V` (5 × 5):
+
+```
+      0      1      2      3      4
+ 0 +7.422 +7.390 +7.356 +7.327 +7.320
+ 1 +7.610 +7.684 +7.736 +7.552 +7.421
+ 2 +7.754 +7.726 +7.580 +7.629 +7.507
+ 3 +7.694 +7.710 +7.624 +7.654 +7.525
+ 4 +7.606 +7.540 +7.529 +7.566 +7.564
+Bed Leveling ON, Fade Height OFF
+```
+
+`M2000 S0`:
+
+```
+systat: 1
+SC checksum error: 0
+Fault: 0x00000000, action ban: 0x0, power ban: 0x0
+Homing: 0xF, axes_known: 0xF
+active coordinate: -1
+coordinate 1: X: -102.50Y: -123.50Z: -41.73B: 0.00
+position_shift:   X: 0.00,   Y: 0.00,  Z: 0.00
+home_offset:      X: -19.00, Y: -4.00, Z: 0.00
+workspace_offset: X: -19.00, Y: -4.00, Z: 0.00
+cur position:     X: 0.00,   Y: 358.00, Z: 326.35
+```
+
+Die interne Position ist X/Y ohne `home_offset` (0 / 358), Z aber schon mit Bettkarte (326,35 statt 334 nach
+Schrittzähler): Die Bettkarte wirkt unterhalb der internen Position im Bewegungsplaner. Ein früher gespeichertes
+G54 (X −102,5 · Y −123,5 · Z −41,73) liegt noch im Speicher, ist aber nicht aktiv.
+
+`M211`:
+
+```
+Soft endstops: ON  Min: X-19.00 Y-4.00 Z0.00  Max: X339.00 Y354.00 Z334.00
+z home limited327.35
+```
+
+`M119`: alle Endschalter und Sonden `open`, `filament_extruder0` und `filament_extruder1` `TRIGGERED`.
+
+`M105`: `T:200.00 /200.00 B:18.52 /0.00 T0:200.00 /200.00 T1:0.00 /0.00 @:65 B@:0`
+
+Gehäuse und Module:
+
+```json
+{"isReady":true,"isDoorEnabled":false,"led":100,"fan":0}
+{"moduleList":[{"key":1,"moduleId":0,"status":true},{"key":2,"moduleId":512,"status":true},{"key":3,"moduleId":5,"status":true}]}
+{"moduleInfo":[{"key":1,"nozzleTemperature":200,"nozzleTargetTemperature":200,"isFilamentOut":false},
+ {"key":2,"heatedBedTemperature":19,"heatedBedTargetTemperature":0},
+ {"key":3,"isReady":true,"led":100,"fan":0,"isDoorEnabled":false,"isEnclosureDoorOpen":false,"doorSwitchCount":0}]}
+```
+
+## Offen
+
+- Dieselben Abfragen mit montiertem Laserkopf: `M1006` (Fokushöhe), Bettkarte aktiv?, `home_offset` je Kopf.
+- Kamera-Endpunkte erst mit Laserkopf.
+- Ob `M1010` (Gehäuse) ohne Werte den Zustand meldet: nicht geprüft.
