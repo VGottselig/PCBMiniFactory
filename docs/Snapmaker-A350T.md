@@ -400,8 +400,37 @@ die Aufnahmeposition und nimmt ein Bild auf. Antwort nach rund 14 s: `{"status":
   die aus dieser zweiten Reihe (0 … 10) bzw. der ersten (31, 64, 128, 192, 255).
 - Wie nach `G28` verwirft der Drucker danach die Sitzung („Machine is not connected yet“, `disconnect` → 401).
 
-Das alte Bettfoto ist deutlich schräg, das neue kaum; die Linsenverzeichnung bleibt. Luban entzerrt die Fotos mit der Kalibriermatrix
-(`set_10w_laser_camera_calibration_matrix`). Wie man die gespeicherte Matrix ausliest, ist noch offen.
+Das alte Bettfoto ist deutlich schräg, das neue kaum; die Linsenverzeichnung bleibt.
+
+### Kamera-Kalibrierung auslesen (getestet)
+
+`GET /api/request_10w_laser_camera_calibration` (mit Token) liest nur und bewegt nichts. Luban ruft es vor jeder
+Aufnahme auf (beim 1,6-W-Laser heißt es `request_camera_calibration`). Antwort, gespeichert als
+[kamera-kalibrierung.json](snapmaker/kamera-kalibrierung.json):
+
+```json
+{"points":[{"x":358,"y":508},{"x":649,"y":502},{"x":657,"y":775},{"x":365,"y":781}],
+ "corners":[{"x":122,"y":228},{"x":222,"y":228},{"x":222,"y":128},{"x":122,"y":128}]}
+```
+
+- Gespeichert ist also **keine Matrix**, sondern vier Punktpaare: `points` sind Pixel im Foto (1024 × 1280,
+  y nach unten), `corners` die zugehörigen Bettkoordinaten in mm. Das ist das 100 × 100-mm-Quadrat X 122 … 222,
+  Y 128 … 228, das bei der Kalibrierung gelasert wird. Auf dem neuen Foto liegt das gezeichnete Quadrat genau an
+  diesen Pixeln.
+- Der Name `set_10w_laser_camera_calibration_matrix?matrix=` stammt daher, dass Luban dieselben `points`/`corners`
+  als JSON zurückschreibt.
+- Daraus folgt die Homographie Pixel → mm (aus den vier Paaren gerechnet):
+
+  ```
+  [  0.345822  -0.007322    2.722275 ]
+  [ -0.007506  -0.366909  418.584661 ]
+  [  0.000001   0.000013    1        ]
+  ```
+
+  Maßstab rund 0,35 mm/px in X und 0,37 mm/px in Y. Bildecken: oben links ≈ (2,7 | 418,6), oben rechts
+  ≈ (356,3 | 410,7), unten rechts ≈ (341,4 | −57,4), unten links ≈ (−6,5 | −49,9); Bildmitte ≈ (173,6 | 178,4).
+  Gilt für die Höhe der Kalibrierung; die Linsenverzeichnung deckt sie nicht ab. Luban rechnet zusätzlich die
+  Materialdicke ein (`materialThickness`); wie genau, ist noch nicht nachgelesen.
 
 ## Auflagen (gemessen 2026-12-22)
 
@@ -415,5 +444,5 @@ Noch nicht ausgewertet; für Fokushöhe und Materialstärke relevant.
 ## Offen
 
 - Fokus: Warum `M1006` 31 und der Status 37,8 meldet, und wie beides mit der Laser-Auflage (12,86 mm) zusammenhängt.
-- Kalibriermatrix der Kamera auslesen.
+- Kamera: wie Luban die Materialdicke in die Entzerrung einrechnet; Genauigkeit der Homographie mit einem Testmuster prüfen.
 - Ob `M1010` (Gehäuse) ohne Werte den Zustand meldet: nicht geprüft.
