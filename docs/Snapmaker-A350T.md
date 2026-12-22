@@ -293,8 +293,127 @@ Gehäuse und Module:
  {"key":3,"isReady":true,"led":100,"fan":0,"isDoorEnabled":false,"isEnclosureDoorOpen":false,"doorSwitchCount":0}]}
 ```
 
+## 3. Mit Laserkopf (10 W, kalibriert)
+
+Ausgelesen 2026-12-22, gleiche Firmware. Kopf stand nach der Kalibrierung bei X 232 · Y 178 · Z 290, das ist die
+Position, an der Luban das Kamerafoto macht (`request_capture_photo?x=232&y=178&z=290`).
+
+### Was sich gegenüber dem Druckkopf ändert
+
+| | Druckkopf | Laserkopf |
+|---|---|---|
+| `headType` beim Verbinden | 1 | 4 |
+| `toolHead` im Status | `TOOLHEAD_3DPRINTING_1` | `TOOLHEAD_LASER_2` |
+| Modul-ID (`module_list`) | 0 | 14 |
+| `home_offset` (`M206`) | X −19 · Y −4 · Z 0 | X −19 · **Y −10** · Z 0 |
+| Bettkarte | an, 7,32 … 7,75 mm | **aus** (`M420 S0`), alle Punkte Platzhalter 50,000 |
+| Software-Endschalter (`M211`) | X −19 … 339 · Y −4 … 354 · Z 0 … 334 | X −19 … 326 · Y −10 … 347 · Z 0 … 334 |
+| „z home limited“ | 327,35 | 334,00 |
+| Sonden (`M119`) | alle `open` | `z_probe_proximity_switch`, beide Optokoppler `TRIGGERED` |
+
+Der `home_offset` ist also je Kopf gespeichert, die Firmware tauscht ihn beim Kopfwechsel.
+
+Ohne Bettkarte ist beim Laser **Anzeige-Z = Motor-Z**: Schrittzähler Z 116000 ÷ 400 = 290 mm, angezeigt 290.
+X und Y wie gehabt: Motor 251 / 188 (`M2000 S0` „cur position“), Anzeige 232 / 178 = Motor + `home_offset`.
+
+### Fokus
+
+| Quelle | Wert |
+|---|---|
+| `M1006` „Focus Height“ | 31 |
+| `/api/v1/status` `laserFocalLength` | 37,8 (37.79999923706055) |
+
+Luban nimmt `laserFocalLength` aus dem Status und fährt vor dem Start `G53` / `G0 Z<laserFocalLength + Materialdicke>`
+/ `G54`. Mit Bettkarte aus und `position_shift` = 0 ist das hier Motor-Z. Die Differenz 37,8 − 31 = 6,8 mm ist nicht
+geklärt (siehe Auflagen: Laser-Auflage 12,86 mm).
+
+### Weitere Werte
+
+- `M1006`: „10W LASER“, Zustand OFF, Leistung 20.
+- Status: `laserPower` 20, `laserCamera` true, `laser10WErrorState` 0, `workSpeed` 1500, Temperaturen fehlen.
+- `module_info`: `{"key":1,"laserPower":20,"laserCamera":true,"laser10WErrorState":0}`.
+- Gehäuse: `isDoorEnabled` jetzt **true** (Türschalter beim Laser aktiv), LED 100, Lüfter 0.
+- `M1005`: zusätzlich Modul `0x00E05AEE` mit `v1.13.19` (der Laserkopf), sonst wie beim Druckkopf.
+- `M1007`, `M2000 S0`: Nullpunkt-Versatz 0, kein Koordinatensystem aktiv, gespeichertes G54 unverändert
+  (X −102,5 · Y −123,5 · Z −41,73).
+
+### Kamera (lesend, getestet)
+
+Ohne Token-Pflicht laut Luban, hier mit Token aufgerufen; beide bewegen nichts und liefern ein gespeichertes Bild:
+
+| Aufruf | Antwort |
+|---|---|
+| `GET /api/get_camera_image?index=0` | JPEG 1024 × 1280, ein gespeichertes Bettfoto, laut User **alt** (nicht von der aktuellen Kalibrierung; die Kalibrierung überschreibt es also nicht): [kamera-letztes-bild.jpg](snapmaker/kamera-letztes-bild.jpg) |
+| `GET /api/v1/10w_laser_camera_calibration_photo` | JPEG 1024 × 1280, das Foto der Kamerakalibrierung (gelaserte Quadrat-Kontur auf Papier), **aktuell** von der Kalibrierung am 2026-12-22: [kamera-kalibrierung.jpg](snapmaker/kamera-kalibrierung.jpg) |
+
+### Kamera: neues Foto aufnehmen (getestet)
+
+`GET /api/request_capture_photo?index=0&x=232&y=178&z=290&feedRate=3000&photoQuality=0` (mit Token) fährt den Kopf an
+die Aufnahmeposition und nimmt ein Bild auf. Antwort nach rund 14 s: `{"status":true}`. Danach liefert
+`get_camera_image?index=0` das neue Bild (JPEG 1024 × 1280, rund 590 KB):
+[kamera-bett-2026-12-22.jpg](snapmaker/kamera-bett-2026-12-22.jpg).
+
+- Aufnahmeposition laut Luban (`LASER_10W_TAKE_PHOTO_POSITION`): A150 155/82/150, A250 186/130/230,
+  **A350 232/178/290**. Der 10-W-Laser macht ein einziges Bild.
+- `photoQuality` 0 … 255 ist die „Image Quality“ in Lubans Aufnahmedialog. Luban-Vorgabe: **10** für den 10-W-Laser,
+  31 für den 1,6-W-Laser (neun Bilder), sonst 255. Gemessen am 2026-12-22, gleiche Position, gleiches Motiv:
+
+  | `photoQuality` | Dateigröße | Dauer der Aufnahme |
+  |---|---|---|
+  | 0 | 588 KB | 14 s |
+  | 5 | 275 KB | 4,6 s |
+  | 10 | 131 KB | 3,4 s |
+  | 31 | 60 KB | 3,1 s |
+  | 64 | 589 KB | 14 s |
+  | 128 | 588 KB | 14 s |
+  | 192 | 588 KB | 14 s |
+  | 255 | 30 KB | 3,2 s |
+
+  Kleiner Wert = bessere Qualität (JPEG-Stufe). 64, 128 und 192 verhalten sich wie 0, 255 wie die schlechteste
+  Stufe: Vermutlich zählen nur die unteren 6 Bit (Wert modulo 64, also 0 … 63). Auflösung immer 1024 × 1280.
+  Sichtbar: 0 und 5 scharf, 10 leicht weicher, 31 und 255 deutlich blockig
+  ([vergleich.png](snapmaker/qualitaet/vergleich.png), Einzelbilder in `snapmaker/qualitaet/`).
+  Wiederholt (8 Aufnahmen hintereinander, Kopf bleibt stehen): 0 und 64 jedes Mal 13,9 … 14,4 s, 5 jedes Mal
+  4,3 … 4,6 s; Dateigröße schwankt nur um 0,1 %. Abholen mit `get_camera_image` dazu 2 … 2,4 s bei 0, 0,4 … 0,6 s
+  bei 5. Die Dauer hängt also an der Qualitätsstufe, nicht am ersten Aufruf oder an einer Fahrt.
+  Stufen 0 … 10 noch einmal mit gleichem Motiv (Klemmen auf dem Kalibrierpapier), Abstand zu Stufe 0 als PSNR
+  (Graustufen, ganzes Bild):
+
+  | Stufe | Größe | Aufnahme | PSNR zu 0 |
+  |---|---|---|---|
+  | 0 | 576 KB | 14,5 s | – |
+  | 1 | 502 KB | 10,0 s | 43,5 dB |
+  | 2 | 430 KB | 6,5 s | 43,6 dB |
+  | 3 | 368 KB | 5,3 s | 43,5 dB |
+  | 4 | 304 KB | 5,1 s | 43,7 dB |
+  | 5 | 269 KB | 4,3 s | 43,4 dB |
+  | 6 | 216 KB | 3,9 s | 43,2 dB |
+  | 7 | 192 KB | 4,3 s | 43,1 dB |
+  | 8 | 157 KB | 3,9 s | 42,7 dB |
+  | 10 | 129 KB | 3,4 s | 42,1 dB |
+
+  0 … 4 sind nicht dasselbe (Größe und Dauer fallen stetig), aber der Unterschied liegt im Bildrauschen zwischen
+  zwei Aufnahmen: 1 bis 5 sind gleich weit von 0 entfernt (≈ 43,5 dB), erst ab 6 wird es messbar schlechter,
+  und auch 10 verliert nur rund 1,4 dB. Im Ausschnitt ([vergleich-0-10.png](snapmaker/qualitaet/vergleich-0-10.png))
+  sind 0 bis 5 nicht zu unterscheiden, 8 und 10 zeigen leichte Blöcke.
+  **Empfehlung: Stufe 5** (rund 4,3 s + 0,5 s Abholen, 270 KB). Die Einzelbilder in `snapmaker/qualitaet/` sind
+  die aus dieser zweiten Reihe (0 … 10) bzw. der ersten (31, 64, 128, 192, 255).
+- Wie nach `G28` verwirft der Drucker danach die Sitzung („Machine is not connected yet“, `disconnect` → 401).
+
+Das alte Bettfoto ist deutlich schräg, das neue kaum; die Linsenverzeichnung bleibt. Luban entzerrt die Fotos mit der Kalibriermatrix
+(`set_10w_laser_camera_calibration_matrix`). Wie man die gespeicherte Matrix ausliest, ist noch offen.
+
+## Auflagen (gemessen 2026-12-22)
+
+| Auflage | Dicke | Bemerkung |
+|---|---|---|
+| Druckbett-Auflage (3D-Druck) | 1,8 mm | |
+| Laser-Auflage | 12,86 mm | theoretisch 12 mm: 8 mm Rippenunterlage + 4 mm Schiene, dazu Unterlegscheibe |
+
+Noch nicht ausgewertet; für Fokushöhe und Materialstärke relevant.
+
 ## Offen
 
-- Dieselben Abfragen mit montiertem Laserkopf: `M1006` (Fokushöhe), Bettkarte aktiv?, `home_offset` je Kopf.
-- Kamera-Endpunkte erst mit Laserkopf.
+- Fokus: Warum `M1006` 31 und der Status 37,8 meldet, und wie beides mit der Laser-Auflage (12,86 mm) zusammenhängt.
+- Kalibriermatrix der Kamera auslesen.
 - Ob `M1010` (Gehäuse) ohne Werte den Zustand meldet: nicht geprüft.
