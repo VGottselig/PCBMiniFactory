@@ -27,7 +27,7 @@ namespace PCBMiniFactory.Workflow
         public PasteSettings Paste { get; set; } = new PasteSettings();
         public OutlineSettings Outline { get; set; } = new OutlineSettings();
 
-        /// <summary>Ob ein Schritt gespeichert wird, nach <see cref="ProcessStep.Key"/>. Fehlt ein Eintrag, gilt die Vorgabe des Schritts.</summary>
+        /// <summary>Frühere Häkchen je Schritt. Ohne Wirkung, seit der gewählte Schritt gilt; die Eingaben des Nutzers bleiben in der Datei erhalten.</summary>
         public System.Collections.Generic.Dictionary<string, bool> EnabledSteps { get; set; } = new System.Collections.Generic.Dictionary<string, bool>();
 
         /// <summary>Die Einstellungen, die ein Schritt dieser Art verwendet.</summary>

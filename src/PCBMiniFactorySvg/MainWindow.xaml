@@ -41,43 +41,27 @@
         <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Viewbox Width="22" Height="22" Margin="2,0,8,0">
-                        <Canvas Width="24" Height="24">
-                            <Path Data="{x:Static local:Icons.Vector}" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        </Canvas>
-                    </Viewbox>
+                    <Image Source="{x:Static local:Icons.Vector}" Width="24" Height="24" Margin="2,0,8,0"/>
                     <TextBlock Text="PCBMiniFactory SVG" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
                     <Border Width="1" Background="{StaticResource LineBrush}" Margin="0,4,10,4"/>
                     <Button x:Name="NewButton" Style="{StaticResource ToolButton}" Click="New_Click" ToolTip="Leere Zeichnung anlegen (Strg+N)"
                             AutomationProperties.Name="Neu">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="{x:Static local:Icons.Vector}" Style="{StaticResource IconPath}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image Source="{x:Static local:Icons.New}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="Neu" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="OpenButton" Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="SVG-Grafik öffnen (Strg+O)"
                             AutomationProperties.Name="SVG öffnen …">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="{x:Static local:Icons.Open}" Style="{StaticResource IconPath}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image Source="{x:Static local:Icons.Open}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="SVG öffnen …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="SaveSvgButton" Style="{StaticResource ToolButton}" Click="SaveSvg_Click" ToolTip="Zeichnung als SVG speichern (Strg+S)"
                             AutomationProperties.Name="SVG speichern …">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="{x:Static local:Icons.Save}" Style="{StaticResource IconPath}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image Source="{x:Static local:Icons.Save}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="SVG speichern …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -85,36 +69,23 @@
                     <Button x:Name="PresetsButton" Style="{StaticResource ToolButton}" Click="Presets_Click" ToolTip="Vorlagen für Vorschub und Leistung bearbeiten"
                             AutomationProperties.Name="Vorlagen …">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="{x:Static local:Icons.Settings}" Style="{StaticResource IconPath}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image Source="{x:Static local:Icons.Presets}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="Vorlagen …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource ToolButton}" Click="MaterialTest_Click" ToolTip="Testmatrix für ein neues Material: Vorschub × Leistung (Gravieren) oder Vorschub × Durchgänge (Schneiden)"
                             AutomationProperties.Name="Materialtest …">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" Style="{StaticResource IconPath}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image Source="{x:Static local:Icons.MaterialTest}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="Materialtest …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Maschine" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock x:Name="MachineText" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <local:ConnectionBar x:Name="Connection" Margin="0,0,8,0"/>
                     <Button Style="{StaticResource ToolButton}" Click="Settings_Click" AutomationProperties.Name="Einstellungen …">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="18" Height="18" Margin="0,0,6,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="{x:Static local:Icons.Settings}" Style="{StaticResource IconPath}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image Source="{x:Static local:Icons.Settings}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="Einstellungen …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -133,15 +104,10 @@
                 <Button x:Name="OpenFolderButton" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Visibility="Collapsed" Click="OpenFolder_Click"
                         AutomationProperties.Name="Ordner öffnen">
                     <StackPanel Orientation="Horizontal">
-                        <Viewbox Width="16" Height="16" Margin="0,0,6,0">
-                            <Canvas Width="24" Height="24">
-                                <Path Data="{x:Static local:Icons.Folder}" Style="{StaticResource IconPath}"/>
-                            </Canvas>
-                        </Viewbox>
+                        <Image Source="{x:Static local:Icons.Folder}" Width="18" Height="18" Margin="0,0,6,0"/>
                         <TextBlock Text="Ordner öffnen" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <local:ConnectionBar x:Name="Connection" DockPanel.Dock="Right"/>
                 <ProgressBar x:Name="BusyBar" DockPanel.Dock="Right" Width="120" Height="4" IsIndeterminate="True" Margin="12,0" Visibility="Collapsed"/>
                 <TextBlock x:Name="StatusText" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
@@ -188,23 +154,27 @@
                             <Button x:Name="SaveAllButton" Style="{StaticResource PrimaryButton}" Click="SaveAll_Click" IsEnabled="False" Padding="14,8"
                                     AutomationProperties.Name="G-Code speichern …" ToolTip="Alle angehakten Schritte in ihrer Reihenfolge in eine Datei, bei Werkzeugwechsel eine je Werkzeug">
                                 <StackPanel Orientation="Horizontal">
-                                    <Viewbox Width="16" Height="16" Margin="0,0,8,0">
-                                        <Canvas Width="24" Height="24">
-                                            <Path Data="{x:Static local:Icons.Save}" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                        </Canvas>
-                                    </Viewbox>
+                                    <Image Source="{x:Static local:Icons.SaveLight}" Width="18" Height="18" Margin="0,0,8,0"/>
                                     <TextBlock Text="G-Code speichern …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="OctoPrintButton" Style="{StaticResource FlatButton}" Click="SendToOctoPrint_Click" Padding="14,6" Margin="0,6,0,0"
                                     Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveAllButton}"
                                     AutomationProperties.Name="An OctoPrint senden …" ToolTip="Alle angehakten Schritte an OctoPrint hochladen und auf Wunsch starten (Adresse und Schlüssel im Maschinenprofil)">
-                                <TextBlock x:Name="SendText" Text="An OctoPrint senden …"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="{x:Static local:Icons.Send}" Width="18" Height="18" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="SendText" Text="An OctoPrint senden …" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button x:Name="StartLaserButton" Style="{StaticResource FlatButton}" Click="StartLaser_Click" Padding="14,6" Margin="0,6,0,0"
                                     Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveAllButton}"
-                                    AutomationProperties.Name="Laser starten …" Content="Laser starten …"
-                                    ToolTip="Bei bekannter Materialstärke ohne Messung direkt starten. Vorher kommt eine Abfrage, auch für einen Probelauf mit kleiner Leistung."/>
+                                    AutomationProperties.Name="Laser starten …"
+                                    ToolTip="Bei bekannter Materialstärke ohne Messung direkt starten. Vorher kommt eine Abfrage, auch für einen Probelauf mit kleiner Leistung.">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="{x:Static local:Icons.Start}" Width="18" Height="18" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Laser starten …" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Border>
                     <ListBox x:Name="StepList" Style="{StaticResource StepList}" 
@@ -224,11 +194,7 @@
                                                   Visibility="{Binding CanBeDisabled, Converter={StaticResource BoolToVisibility}}"
                                                   AutomationProperties.Name="{Binding AutomationName}" ToolTip="Schritt beim Speichern berücksichtigen"/>
                                         
-                                        <Viewbox Grid.Column="2" Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Data="{Binding Icon}" Style="{StaticResource IconPath}"/>
-                                            </Canvas>
-                                        </Viewbox>
+                                        <Image Source="{Binding Icon}" Grid.Column="2" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"/>
                                         <StackPanel Grid.Column="3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="{Binding NumberText}" Foreground="{StaticResource MutedBrush}" Margin="0,0,4,0"/>
@@ -245,16 +211,8 @@
                                         </StackPanel>
                                         <Grid Grid.Column="4" VerticalAlignment="Center" Margin="6,0,0,0">
                                             <ProgressBar Width="28" Height="3" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
-                                            <Viewbox Width="16" Height="16" Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Error}">
-                                                <Canvas Width="24" Height="24">
-                                                    <Path Data="{x:Static local:Icons.Warning}" Stroke="#C42B1C" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                                </Canvas>
-                                            </Viewbox>
-                                            <Viewbox Width="16" Height="16" Visibility="{Binding IsSaved, Converter={StaticResource BoolToVisibility}}" ToolTip="Gespeichert">
-                                                <Canvas Width="24" Height="24">
-                                                    <Path Data="{x:Static local:Icons.Check}" Stroke="#2E7D32" StrokeThickness="2.2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                                </Canvas>
-                                            </Viewbox>
+                                            <Image Source="{x:Static local:Icons.Warning}" Width="18" Height="18" Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Error}"/>
+                                            <Image Source="{x:Static local:Icons.Check}" Width="18" Height="18" Visibility="{Binding IsSaved, Converter={StaticResource BoolToVisibility}}" ToolTip="Gespeichert"/>
                                         </Grid>
                                     </Grid>
                                 </StackPanel>
@@ -301,21 +259,10 @@
                                 AutomationProperties.Name="Form löschen" ToolTip="Ausgewählte Form löschen (Entf)"><TextBlock Text="Löschen"/></Button>
                         <Button x:Name="UndoButton" Style="{StaticResource ToolButton}" Click="Undo_Click" IsEnabled="False"
                                 AutomationProperties.Name="Rückgängig" ToolTip="Letzte Änderung an der Zeichnung zurücknehmen (Strg+Z)"><TextBlock Text="Rückgängig"/></Button>
-                        <Button x:Name="PhotoButton" Style="{StaticResource ToolButton}" Click="TakePhoto_Click" Visibility="Collapsed"
-                                AutomationProperties.Name="Bettfoto aufnehmen" ToolTip="Fotografiert das Bett und legt das Bild maßstäblich unter das Motiv, passend zur Oberfläche des Materials (Materialstärke rechts). Der Kopf fährt dazu sofort nach oben über das Bett, der Laser bleibt aus."><TextBlock Text="Bettfoto"/></Button>
-                        <RadioButton x:Name="MeasureTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked" Visibility="Collapsed"
-                                     AutomationProperties.Name="Dicke messen" ToolTip="Danach den Messpunkt in der Vorschau anklicken: Der Kopf fährt sofort hin, misst die Materialstärke und trägt sie ein. Esc bricht ab."><TextBlock Text="Dicke messen"/></RadioButton>
-                        <RadioButton x:Name="DetailTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked" Visibility="Collapsed"
-                                     AutomationProperties.Name="Detailfoto" ToolTip="Danach die Stelle in der Vorschau anklicken: Die Kamera fährt sofort dicht darüber (etwa 9 cm über dem Material, nichts Hohes auf dem Bett lassen) und legt ein feineres Bild von rund 13 × 17 cm über das Bettfoto. Der Laser bleibt aus. Esc bricht ab."><TextBlock Text="Detailfoto"/></RadioButton>
-                        <Button x:Name="CalibrateButton" Style="{StaticResource ToolButton}" Click="Calibrate_Click" Visibility="Collapsed"
-                                AutomationProperties.Name="Kamera kalibrieren …" ToolTip="Lasert ein Gitter auf Papier und misst daran, wie genau das Bettfoto liegt. Vorher kommt eine Abfrage. Die Kalibrierung im Gerät bleibt unverändert."><TextBlock Text="Kamera kalibrieren …"/></Button>
-                        <CheckBox x:Name="PhotoCheck" Content="Foto" IsChecked="True" VerticalAlignment="Center" Margin="6,0,4,0" Click="PhotoCheck_Click" Visibility="Collapsed"
-                                  ToolTip="Fotos unter dem Motiv zeigen"/>
-                        <Slider x:Name="PhotoBrightness" Minimum="20" Maximum="100" Value="75" Width="90" SmallChange="5" LargeChange="10" VerticalAlignment="Center" Margin="4,0"
-                                ValueChanged="PhotoBrightness_Changed" Visibility="Collapsed" AutomationProperties.Name="Helligkeit der Fotos"
-                                ToolTip="Helligkeit der Fotos: dunkler, wenn Bahnen auf hellem Material schlecht zu sehen sind"/>
                     </WrapPanel>
                 </Border>
+                <!-- Fotos vom Bett: aufnehmen und anzeigen -->
+                <local:BedPhotoBar x:Name="Photos" DockPanel.Dock="Bottom" Margin="0,8,0,0"/>
                 <!-- Wiedergabe: Programm Bewegung für Bewegung abspielen -->
                 <Border x:Name="PlaybackBar" DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="10,6" CornerRadius="6"
                         Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Visibility="Collapsed">
@@ -343,41 +290,20 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="16,14,16,0">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
-                                <Canvas Width="24" Height="24">
-                                    <Path x:Name="DetailIcon" Style="{StaticResource IconPath}" Stroke="{StaticResource TextBrush}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image x:Name="DetailIcon" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center"/>
                             <TextBlock x:Name="DetailTitle" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </StackPanel>
                         <TextBlock x:Name="DetailSubtitle" Foreground="{StaticResource MutedBrush}" Margin="32,0,0,0" TextWrapping="Wrap"/>
                         <Border x:Name="InstructionBox" Background="#F4F6F8" CornerRadius="4" Padding="10,8" Margin="0,12,0,4">
                             <DockPanel>
-                                <Viewbox DockPanel.Dock="Left" Width="16" Height="16" Margin="0,1,8,0" VerticalAlignment="Top">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Data="{x:Static local:Icons.Info}" Style="{StaticResource IconPath}"/>
-                                    </Canvas>
-                                </Viewbox>
+                                <Image Source="{x:Static local:Icons.Info}" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,1,8,0" VerticalAlignment="Top"/>
                                 <TextBlock x:Name="InstructionText" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" FontSize="12.5"/>
                             </DockPanel>
                         </Border>
                         <TextBlock x:Name="SharedHint" Foreground="{StaticResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,12">
-                        <StackPanel>
-                            <TextBlock x:Name="DetailStats" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                            <Button x:Name="SaveStepButton" Style="{StaticResource FlatButton}" Click="SaveStep_Click" IsEnabled="False" Padding="14,8"
-                                    AutomationProperties.Name="Nur diesen Schritt speichern …">
-                                <StackPanel Orientation="Horizontal">
-                                    <Viewbox Width="16" Height="16" Margin="0,0,8,0">
-                                        <Canvas Width="24" Height="24">
-                                            <Path Data="{x:Static local:Icons.Save}" Style="{StaticResource IconPath}"/>
-                                        </Canvas>
-                                    </Viewbox>
-                                    <TextBlock Text="Nur diesen Schritt speichern …" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
+                        <TextBlock x:Name="DetailStats" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
                     </Border>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <ContentControl x:Name="FormHost" Margin="16,12,16,12" Focusable="False"/>

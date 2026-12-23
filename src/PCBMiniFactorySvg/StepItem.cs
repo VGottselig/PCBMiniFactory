@@ -48,14 +48,14 @@ namespace PCBMiniFactorySvg
 
         public string Title => Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
 
-        public Geometry Icon => Operation switch
+        public ImageSource Icon => Operation switch
         {
             null => Icons.Vector,
-            SvgOperation.LaserFill => Icons.Hatch,
-            SvgOperation.LaserLines => Icons.Laser,
-            SvgOperation.MillEngrave => Icons.Silk,
-            SvgOperation.MillPocket => Icons.Pocket,
-            _ => Icons.Outline,
+            SvgOperation.LaserFill => Icons.LaserFill,
+            SvgOperation.LaserLines => Icons.LaserLines,
+            SvgOperation.MillEngrave => Icons.MillEngrave,
+            SvgOperation.MillPocket => Icons.MillPocket,
+            _ => Icons.CutOut,
         };
 
         /// <summary>Farbe der Bahnen in der Vorschau.</summary>

@@ -28,12 +28,11 @@ namespace PCBMiniFactory.Workflow
     /// <summary>Ein Bearbeitungsschritt, der ein eigenes G-Code-Programm ergibt.</summary>
     public sealed class ProcessStep
     {
-        internal ProcessStep(int number, StepKind kind, BoardSide side, bool enabled)
+        internal ProcessStep(int number, StepKind kind, BoardSide side)
         {
             Number = number;
             Kind = kind;
             Side = side;
-            Enabled = enabled;
         }
 
         /// <summary>Reihenfolge an der Platine ab 1; 0 bei der Vorbereitung.</summary>
@@ -42,8 +41,6 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>Welche Seite oben liegt. Bei <see cref="BoardSide.Bottom"/> wird an der Stiftachse gespiegelt.</summary>
         public BoardSide Side { get; }
-
-        public bool Enabled { get; set; }
 
         /// <summary>Kennung zum Merken von Einstellungen je Schritt, z. B. „Copper_Top“.</summary>
         public string Key => Kind + "_" + Side;
@@ -56,6 +53,10 @@ namespace PCBMiniFactory.Workflow
 
         public Tool ToolFor(ProcessSettings settings) =>
             Kind == StepKind.SolderMask && settings?.Mask.Mode == MaskMode.ScrapeOpenings ? Tool.Spindle : Tool;
+
+        /// <summary>Stärke dessen, was unter dem Werkzeug liegt, in mm: bei der Schablone die Folie, sonst die Platine.</summary>
+        public double MaterialHeightFor(ProcessSettings settings) =>
+            Kind == StepKind.PasteStencil ? settings.Paste.FoilThickness : settings.Job.MaterialHeight;
 
         public string Title => Kind switch
         {
@@ -223,16 +224,13 @@ namespace PCBMiniFactory.Workflow
             settings ??= new ProcessSettings();
             var steps = new List<ProcessStep>();
             int number = 0;
-            void Add(StepKind kind, BoardSide side, bool enabled = true, bool preparation = false)
+            void Add(StepKind kind, BoardSide side, bool preparation = false)
             {
-                var step = new ProcessStep(preparation ? 0 : ++number, kind, side, enabled);
-                // Gemerkte Auswahl des Anwenders geht vor.
-                if (settings.EnabledSteps.TryGetValue(step.Key, out bool remembered)) step.Enabled = remembered;
-                steps.Add(step);
+                steps.Add(new ProcessStep(preparation ? 0 : ++number, kind, side));
             }
 
-            Add(StepKind.TableHoles, BoardSide.Both, enabled: false, preparation: true);
-            Add(StepKind.BlankHoles, BoardSide.Both, enabled: false, preparation: true);
+            Add(StepKind.TableHoles, BoardSide.Both, preparation: true);
+            Add(StepKind.BlankHoles, BoardSide.Both, preparation: true);
 
             foreach (var (kind, layer) in new[] { (StepKind.Copper, LayerKind.Copper), (StepKind.SolderMask, LayerKind.SolderMask), (StepKind.Silk, LayerKind.Silk) })
             {
@@ -247,7 +245,7 @@ namespace PCBMiniFactory.Workflow
             {
                 if (board.HasLayer(LayerKind.Paste, side)) Add(StepKind.PasteStencil, side);
             }
-            if (!board.Bounds.IsEmpty) Add(StepKind.Outline, BoardSide.Both, enabled: false);
+            if (!board.Bounds.IsEmpty) Add(StepKind.Outline, BoardSide.Both);
             return new ProcessPlan(board, settings, pins, steps);
         }
 

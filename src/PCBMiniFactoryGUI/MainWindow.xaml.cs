@@ -46,6 +46,11 @@ namespace PCBMiniFactoryGUI
             InitializeComponent();
             ((System.Windows.Data.CollectionViewSource)Resources["GroupedSteps"]).Source = _items;
             Preview.EmptyText = "Gerber-ZIP oder Gerber-Ordner hierher ziehen\noder oben „Gerber öffnen …“ wählen";
+            Photos.Attach(this, Preview, Connection, () => Profile, () => _settings.Job.MaterialHeight);
+            Photos.StatusChanged += SetStatus;
+            Photos.BusyChanged += SetBusy;
+            Photos.PickChanged += () => Preview.EditMode = Photos.PicksPoint;
+            Photos.ThicknessMeasured += OnThicknessMeasured;
             RestoreWindow();
             Closing += (s, e) =>
             {
@@ -116,11 +121,12 @@ namespace PCBMiniFactoryGUI
 
         private void UpdateMachineText()
         {
-            MachineText.Text = Profile.Name;
             if (OctoPrintButton != null)
             {
                 OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
                 SendText.Text = OctoPrintSender.Caption(Profile) + " …";
+                StartLaserButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
+                if (!MachineConnections.IsDirect(Profile)) Photos.Clear();
                 Connection.SetProfile(Profile);
             }
             Title = (_board != null && _board.Name.Length > 0 ? _board.Name + " – " : "") + "PCBMiniFactory";
@@ -219,10 +225,13 @@ namespace PCBMiniFactoryGUI
 
             _board = board;
             _boardPath = path;
+            bool reopened = string.Equals(path, _ui.LastBoard, StringComparison.OrdinalIgnoreCase);
             _ui.LastBoard = path;
             _ui.TrySave(UiStatePath);
-            // Den gewählten Rohling behalten, solange die Platine darauf passt.
-            if (!ProcessPlan.KeepOrChooseBlank(board, _settings, _pins) && _pins.Find(_settings.Job.Blank) == null && _pins.Blanks.Count > 0)
+            // Den gewählten Rohling behalten, solange die Platine darauf passt. Bei derselben Platine wie zuletzt bleibt auch
+            // eine Lage neben dem Rohling, wie der Nutzer sie hinterlassen hat; „Platine und Lage“ warnt dann nur.
+            if (!(reopened && _pins.Find(_settings.Job.Blank) != null)
+                && !ProcessPlan.KeepOrChooseBlank(board, _settings, _pins) && _pins.Find(_settings.Job.Blank) == null && _pins.Blanks.Count > 0)
                 _settings.Job.Blank = _pins.Blanks.OrderByDescending(x => x.Width * x.Length).First().Name;
             SaveSettings();
             _plan = ProcessPlan.Create(board, _settings, _pins);
@@ -232,19 +241,7 @@ namespace PCBMiniFactoryGUI
             _items.Clear();
             _computeVersion.Clear();
             _items.Add(StepItem.Overview());
-            foreach (var step in _plan.Steps)
-            {
-                var item = StepItem.For(step);
-                item.PropertyChanged += (s, e) =>
-                {
-                    if (e.PropertyName != nameof(StepItem.Enabled)) return;
-                    _settings.EnabledSteps[item.Step.Key] = item.Enabled;
-                    SaveSettings();
-                    if (item.Enabled && item.Output == null && !item.IsBusy) Recompute(new[] { item });
-                    UpdateTotals();
-                };
-                _items.Add(item);
-            }
+            foreach (var step in _plan.Steps) _items.Add(StepItem.For(step));
 
             BoardName.Text = board.Name;
             UpdateBoardInfo();
@@ -290,6 +287,7 @@ namespace PCBMiniFactoryGUI
                 }
             }
             if (_ui.Maximized) WindowState = WindowState.Maximized;
+            Photos.Brightness = _ui.PhotoBrightness ?? 75;
         }
 
         private void SaveWindow()
@@ -300,6 +298,7 @@ namespace PCBMiniFactoryGUI
             _ui.Width = bounds.Width;
             _ui.Height = bounds.Height;
             _ui.Maximized = WindowState == WindowState.Maximized;
+            _ui.PhotoBrightness = Photos.Brightness;
             _ui.TrySave(UiStatePath);
         }
         // ---------- Berechnung ----------
@@ -314,15 +313,15 @@ namespace PCBMiniFactoryGUI
             var profile = Profile;
             foreach (var item in items.ToList())
             {
-                if (!item.Enabled && !ReferenceEquals(StepList.SelectedItem, item))
+                if (item.Step.IsPreparation && !ReferenceEquals(StepList.SelectedItem, item))
                 {
-                    // Abgewählte Schritte erst rechnen, wenn sie angeklickt oder wieder angehakt werden.
+                    // Die Vorbereitung ist nur selten dran, deshalb erst beim Anklicken rechnen.
                     _computeVersion[item] = (_computeVersion.TryGetValue(item, out int v) ? v : 0) + 1;
                     item.Output = null;
                     item.GCode = null;
                     item.Error = null;
                     item.IsBusy = false;
-                    item.Summary = "abgewählt – wird beim Anklicken berechnet";
+                    item.Summary = "wird beim Anklicken berechnet";
                     continue;
                 }
                 var step = plan.Steps.Single(s => s.Kind == item.Step.Kind && s.Side == item.Step.Side);
@@ -381,22 +380,53 @@ namespace PCBMiniFactoryGUI
                 ShowDetail(item, keepView: true);
         }
 
+        // Bleibt stehen, bis das Neuberechnen mit der gemessenen Stärke fertig ist.
+        private string _measureResult;
+
+        private void OnThicknessMeasured(double thickness, string result)
+        {
+            _settings.Job.MaterialHeight = thickness;
+            if (_board != null) _measureResult = result;
+            SaveSettings();
+            RecomputeAll();
+            UpdateBoardInfo();
+            if (StepList.SelectedItem is StepItem item)
+            {
+                if (item.IsOverview) FormHost.Tag = null;
+                ShowDetail(item, keepView: true);
+            }
+        }
+
         private void UpdateBusy()
         {
             bool busy = _items.Any(i => i.IsBusy);
             SetBusy(busy);
             if (!busy && _board != null)
-                SetStatus(_lastSaveFolder != null ? StatusText.Text : "Fertig berechnet in " + _computeTime.Elapsed.TotalSeconds.ToString("0.0", De) + " s.");
+            {
+                SetStatus(_measureResult ?? (_lastSaveFolder != null ? StatusText.Text : "Fertig berechnet in " + _computeTime.Elapsed.TotalSeconds.ToString("0.0", De) + " s."));
+                _measureResult = null;
+            }
             else if (busy) SetStatus("Berechne Werkzeugwege …");
         }
 
         private void UpdateTotals()
         {
-            var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
-            double seconds = active.Where(i => i.GCode != null).Sum(i => i.GCode.Statistics.EstimatedSeconds);
-            TotalText.Text = active.Count + (active.Count == 1 ? " Schritt aktiv" : " Schritte aktiv")
-                + (seconds > 0 ? " · zusammen " + Duration(seconds) : "");
+            bool Ready(StepItem i) => i?.IsOverview == false && i.GCode != null && !i.IsBusy && !i.HasError;
+            var item = StepList.SelectedItem as StepItem;
+            SaveStepButton.IsEnabled = Ready(item);
+            StartLaserButton.IsEnabled = Ready(item) && item.Output.Tool == Tool.Laser;
+            if (item?.IsOverview == false)
+            {
+                TotalText.Text = "Gewählt: " + item.Title + (Ready(item) ? " · " + Duration(item.GCode.Statistics.EstimatedSeconds) : "");
+                return;
+            }
+            var steps = BoardSteps();
+            double seconds = steps.Where(i => i.GCode != null).Sum(i => i.GCode.Statistics.EstimatedSeconds);
+            TotalText.Text = steps.Count + " Schritte" + (seconds > 0 ? " · zusammen " + Duration(seconds) : "") + "\nZum Speichern oder Starten einen Schritt wählen.";
         }
+
+        /// <summary>Die nummerierten Schritte der Platine, ohne die Vorbereitung.</summary>
+        private List<StepItem> BoardSteps() => _items.Where(i => !i.IsOverview && !i.Step.IsPreparation).ToList();
 
         private static string Duration(double seconds)
         {
@@ -410,8 +440,10 @@ namespace PCBMiniFactoryGUI
         private void StepList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
             var item = StepList.SelectedItem as StepItem;
+            Photos.CancelPick();
             if (item != null && !item.IsOverview && item.Output == null && !item.IsBusy && !item.HasError)
                 Recompute(new[] { item });
+            UpdateTotals();
             ShowDetail(item);
         }
 
@@ -421,19 +453,18 @@ namespace PCBMiniFactoryGUI
             {
                 DetailTitle.Text = _board == null ? "Willkommen" : "";
                 DetailSubtitle.Text = _board == null ? "Zum Start eine Platine öffnen." : "";
-                DetailIcon.Data = Icons.Board;
+                DetailIcon.Source = Icons.Board;
                 InstructionText.Text = "Gerber-Daten öffnen: als ZIP, als Ordner oder per Ziehen und Ablegen auf das Fenster. "
                     + "Die Schritte werden aus den vorhandenen Lagen erstellt; bei doppelseitigen Platinen kommen Passlöcher zum Wenden dazu.";
                 FormHost.Content = null;
                 SharedHint.Visibility = Visibility.Collapsed;
                 DetailStats.Text = "";
-                SaveStepButton.IsEnabled = false;
                 if (!keepView) { Preview.ClearLayers(); Preview.ZoomToFit(Bounds2D.Empty); }
                 return;
             }
 
             DetailTitle.Text = item.Title;
-            DetailIcon.Data = item.Icon;
+            DetailIcon.Source = item.Icon;
             InstructionText.Text = item.Instructions(_settings);
 
             if (item.IsOverview)
@@ -448,7 +479,6 @@ namespace PCBMiniFactoryGUI
                     var (w, l) = _pins.UsableSize(placement.Blank);
                     DetailStats.Text = "Passt. Nutzbar auf " + placement.Blank + ": " + w.ToString("0.0", De) + " × " + l.ToString("0.0", De) + " mm";
                 }
-                SaveStepButton.IsEnabled = false;
             }
             else
             {
@@ -459,7 +489,6 @@ namespace PCBMiniFactoryGUI
                 SharedHint.Text = "Diese Einstellungen gelten für Ober- und Unterseite.";
                 SharedHint.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
                 DetailStats.Text = Stats(item);
-                SaveStepButton.IsEnabled = item.GCode != null && !item.IsBusy;
             }
 
             if (!keepView || FormHost.Tag != (object)item)
@@ -468,6 +497,8 @@ namespace PCBMiniFactoryGUI
                 var choices = new Dictionary<string, IReadOnlyList<string>> { [nameof(JobSettings.Blank)] = _pins.Blanks.Select(x => x.Name).ToList() };
                 var form = new PropertyForm(target, choices);
                 form.Changed += (s, e) => OnSettingsChanged(item);
+                // Der Messwert landet in diesem Feld, deshalb sitzt der Knopf daneben.
+                if (item.IsOverview) form.SetAction(nameof(JobSettings.MaterialHeight), Photos.MeasureButton);
                 FormHost.Content = form;
                 FormHost.Tag = item;
             }
@@ -761,6 +792,7 @@ namespace PCBMiniFactoryGUI
             }
         }
 
+        /// <summary>Je Schritt der Platine eine Datei. Schritte mit Fehler bleiben aus und werden genannt.</summary>
         private void SaveAll_Click(object sender, RoutedEventArgs e)
         {
             if (_items.Any(i => i.IsBusy))
@@ -768,14 +800,10 @@ namespace PCBMiniFactoryGUI
                 MessageBox.Show(this, "Die Werkzeugwege werden noch berechnet. Bitte kurz warten.", "Speichern", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
-            var failed = active.Where(i => i.HasError).ToList();
-            if (failed.Count > 0)
-            {
-                MessageBox.Show(this, "Diese Schritte haben Fehler:\n" + string.Join("\n", failed.Select(i => i.Step + ": " + i.Error)),
-                    "Speichern", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+            var steps = BoardSteps();
+            var failed = steps.Where(i => i.HasError).ToList();
+            if (failed.Count > 0 && MessageBox.Show(this, "Diese Schritte haben Fehler und werden nicht gespeichert:\n" + string.Join("\n", failed.Select(i => i.Step + ": " + i.Error))
+                + "\n\nDie übrigen trotzdem speichern?", "Speichern", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
             var dialog = new OpenFolderDialog { Title = "Ordner für den G-Code wählen" };
             string folder = _lastSaveFolder ?? DefaultOutputFolder();
             try { Directory.CreateDirectory(folder); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
@@ -785,7 +813,7 @@ namespace PCBMiniFactoryGUI
             var written = new List<string>();
             try
             {
-                foreach (var item in active.Where(i => i.GCode != null))
+                foreach (var item in steps.Where(i => i.GCode != null && !i.HasError))
                 {
                     string path = Path.Combine(dialog.FolderName, item.Step.FileStem + item.GCode.Extension);
                     item.GCode.SaveTo(path);
@@ -804,37 +832,25 @@ namespace PCBMiniFactoryGUI
             SetStatus(written.Count + " Dateien gespeichert in " + dialog.FolderName + ": " + string.Join(", ", written));
         }
 
-        /// <summary>
-        /// Alle aktiven Schritte in ihrer Reihenfolge an OctoPrint, je Schritt eine Datei wie beim Speichern.
-        /// Gestartet wird höchstens der erste; die übrigen startest du nach dem Umrüsten in OctoPrint.
-        /// </summary>
+        /// <summary>Den gewählten Schritt hochladen. Die übrigen kommen dran, wenn umgelegt, geätzt oder das Werkzeug gewechselt ist.</summary>
         private async void SendToOctoPrint_Click(object sender, RoutedEventArgs e)
         {
-            if (_items.Any(i => i.IsBusy))
-            {
-                MessageBox.Show(this, "Die Werkzeugwege werden noch berechnet. Bitte kurz warten.", OctoPrintSender.Caption(Profile), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
-            var failed = active.Where(i => i.HasError).ToList();
-            if (failed.Count > 0)
-            {
-                MessageBox.Show(this, "Diese Schritte haben Fehler:\n" + string.Join("\n", failed.Select(i => i.Step + ": " + i.Error)),
-                    OctoPrintSender.Caption(Profile), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            var programs = active.Where(i => i.GCode != null).Select(i =>
-            {
-                var gcode = i.GCode;
-                return new OctoPrintProgram(i.Step.FileStem + gcode.Extension, i.Output?.Tool ?? i.Step.Tool, () => gcode);
-            }).ToList();
-            if (programs.Count == 0)
-            {
-                MessageBox.Show(this, "Kein aktiver Schritt hat G-Code.", OctoPrintSender.Caption(Profile), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            string result = await OctoPrintSender.SendAsync(this, Profile, programs, SetStatus, SetBusy, Connection.Connection);
+            if (!(StepList.SelectedItem is StepItem item) || item.IsOverview || item.IsBusy || item.GCode == null) return;
+            var gcode = item.GCode;
+            var program = new OctoPrintProgram(item.Step.FileStem + gcode.Extension, item.Output.Tool, () => gcode);
+            string result = await OctoPrintSender.SendAsync(this, Profile, new[] { program }, SetStatus, SetBusy, Connection.Connection);
             if (result != null) SetStatus(result);
+        }
+
+        /// <summary>Den gewählten Laserschritt bei bekannter Materialstärke direkt starten.</summary>
+        private async void StartLaser_Click(object sender, RoutedEventArgs e)
+        {
+            // Eine eben geänderte Einstellung rechnet noch: nicht mit den alten Bahnen starten.
+            if (!(StepList.SelectedItem is StepItem item) || item.IsOverview || item.IsBusy || item.GCode == null || item.Output.Tool != Tool.Laser) return;
+            var (step, output) = (item.Step, item.Output);
+            string note = step.Kind == StepKind.PasteStencil ? "Auf dem Bett muss die Folie für die Schablone liegen."
+                : "Auf den Passstiften muss der Rohling liegen, die " + (step.Side == BoardSide.Bottom ? "Unterseite" : "Oberseite") + " der Platine nach oben.";
+            await LaserStarter.RunAsync(this, Connection, Photos, Profile, step.FileStem, step.MaterialHeightFor(_settings), output.BuildGCode, SetStatus, note);
         }
 
         private static void TryRemoveEmpty(string created, string chosen)

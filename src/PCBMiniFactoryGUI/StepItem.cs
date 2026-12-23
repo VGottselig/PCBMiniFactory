@@ -16,7 +16,7 @@ namespace PCBMiniFactoryGUI
         private string _error;
         private bool _isSaved;
 
-        private StepItem(ProcessStep step, string title, string group, Geometry icon, Color color)
+        private StepItem(ProcessStep step, string title, string group, ImageSource icon, Color color)
         {
             Step = step;
             Title = title;
@@ -59,12 +59,10 @@ namespace PCBMiniFactoryGUI
         /// <summary>Überschrift der Gruppe in der Liste, leer bei der Übersicht.</summary>
         public string Group { get; }
 
-        public Geometry Icon { get; }
+        public ImageSource Icon { get; }
         public string NumberText { get; }
         public Color Color { get; }
         public SolidColorBrush Brush { get; }
-
-        public string AutomationName => Step?.ToString() ?? Title;
 
         public string SideText => Step?.SideText ?? "";
         public bool HasSide => SideText.Length > 0;
@@ -75,19 +73,6 @@ namespace PCBMiniFactoryGUI
             Tool tool = Output?.Tool ?? Step.ToolFor(settings);
             if (tool == Tool.Laser) return "Laser";
             return Step.Kind is StepKind.Outline or StepKind.SolderMask ? "Fräser" : "Bohrer";
-        }
-
-        public bool CanBeDisabled => Step != null;
-
-        public bool Enabled
-        {
-            get => Step?.Enabled ?? true;
-            set
-            {
-                if (Step == null || Step.Enabled == value) return;
-                Step.Enabled = value;
-                OnChanged();
-            }
         }
 
         public StepOutput Output { get; set; }

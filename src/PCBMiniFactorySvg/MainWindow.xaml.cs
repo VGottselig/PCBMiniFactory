@@ -44,6 +44,11 @@ namespace PCBMiniFactorySvg
         public MainWindow()
         {
             InitializeComponent();
+            Photos.Attach(this, Preview, Connection, () => Profile, () => _settings.Placement.MaterialHeight);
+            Photos.StatusChanged += SetStatus;
+            Photos.BusyChanged += SetBusy;
+            Photos.PickChanged += OnPickChanged;
+            Photos.ThicknessMeasured += OnThicknessMeasured;
             StepList.ItemsSource = _items;
             Preview.EmptyText = "SVG-Datei hierher ziehen\noder oben „SVG öffnen …“ wählen\noder mit „Neu“ selbst zeichnen";
             InitEditor();
@@ -63,7 +68,6 @@ namespace PCBMiniFactorySvg
             // Erst wenn wirklich geschlossen wird, sonst bliebe der Drucker für andere belegt.
             Closed += (s, e) => Connection.Shutdown();
             Connection.HeadMoved += position => Preview.HeadPosition = position;
-            Connection.OriginChanged += origin => { _bedOrigin = origin; if (!_machineBusy) ShowBedPhoto(); ShowLimits(); };
             OpenMachines();
             CreateItems();
             ShowDetail(null);
@@ -238,7 +242,6 @@ namespace PCBMiniFactorySvg
 
         private void UpdateMachineText()
         {
-            MachineText.Text = Profile.Name;
             UpdateOctoPrintButton();
             Title = (_drawing != null && _drawing.Name.Length > 0 ? _drawing.Name + " – " : "") + "PCBMiniFactory SVG";
         }
@@ -380,9 +383,7 @@ namespace PCBMiniFactorySvg
                 }
             }
             if (_ui.Maximized) WindowState = WindowState.Maximized;
-            PhotoBrightness.Value = Math.Clamp(_ui.PhotoBrightness ?? 75, PhotoBrightness.Minimum, PhotoBrightness.Maximum);
-            // Der Startwert aus dem XAML löst das Ereignis aus, bevor es die Vorschau gibt.
-            Preview.BackgroundBrightness = PhotoBrightness.Value / 100;
+            Photos.Brightness = _ui.PhotoBrightness ?? 75;
         }
 
         private void SaveWindow()
@@ -393,6 +394,7 @@ namespace PCBMiniFactorySvg
             _ui.Width = bounds.Width;
             _ui.Height = bounds.Height;
             _ui.Maximized = WindowState == WindowState.Maximized;
+            _ui.PhotoBrightness = Photos.Brightness;
             _ui.TrySave(UiStatePath);
         }
 
@@ -511,6 +513,8 @@ namespace PCBMiniFactorySvg
         {
             var item = StepList.SelectedItem as StepItem;
             UpdateStepButtons();
+            // Gezielt wird nur in „Motiv und Lage“.
+            if (item?.IsOverview == false) Photos.CancelPick();
             if (item != null && !item.IsOverview && item.Output == null && !item.IsBusy && !item.HasError)
                 Recompute(new[] { item });
             ShowDetail(item);
@@ -531,17 +535,16 @@ namespace PCBMiniFactorySvg
             {
                 DetailTitle.Text = "Willkommen";
                 DetailSubtitle.Text = "Zum Start eine SVG-Grafik öffnen.";
-                DetailIcon.Data = Icons.Vector;
+                DetailIcon.Source = Icons.Vector;
                 InstructionText.Text = StepItem.Overview().Instructions;
                 FormHost.Content = null;
                 DetailStats.Text = "";
-                SaveStepButton.IsEnabled = false;
                 if (!keepView) { Preview.ClearLayers(); Preview.ZoomToFit(Bounds2D.Empty); }
                 return;
             }
 
             DetailTitle.Text = item.Title;
-            DetailIcon.Data = item.Icon;
+            DetailIcon.Source = item.Icon;
             InstructionText.Text = item.Instructions;
             if (item.IsOverview)
             {
@@ -549,13 +552,11 @@ namespace PCBMiniFactorySvg
                 var b = _drawing == null ? Bounds2D.Empty : Placed()?.Bounds ?? Bounds2D.Empty;
                 DetailStats.Text = b.IsEmpty ? "" : "X " + b.MinX.ToString("0.0", De) + " … " + b.MaxX.ToString("0.0", De)
                     + " · Y " + b.MinY.ToString("0.0", De) + " … " + b.MaxY.ToString("0.0", De) + " mm";
-                SaveStepButton.IsEnabled = false;
             }
             else
             {
                 DetailSubtitle.Text = "Schritt " + item.Number + " · " + item.ToolText + " · " + FileName(item);
                 DetailStats.Text = Stats(item);
-                SaveStepButton.IsEnabled = item.GCode != null && !item.IsBusy;
             }
 
             if (!keepView || FormHost.Tag != (object)item)
@@ -576,6 +577,8 @@ namespace PCBMiniFactorySvg
                 if (!Profile.CanChooseLaserPowerMode()) hidden.Add(nameof(SvgLaserLineSettings.ConstantPower));
                 var form = new PropertyForm(target, choices, hidden);
                 form.Changed += (s, e) => OnSettingsChanged(item);
+                // Der Messwert landet in diesem Feld, deshalb sitzt der Knopf daneben.
+                if (item.IsOverview) form.SetAction(nameof(SvgPlacementSettings.MaterialHeight), Photos.MeasureButton);
                 FormHost.Content = form;
                 FormHost.Tag = item;
             }
@@ -816,32 +819,6 @@ namespace PCBMiniFactorySvg
             _ui.TrySave(UiStatePath);
         }
 
-        private void SaveStep_Click(object sender, RoutedEventArgs e)
-        {
-            if (!(StepList.SelectedItem is StepItem item) || item.GCode == null) return;
-            string folder = _lastSaveFolder ?? DefaultOutputFolder();
-            var dialog = new SaveFileDialog
-            {
-                Title = "G-Code speichern",
-                FileName = FileName(item),
-                Filter = "G-Code (*" + item.GCode.Extension + ")|*" + item.GCode.Extension + "|Alle Dateien|*.*",
-                InitialDirectory = Directory.Exists(folder) ? folder : null,
-            };
-            if (dialog.ShowDialog(this) != true) return;
-            try
-            {
-                item.GCode.SaveTo(dialog.FileName);
-                RememberSaveFolder(Path.GetDirectoryName(dialog.FileName));
-                OpenFolderButton.Visibility = Visibility.Visible;
-                item.IsSaved = true;
-                SetStatus("Gespeichert: " + dialog.FileName);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                ShowError("G-Code konnte nicht gespeichert werden", ex);
-            }
-        }
-
         /// <summary>
         /// Alle aktiven Schritte in ihrer Reihenfolge als ein Programm. Wechselt das Werkzeug und kann die Maschine das
         /// nicht im Programm, entsteht je Werkzeugabschnitt eine Datei, nummeriert in der Reihenfolge.
@@ -941,13 +918,8 @@ namespace PCBMiniFactorySvg
             if (OctoPrintButton == null) return;
             OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
             SendText.Text = OctoPrintSender.Caption(Profile) + " …";
-            StartLaserButton.Visibility = PhotoButton.Visibility = CalibrateButton.Visibility = MeasureTool.Visibility = DetailTool.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
-            if (!MachineConnections.IsDirect(Profile))
-            {
-                _bedImage = null;
-                _details.Clear();
-            }
-            ShowBedPhoto();
+            StartLaserButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            if (!MachineConnections.IsDirect(Profile)) Photos.Clear();
             Connection.SetProfile(Profile);
         }
 
@@ -973,356 +945,42 @@ namespace PCBMiniFactorySvg
             if (result != null) SetStatus(result);
         }
 
-        /// <summary>Foto oder Laserstart läuft gerade; so lange kein zweiter Auftrag an die Maschine.</summary>
-        private bool _machineBusy;
-
-        private void SetMachineBusy(bool busy)
+        /// <summary>Zum Zielen für Foto oder Messung ruhen die Zeichenwerkzeuge.</summary>
+        private void OnPickChanged()
         {
-            _machineBusy = busy;
-            PhotoButton.IsEnabled = CalibrateButton.IsEnabled = MeasureTool.IsEnabled = DetailTool.IsEnabled = !busy;
-            SetBusy(busy);
-            if (!busy) ShowBedPhoto();
-        }
-
-        private BedImage _bedImage;
-        // Nahaufnahmen über dem Bettfoto, die neueste liegt oben.
-        private readonly List<BedImage> _details = new List<BedImage>();
-        private const int MaxDetails = 12;
-
-        private bool HasPhoto => _bedImage != null || _details.Count > 0;
-
-        /// <summary>Werkzeuge, die auf einen Klick hin zu dieser Stelle fahren.</summary>
-        private bool PicksPoint => MeasureTool?.IsChecked == true || DetailTool?.IsChecked == true;
-
-        // Materialstärke, für die das Foto aufgenommen wurde.
-        private double _photoThickness;
-        private Point2D _bedOrigin;
-
-        /// <summary>Kreuz an der Stelle, in Werkstückkoordinaten; beim Detailfoto auch der Ausschnitt. Rot heißt: geht hier nicht.</summary>
-        private void ShowPick(Point2D p, bool detail)
-        {
-            Polyline Line(double dx, double dy) => new Polyline(new[] { new Point2D(p.X - dx, p.Y - dy), new Point2D(p.X + dx, p.Y + dy) });
-            var lines = new List<Polyline> { Line(5, 0), Line(0, 5) };
-            bool allowed = Preview.Limits?.Contains(p) != false;
-            if (detail && allowed && _detailView != null && Connection.Origin is Point2D o)
-                lines.Add(new Polyline(_detailView.Outline(new Point2D(p.X + o.X, p.Y + o.Y), _detailCorrection)
-                    .Points.Select(q => new Point2D(q.X - o.X, q.Y - o.Y)).ToList()));
-            Preview.SetOverlay(lines, null, allowed ? Drawing.Color.FromArgb(0, 220, 130) : Drawing.Color.FromArgb(255, 70, 60));
-        }
-
-        // Ausschnitt der Detailfotos, vom Gerät gelesen, sobald das Werkzeug gewählt wird.
-        private DetailView _detailView;
-        private BedCorrection _detailCorrection;
-
-        /// <summary>Zeigt, wo sich mit dem gewählten Werkzeug messen oder fotografieren lässt.</summary>
-        private void ShowLimits()
-        {
-            Bounds2D? area = MeasureTool?.IsChecked == true ? (Connection.Connection as IThicknessProbe)?.ProbeArea
-                : DetailTool?.IsChecked == true ? _detailView?.Area : null;
-            Preview.Limits = area is Bounds2D a && Connection.Origin is Point2D o ? new Bounds2D(a.MinX - o.X, a.MinY - o.Y, a.MaxX - o.X, a.MaxY - o.Y) : null;
-        }
-
-        /// <summary>Holt die Grenzen für das eben gewählte Werkzeug und sagt, was zu tun ist.</summary>
-        private async Task PreparePick()
-        {
-            bool detail = DetailTool.IsChecked == true;
-            _detailView = null;
-            ShowLimits();
-            if (Connection.Connection == null)
+            if (Photos.PicksPoint)
             {
-                SetStatus("Bitte zuerst unten rechts mit dem Snapmaker verbinden.");
-                return;
+                foreach (var tool in new[] { MoveTool, SelectTool, LineTool, RectTool, CircleTool, EllipseTool }) tool.IsChecked = false;
+                ClearSelection();
+                Preview.EditMode = true;
+                if (StepList.SelectedIndex > 0) StepList.SelectedIndex = 0;
+                else ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
             }
-            try
-            {
-                if (detail && Connection.Connection is IDetailCamera camera)
-                {
-                    var view = await camera.GetDetailViewAsync();
-                    // Die Korrektur gilt nur zur Kalibrierung im Gerät, deshalb hier wie beim Foto prüfen.
-                    Corrected(view.Calibration, out var correction);
-                    (_detailView, _detailCorrection) = (view, correction);
-                }
-            }
-            catch (Exception ex) when (ex is MachineConnectionException || ex is OperationCanceledException || ex is ObjectDisposedException)
-            {
-                if (DetailTool.IsChecked == true) SetStatus("Detailfoto: " + ex.Message);
-                return;
-            }
-            // Inzwischen kann ein anderes Werkzeug gewählt sein.
-            if (!PicksPoint || DetailTool.IsChecked == true != detail) return;
-            ShowLimits();
-            if (Preview.Limits is Bounds2D limits && !HasPhoto) Preview.ZoomToFit(limits);
-            SetStatus((detail ? "Stelle für das Detailfoto anklicken, der Rahmen zeigt den Ausschnitt. Die Kamera fährt dann sofort dicht darüber."
-                : "Messpunkt in der Vorschau anklicken. Der Kopf fährt dann sofort hin.")
-                + (Preview.Limits == null ? " Die Grenzen erscheinen, sobald der Nullpunkt gelesen ist." : " Möglich ist alles innerhalb der orangen Linie."));
+            else if (MoveTool.IsChecked != true && SelectTool.IsChecked != true && CurrentShape == null) MoveTool.IsChecked = true;
         }
 
         // Bleibt stehen, bis das Neuberechnen mit der gemessenen Stärke fertig ist.
         private string _measureResult;
 
-        /// <summary>Misst die Materialstärke am angeklickten Punkt und trägt sie ein. Ein Klick, eine Messung.</summary>
-        private async Task MeasureThickness(Point2D point)
+        private void OnThicknessMeasured(double thickness, string result)
         {
-            const string caption = "Dicke messen";
-            // Sonst würde jeder weitere Klick wieder fahren.
-            MoveTool.IsChecked = true;
-            ShowPick(point, detail: false);
-            if (_machineBusy) return;
-            if (Connection.Connection is not IThicknessProbe probe)
+            _settings.Placement.MaterialHeight = thickness;
+            if (_drawing != null) _measureResult = result;
+            SaveSettings();
+            RecomputeAll();
+            UpdateDrawingInfo();
+            if (StepList.SelectedItem is StepItem item)
             {
-                MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            SetMachineBusy(true);
-            try
-            {
-                SetStatus("Fahre zum Messpunkt und messe die Materialstärke …");
-                var origin = await Connection.ReadOriginAsync();
-                RequireSameOrigin(origin);
-                double measured = await probe.MeasureThicknessAsync(new Point2D(point.X + origin.X, point.Y + origin.Y));
-                double thickness = Math.Round(measured, 1);
-                string at = " bei X " + point.X.ToString("0.0", De) + " Y " + point.Y.ToString("0.0", De);
-                if (thickness <= 0)
-                    throw new InvalidOperationException("Gemessen wurden" + at + " " + measured.ToString("0.0#", De) + " mm. Das ist keine Materialstärke, der bisherige Wert bleibt.");
-                double before = _settings.Placement.MaterialHeight;
-                _settings.Placement.MaterialHeight = thickness;
-                string result = "Materialstärke" + at + " gemessen und eingetragen: " + thickness.ToString("0.0", De) + " mm (vorher " + before.ToString("0.##", De) + " mm)."
-                    + (HasPhoto && Math.Abs(thickness - _photoThickness) > 0.5 ? " Fotos bitte neu aufnehmen, damit sie zur Oberfläche passen." : "");
-                if (_drawing != null) _measureResult = result;
-                SaveSettings();
-                RecomputeAll();
-                UpdateDrawingInfo();
-                if (StepList.SelectedItem is StepItem item)
-                {
-                    if (item.IsOverview) FormHost.Tag = null;
-                    ShowDetail(item, keepView: true);
-                }
-                SetStatus(result);
-            }
-            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException)
-            {
-                string message = ex.Message.Split(" (Parameter")[0];
-                SetStatus("Dicke messen: " + message);
-                MessageBox.Show(this, message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            finally
-            {
-                SetMachineBusy(false);
+                if (item.IsOverview) FormHost.Tag = null;
+                ShowDetail(item, keepView: true);
             }
         }
 
-        /// <summary>Hat sich der Nullpunkt seit dem Klick verschoben, wäre die Stelle auf dem Foto eine andere.</summary>
-        private void RequireSameOrigin(Point2D origin)
-        {
-            if (!HasPhoto || Math.Abs(origin.X - _bedOrigin.X) <= 0.1 && Math.Abs(origin.Y - _bedOrigin.Y) <= 0.1) return;
-            _bedOrigin = origin;
-            throw new InvalidOperationException("Der Nullpunkt wurde gerade verschoben, das Foto ist nachgerückt. Bitte die Stelle neu anklicken.");
-        }
-
-        /// <summary>Nahaufnahme der angeklickten Stelle. Ein Klick, ein Foto.</summary>
-        private async Task TakeDetailPhoto(Point2D point)
-        {
-            const string caption = "Detailfoto";
-            // Sonst würde jeder weitere Klick wieder fahren.
-            MoveTool.IsChecked = true;
-            ShowPick(point, detail: true);
-            if (_machineBusy) return;
-            if (Connection.Connection is not IDetailCamera camera || Connection.Info?.WorkArea is not Bounds2D bed)
-            {
-                MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            SetMachineBusy(true);
-            try
-            {
-                SetStatus("Fahre mit der Kamera über die Stelle und nehme das Foto auf …");
-                var origin = await Connection.ReadOriginAsync();
-                RequireSameOrigin(origin);
-                double thickness = _settings.Placement.MaterialHeight;
-                var photo = await camera.TakeDetailPhotoAsync(new Point2D(point.X + origin.X, point.Y + origin.Y), thickness);
-                SetStatus("Bereite das Foto auf …");
-                var detail = await Task.Run(() => BedImage.Detail(photo.Jpeg, Corrected(photo.Mapping, out _), bed));
-                if (!HasPhoto) _photoThickness = thickness;
-                _bedOrigin = origin;
-                if (_details.Count == MaxDetails) _details.RemoveAt(0);
-                _details.Add(detail);
-                NamePhotos();
-                PhotoCheck.IsChecked = true;
-                SetStatus("Detailfoto liegt unter dem Motiv, passend zur Oberfläche von " + thickness.ToString("0.##", De) + " mm Material. Der Kopf steht noch dicht über der Stelle.");
-            }
-            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException)
-            {
-                string message = ex.Message.Split(" (Parameter")[0];
-                SetStatus("Detailfoto: " + message);
-                MessageBox.Show(this, message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            finally
-            {
-                Preview.SetOverlay(null, null, default);
-                SetMachineBusy(false);
-            }
-        }
-
-        /// <summary>Die Umrechnung mit der Korrektur aus dem Kalibriergitter, falls es eine passende gibt.</summary>
-        private static BedMapping Corrected(BedMapping mapping, out BedCorrection used)
-        {
-            var correction = BedCorrection.LoadOrNull(BedCorrection.DefaultPath);
-            used = correction?.Fits(mapping) == true ? correction : null;
-            return used == null ? mapping : mapping.With(used);
-        }
-
-        private void NamePhotos() => PhotoCheck.Content = (_bedImage == null ? "Foto" : "Foto von " + _bedTime.ToString("HH:mm", De))
-            + (_details.Count == 0 ? "" : " + " + _details.Count + (_details.Count == 1 ? " Detail" : " Details"));
-
-        private DateTime _bedTime;
-
-        /// <summary>
-        /// Legt das Foto unter das Motiv. Es hängt am Bett: Wird der Nullpunkt am Touchscreen versetzt, wandert es mit, sodass
-        /// das Motiv immer dort auf dem Foto liegt, wo es gelasert wird.
-        /// </summary>
-        private void ShowBedPhoto()
-        {
-            PhotoCheck.Visibility = PhotoBrightness.Visibility = HasPhoto ? Visibility.Visible : Visibility.Collapsed;
-            Preview.SetBackground(null, Bounds2D.Empty);
-            if (PhotoCheck.IsChecked != true) return;
-            if (_bedImage != null) Preview.AddBackground(_bedImage.Image, PhotoBounds(_bedImage));
-            foreach (var detail in _details) Preview.AddBackground(detail.Image, PhotoBounds(detail));
-        }
-
-        private Bounds2D PhotoBounds(BedImage image)
-        {
-            var a = image.Area;
-            return new Bounds2D(a.MinX - _bedOrigin.X, a.MinY - _bedOrigin.Y, a.MaxX - _bedOrigin.X, a.MaxY - _bedOrigin.Y);
-        }
-
-        private void PhotoBrightness_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
-        {
-            // Kommt schon beim Laden des Fensters, bevor es die Vorschau gibt.
-            if (Preview == null) return;
-            Preview.BackgroundBrightness = e.NewValue / 100;
-            _ui.PhotoBrightness = Math.Round(e.NewValue);
-        }
-
-        private void PhotoCheck_Click(object sender, RoutedEventArgs e) => ShowBedPhoto();
-
-        private async void TakePhoto_Click(object sender, RoutedEventArgs e)
-        {
-            const string caption = "Bettfoto aufnehmen";
-            if (_machineBusy) return;
-            if (Connection.Connection is not IBedCamera camera || Connection.Info?.WorkArea is not Bounds2D bed)
-            {
-                MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            SetMachineBusy(true);
-            try
-            {
-                SetStatus("Fahre zur Aufnahmeposition und nehme das Foto auf …");
-                double thickness = _settings.Placement.MaterialHeight;
-                var photo = await camera.TakePhotoAsync(thickness);
-                SetStatus("Entzerre das Foto und lese den Nullpunkt …");
-                var mapping = Corrected(photo.Mapping, out var correction);
-                await UsePhoto(photo.Jpeg, mapping, bed);
-                _photoThickness = thickness;
-                SetStatus("Bettfoto liegt unter dem Motiv, passend zur Oberfläche von " + thickness.ToString("0.##", De) + " mm Material. "
-                    + (correction != null ? "Genauigkeit dort etwa " + correction.MeanError.ToString("0.0", De) + " mm."
-                    : (!File.Exists(BedCorrection.DefaultPath) ? "" : "Der Laser wurde neu kalibriert, die Korrektur passt nicht mehr. ") + "Zum Rand hin kann es um etwa 2 mm abweichen; genauer wird es mit „Kamera kalibrieren …“."));
-            }
-            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException)
-            {
-                SetStatus("Snapmaker: " + ex.Message);
-                MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            finally
-            {
-                SetMachineBusy(false);
-            }
-        }
-
-        private async Task UsePhoto(byte[] jpeg, BedMapping mapping, Bounds2D bed)
-        {
-            var image = Task.Run(() => BedImage.From(jpeg, mapping, bed));
-            // Die Aufnahme fährt in Maschinenkoordinaten; erst danach meldet das Gerät den Nullpunkt wieder verlässlich.
-            var origin = await Connection.ReadOriginAsync();
-            (_bedImage, _bedOrigin) = (await image, origin);
-            // Das Bett kann inzwischen anders belegt sein.
-            _details.Clear();
-            _bedTime = DateTime.Now;
-            NamePhotos();
-            PhotoCheck.IsChecked = true;
-            ShowBedPhoto();
-            Preview.ZoomToFit(PhotoBounds(_bedImage));
-        }
-
-        /// <summary>
-        /// Lasert ein Gitter aus Kreuzen auf Papier, fotografiert es und merkt sich, wie weit die Kamera danebenliegt. Die
-        /// Kalibrierung im Gerät bleibt unverändert.
-        /// </summary>
-        private async void Calibrate_Click(object sender, RoutedEventArgs e)
-        {
-            const string caption = "Kamera kalibrieren";
-            if (_machineBusy) return;
-            if (Connection.Connection is not IMachineConnection connection || connection is not IBedCamera camera || Connection.Info?.WorkArea is not Bounds2D bed)
-            {
-                MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            var profile = Profile;
-            SetMachineBusy(true);
-            try
-            {
-                SetStatus("Prüfe den Snapmaker …");
-                var origin = await Connection.ReadOriginAsync();
-                var settings = CrossGridSettings.LoadOrDefault(CrossGridSettings.DefaultPath);
-                var file = CrossGrid.Build(profile, bed, origin, settings);
-                var check = await LaserStart.CheckAsync(connection, file.Statistics, settings.PaperThickness, 0, bed);
-                if (check.OutsideBed) throw new InvalidOperationException("Das Gitter läge nicht auf dem Bett. Bitte noch einmal versuchen.");
-                var dialog = new CalibrationWindow(settings, CrossGrid.Centers(bed).Count,
-                    () => Duration(CrossGrid.Build(profile, bed, origin, settings).Statistics.EstimatedSeconds)) { Owner = this };
-                if (dialog.ShowDialog() != true)
-                {
-                    SetStatus("Kalibrieren abgebrochen, es wurde nichts bewegt.");
-                    return;
-                }
-                settings.Save(CrossGridSettings.DefaultPath);
-                file = CrossGrid.Build(profile, bed, origin, settings);
-                await LaserStart.RunAsync(connection, new JobFile("PCBMF_Kamera" + profile.FileExtensionFor(Tool.Laser), file.ToText(), Tool.Laser), settings.PaperThickness, 0, SetStatus);
-                SetStatus("Lasere das Kalibriergitter … Pause und Stopp unten rechts");
-                if (!await LaserStart.WaitUntilDoneAsync(connection))
-                    throw new InvalidOperationException("Das Gitter wurde nicht zu Ende gelasert. Die bisherige Korrektur bleibt.");
-                SetStatus("Nehme das Foto auf …");
-                var photo = await camera.TakePhotoAsync();
-                SetStatus("Messe die Kreuze …");
-                var correction = await Task.Run(() =>
-                {
-                    var (pixels, width, height) = BedImage.Decode(photo.Jpeg);
-                    return BedCorrection.Fit(CrossGrid.Find(pixels, width, height, photo.Mapping, bed), photo.Mapping);
-                });
-                correction.Save(BedCorrection.DefaultPath);
-                await UsePhoto(photo.Jpeg, photo.Mapping.With(correction), bed);
-                _photoThickness = settings.PaperThickness;
-                SetStatus("Kamera kalibriert: " + correction.Crosses + " Kreuze, Genauigkeit etwa " + correction.MeanError.ToString("0.0#", De) + " mm.");
-            }
-            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException
-                || ex is IOException || ex is UnauthorizedAccessException)
-            {
-                SetStatus("Kamera kalibrieren: " + ex.Message);
-                MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            finally
-            {
-                SetMachineBusy(false);
-            }
-        }
-
-        /// <summary>
-        /// Bei bekannter Materialstärke direkt starten: Fokus aus dem Gerät lesen, nachfragen, anfahren, hochladen, starten.
-        /// Braucht eine offene Verbindung, damit Pause und Stopp während des Auftrags bereitstehen.
-        /// </summary>
+        /// <summary>Alle aktiven Laserschritte bei bekannter Materialstärke direkt starten.</summary>
         private async void StartLaser_Click(object sender, RoutedEventArgs e)
         {
-            const string caption = "Laser starten";
-            if (_machineBusy) return;
+            const string caption = LaserStarter.Caption;
+            if (Photos.IsBusy) return;
             var work = ActiveWork(caption);
             if (work == null) return;
             if (work.Any(i => i.Tool != Tool.Laser))
@@ -1330,47 +988,9 @@ namespace PCBMiniFactorySvg
                 MessageBox.Show(this, "Direkt starten geht nur mit Laserschritten. Bitte die Frässchritte abhaken.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            if (Connection.Connection is not IMachineConnection connection)
-            {
-                MessageBox.Show(this, "Bitte zuerst unten rechts verbinden. Die Verbindung bleibt während des Auftrags offen, damit Pause und Stopp bereitstehen.",
-                    caption, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            var profile = Profile;
             var outputs = work.Select(i => i.Output).ToList();
-            double thickness = _settings.Placement.MaterialHeight, correction = profile.LaserFocusCorrection;
-            string name = (_drawing?.Name ?? "svg") + profile.FileExtensionFor(Tool.Laser);
-
-            SetMachineBusy(true);
-            SetStatus("Prüfe den Snapmaker …");
-            try
-            {
-                var file = await Task.Run(() => StepOutput.BuildGCode(outputs, profile.ForDirectStart(thickness)));
-                var check = await LaserStart.CheckAsync(connection, file.Statistics, thickness, correction, Connection.Info?.WorkArea);
-                double depth = double.IsNaN(file.Statistics.MinZ) ? 0 : Math.Max(0, -file.Statistics.MinZ);
-                var dialog = new LaserStartWindow(name, check, thickness, correction, depth, Duration(file.Statistics.EstimatedSeconds), profile.DryRunPercent()) { Owner = this };
-                if (dialog.ShowDialog() != true)
-                {
-                    SetStatus("Start abgebrochen, es wurde nichts bewegt.");
-                    return;
-                }
-                if (dialog.DryRun)
-                {
-                    file = await Task.Run(() => StepOutput.BuildGCode(outputs, profile.ForDirectStart(thickness, dryRun: true)));
-                    name = Path.GetFileNameWithoutExtension(name) + "_Probelauf" + Path.GetExtension(name);
-                }
-                await LaserStart.RunAsync(connection, new JobFile(name, file.ToText(), Tool.Laser), thickness, correction, SetStatus);
-                SetStatus((dialog.DryRun ? "Probelauf gestartet: " : "Gestartet: ") + name + " – Pause und Stopp unten rechts");
-            }
-            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException)
-            {
-                SetStatus("Snapmaker: " + ex.Message);
-                MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            finally
-            {
-                SetMachineBusy(false);
-            }
+            await LaserStarter.RunAsync(this, Connection, Photos, Profile, _drawing?.Name ?? "svg", _settings.Placement.MaterialHeight,
+                profile => StepOutput.BuildGCode(outputs, profile), SetStatus);
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)
@@ -1432,22 +1052,20 @@ namespace PCBMiniFactorySvg
             Preview.EditDown += (s, e) => OnEditDown(e);
             Preview.EditDrag += (s, e) => OnEditDrag(e);
             Preview.EditUp += (s, e) => OnEditUp(e);
-            Preview.EditHover += (s, e) => { if (PicksPoint) ShowPick(e.Position, DetailTool.IsChecked == true); };
             // Tasten in der Vorschau (WinForms) und im übrigen Fenster.
             Preview.KeyDown += (s, e) =>
             {
                 if (!CanEdit) return;
                 if (e.KeyCode == System.Windows.Forms.Keys.Delete) { DeleteSelected(); e.Handled = true; }
                 else if (e.KeyCode == System.Windows.Forms.Keys.Z && e.Control) { Undo(); e.Handled = true; }
-                else if (e.KeyCode == System.Windows.Forms.Keys.Escape) { if (PicksPoint) MoveTool.IsChecked = true; ClearSelection(); e.Handled = true; }
+                else if (e.KeyCode == System.Windows.Forms.Keys.Escape) { ClearSelection(); e.Handled = true; }
             };
             PreviewKeyDown += (s, e) =>
             {
                 bool ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
                 bool alt = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Alt) != 0;
                 var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
-                if (key == System.Windows.Input.Key.Escape && PicksPoint) { MoveTool.IsChecked = true; e.Handled = true; }
-                else if (ctrl && key == System.Windows.Input.Key.N) { New_Click(this, null); e.Handled = true; }
+                if (ctrl && key == System.Windows.Input.Key.N) { New_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.O) { Open_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.S) { SaveSvg_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.Z && CanEdit && !(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox)) { Undo(); e.Handled = true; }
@@ -1475,17 +1093,11 @@ namespace PCBMiniFactorySvg
         private void Tool_Checked(object sender, RoutedEventArgs e)
         {
             if (Preview == null || MoveTool == null) return;
+            Photos.CancelPick();
             bool edit = MoveTool.IsChecked != true;
             Preview.EditMode = edit;
             if (!edit || CurrentShape != null) ClearSelection();
-            bool pick = PicksPoint;
-            if (pick)
-            {
-                ClearSelection();
-                _ = PreparePick();
-            }
-            else ShowLimits();
-            if (edit && !pick && _drawing == null) StartNewDrawing();
+            if (edit && _drawing == null) StartNewDrawing();
             // Gezeichnet wird in der Übersicht, dort ist das ganze Motiv zu sehen.
             if (edit && StepList.SelectedIndex != 0) StepList.SelectedIndex = 0;
             else ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
@@ -1495,11 +1107,7 @@ namespace PCBMiniFactorySvg
 
         private void OnEditDown(GdiRender.GdiRenderControl.EditMouseEventArgs e)
         {
-            if (PicksPoint)
-            {
-                ShowPick(e.Position, DetailTool.IsChecked == true);
-                return;
-            }
+            if (Photos.PicksPoint) return;
             var placed = Placed();
             if (placed == null) return;
             _dragMoved = false;
@@ -1525,11 +1133,7 @@ namespace PCBMiniFactorySvg
 
         private void OnEditDrag(GdiRender.GdiRenderControl.EditMouseEventArgs e)
         {
-            if (PicksPoint)
-            {
-                ShowPick(e.Position, DetailTool.IsChecked == true);
-                return;
-            }
+            if (Photos.PicksPoint) return;
             if (CurrentShape is ShapeKind kind)
             {
                 var shape = SvgEditing.CreateShape(kind, _dragStart, Snap(e.Position), FillCheck.IsChecked == true, CurrentColor);
@@ -1543,23 +1147,9 @@ namespace PCBMiniFactorySvg
             }
         }
 
-        private async void OnEditUp(GdiRender.GdiRenderControl.EditMouseEventArgs e)
+        private void OnEditUp(GdiRender.GdiRenderControl.EditMouseEventArgs e)
         {
-            if (PicksPoint && Preview.Limits?.Contains(e.Position) == false)
-            {
-                SetStatus((DetailTool.IsChecked == true ? "Dort ist kein Detailfoto möglich." : "Dort kann der Kopf nicht messen.") + " Bitte eine Stelle innerhalb der orangen Linie wählen.");
-                return;
-            }
-            if (MeasureTool.IsChecked == true)
-            {
-                await MeasureThickness(e.Position);
-                return;
-            }
-            if (DetailTool.IsChecked == true)
-            {
-                await TakeDetailPhoto(e.Position);
-                return;
-            }
+            if (Photos.PicksPoint) return;
             var placement = _settings.Placement;
             if (CurrentShape is ShapeKind kind)
             {

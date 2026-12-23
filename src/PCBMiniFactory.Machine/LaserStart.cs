@@ -143,7 +143,7 @@ namespace PCBMiniFactory.Machine
         private static void RequireThickness(double thickness)
         {
             if (!double.IsFinite(thickness) || thickness <= 0)
-                throw NotReady("Die Materialstärke fehlt. Bitte unter „Motiv und Lage“ eintragen.");
+                throw NotReady("Die Materialstärke fehlt. Bitte rechts eintragen.");
         }
 
         private static IFocusSource Capable(IMachineConnection connection) =>

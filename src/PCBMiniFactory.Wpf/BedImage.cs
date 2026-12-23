@@ -5,7 +5,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace PCBMiniFactorySvg
+namespace PCBMiniFactory.Wpf
 {
     /// <summary>Foto des Betts als Draufsicht im Maßstab.</summary>
     /// <param name="Area">Gezeigter Bereich in Maschinenkoordinaten.</param>

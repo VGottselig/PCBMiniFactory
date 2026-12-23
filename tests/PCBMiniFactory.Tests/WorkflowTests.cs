@@ -41,6 +41,27 @@ namespace PCBMiniFactory.Tests
             return StepPlanner.Plan(plan, step);
         }
 
+        // ---------- Direkt starten ----------
+
+        [Fact]
+        public void DirectStart_KeepsFocusOnTheSurfaceOfEveryLaserStep()
+        {
+            // Der Kopf steht beim Start schon auf der Oberfläche; jede andere Höhe als 0 wäre unscharf oder eine Kollision.
+            var plan = Plan(s => { s.Job.MaterialHeight = 1.6; s.Paste.FoilThickness = 0.12; });
+            var steps = plan.Steps.Where(s => s.ToolFor(plan.Settings) == Tool.Laser).ToList();
+
+            Assert.Contains(steps, s => s.Kind == StepKind.Copper);
+            Assert.Contains(steps, s => s.Kind == StepKind.PasteStencil);
+            foreach (var step in steps)
+            {
+                double thickness = step.MaterialHeightFor(plan.Settings);
+                Assert.Equal(step.Kind == StepKind.PasteStencil ? 0.12 : 1.6, thickness);
+                var file = StepPlanner.Plan(plan, step).BuildGCode(MachineProfile.SnapmakerA350T.ForDirectStart(thickness));
+                Assert.True(double.IsNaN(file.Statistics.MinZ) || Math.Abs(file.Statistics.MinZ) < 0.001, step + ": Z " + file.Statistics.MinZ);
+                Assert.True(double.IsNaN(file.Statistics.MaxZ) || Math.Abs(file.Statistics.MaxZ) < 0.001, step + ": Z " + file.Statistics.MaxZ);
+            }
+        }
+
         // ---------- Import ----------
 
         [Fact]
@@ -132,12 +153,11 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public void Plan_PreparationAndOutlineAreOptional_BoardStepsAreNumbered()
+        public void Plan_PreparationHasNoNumber_BoardStepsAreNumbered()
         {
             var steps = Plan().Steps;
 
-            Assert.All(steps.Where(s => s.IsPreparation), s => { Assert.False(s.Enabled); Assert.Equal(0, s.Number); });
-            Assert.False(steps.Single(s => s.Kind == StepKind.Outline).Enabled);
+            Assert.All(steps.Where(s => s.IsPreparation), s => Assert.Equal(0, s.Number));
             var board = steps.Where(s => !s.IsPreparation).ToList();
             Assert.Equal(Enumerable.Range(1, board.Count), board.Select(s => s.Number));
             Assert.Equal("01_Kupfer_oben", board[0].FileStem);
@@ -887,12 +907,12 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public void Plan_RemembersEnabledSteps()
+        public void Plan_ContainsAllSteps_EvenWithOldCheckmarks()
         {
             var plan = Plan(s => { s.EnabledSteps["Outline_Both"] = true; s.EnabledSteps["Silk_Top"] = false; });
 
-            Assert.True(plan.Steps.Single(s => s.Kind == StepKind.Outline).Enabled);
-            Assert.False(plan.Steps.Single(s => s.Kind == StepKind.Silk).Enabled);
+            Assert.Equal(Plan().Steps.Select(s => s.Key), plan.Steps.Select(s => s.Key));
+            Assert.False(plan.Settings.Clone().EnabledSteps["Silk_Top"]);
         }
 
         [Fact]

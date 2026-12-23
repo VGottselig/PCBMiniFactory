@@ -16,9 +16,10 @@ namespace PCBMiniFactory.Wpf
     {
         private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
+        /// <param name="note">Was für diesen Schritt auf dem Bett liegen muss, oder null.</param>
         /// <param name="dryRunPercent">Laserleistung beim Probelauf.</param>
         /// <param name="depth">Tiefster Fokus unter der Oberfläche in mm; 0, wenn der Fokus oben bleibt.</param>
-        public LaserStartWindow(string fileName, LaserStartCheck check, double thickness, double correction, double depth, string duration, int dryRunPercent)
+        public LaserStartWindow(string fileName, LaserStartCheck check, double thickness, double correction, double depth, string duration, int dryRunPercent, string note = null)
         {
             Title = "Laser starten";
             Width = 520;
@@ -29,7 +30,13 @@ namespace PCBMiniFactory.Wpf
 
             var panel = new StackPanel { Margin = new Thickness(18) };
             panel.Children.Add(new TextBlock { Text = fileName, FontWeight = FontWeights.Bold, FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis });
-            panel.Children.Add(Text("Laufzeit etwa " + duration, 2));
+            panel.Children.Add(Text("Laufzeit " + duration, 2));
+            if (note != null)
+            {
+                var hint = Text(note, 8);
+                hint.FontWeight = FontWeights.SemiBold;
+                panel.Children.Add(hint);
+            }
 
             panel.Children.Add(Text("Höhe: Fokus " + Mm(check.Focus) + " + Material " + Mm(thickness)
                 + (correction == 0 ? "" : (correction > 0 ? " + " : " − ") + "Korrektur " + Mm(Math.Abs(correction)))

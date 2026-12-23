@@ -52,6 +52,20 @@ namespace PCBMiniFactory.Wpf
         private readonly object _target;
         private readonly System.Collections.Generic.HashSet<string> _hidden;
 
+        /// <summary>Setzt einen Knopf rechts neben das Eingabefeld einer Eigenschaft; er darf vorher in einem anderen Formular gesteckt haben.</summary>
+        public void SetAction(string property, FrameworkElement action)
+        {
+            (action.Parent as Panel)?.Children.Remove(action);
+            if (_rows.FirstOrDefault(r => r.Property.Name == property).Row is not StackPanel row || row.Children.Count < 2) return;
+            var editor = row.Children[1];
+            row.Children.RemoveAt(1);
+            var line = new DockPanel();
+            DockPanel.SetDock(action, Dock.Right);
+            line.Children.Add(action);
+            line.Children.Add(editor);
+            row.Children.Insert(1, line);
+        }
+
         private void UpdateVisibility()
         {
             foreach (var (row, property) in _rows)

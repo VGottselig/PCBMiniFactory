@@ -13,15 +13,16 @@ Erzeugt aus Gerber- und SVG-Dateien G-Code für Laser und Bohr-/Fräsmotor, z. B
    Darüber die Vorbereitung: Stiftlöcher in den Tisch (einmalig) und Rohling vorbohren.
 3. Ein Schritt zeigt in der Mitte die Bahnen in echter Linienbreite und rechts seine Einstellungen samt Hinweis, was an der Maschine zu tun ist.
    Änderungen werden sofort neu berechnet.
-4. **Alle aktiven Schritte speichern …** schreibt je Schritt eine Datei, z. B. `01_Kupfer_oben.gcode`. Die Endung kommt aus dem Maschinenprofil.
+4. **Schritt speichern …**, **senden** und **Laser starten …** gelten für den links gewählten Schritt, weil dazwischen gewendet, geätzt oder das Werkzeug gewechselt wird.
+   **Alle Schritte speichern …** schreibt je Schritt eine Datei, z. B. `01_Kupfer_oben.gcode`. Die Endung kommt aus dem Maschinenprofil.
 
 Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben gespeichert, unter `%APPDATA%\PCBMiniFactory`:
-`process.json` (Einstellungen der Schritte, Häkchen, Rohling), `ui.json` (letzte Platine, Speicherordner je Platine, Fensterlage),
+`process.json` (Einstellungen der Schritte, Rohling), `ui.json` (letzte Platine, Speicherordner je Platine, Fensterlage),
 `machines\*.json` und `settings.json` (Maschinen und Auswahl).
 
 ### Verbindung zur Maschine
 
-Steht im Maschinenprofil eine Adresse, erscheint unten rechts **Verbinden**. Die App bleibt dann verbunden und zeigt Zustand und
+Steht im Maschinenprofil eine Adresse, erscheint oben rechts **Verbinden**. Die App bleibt dann verbunden und zeigt Zustand und
 Position; die Vorschau zeigt den Kopf als Fadenkreuz.
 
 - **Snapmaker direkt** (Adresse und Token): geht vor OctoPrint. Solange die App verbunden ist, sind Luban, sm2uploader und n8n

@@ -2,8 +2,11 @@
   <!-- Gemeinsame Oberfläche der Apps: Farben und Stile, Einstellungsformular, Maschinendialoge, Icons. -->
   <PropertyGroup>
     <UseWPF>true</UseWPF>
+    <!-- Für die Vorschau (GdiRenderControl) und die Fotos. -->
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\GdiRender\GdiRender.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Machine\PCBMiniFactory.Machine.csproj" />
     <ProjectReference Include="..\PCBMiniFactory.Workflow\PCBMiniFactory.Workflow.csproj" />

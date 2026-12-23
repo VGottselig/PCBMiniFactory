@@ -24,7 +24,10 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 - Verbindung hinter Schnittstellen: `MachineConnection.cs`, umgesetzt in `SnapmakerConnection` und `OctoPrintConnection`.
   `MachineConnections.Create(profil)` wählt; die direkte Verbindung geht vor OctoPrint/sm2uploader.
 - `MachineMonitor`: hält die Verbindung, fragt jede Sekunde den Status, wartet bei „belegt“ (alle 5 s), gibt bei falschem Token auf.
-- `ConnectionBar` (Projekt `PCBMiniFactory.Wpf`): Leiste unten rechts in beiden Apps mit „Verbinden / Trennen“, Zustand und Position.
+- `ConnectionBar` (Projekt `PCBMiniFactory.Wpf`): in der Kopfzeile beider Apps: Maschine mit Zustand, daneben „Verbinden“ oder „Pause“ und „Stopp“; das Menü zeigt Position, Licht, Lüfter, „Kamera kalibrieren …“ und „Trennen“. Fotos liegen in der Leiste unter der Vorschau, „Messen“ neben der Materialstärke.
+- `BedPhotoBar` (Projekt `PCBMiniFactory.Wpf`): Bettfoto, Detailfoto, Messen und Kamera kalibrieren für beide Apps. Die App liefert Profil und Materialstärke, trägt den Messwert ein (`ThicknessMeasured`) und schaltet die Vorschau zum Zielen in den Zeichenmodus (`PickChanged`).
+- Platinen-App: Stifte und Rohling liegen relativ zum Nullpunkt (`PinCenter` im Maschinenprofil). Steht der Nullpunkt in der Bettmitte statt am Bezug der Stifte, liegt der Rohling auf dem Foto neben dem Bett.
+- Icons: farbige Zeichnungen in `Icons.cs`. Die Programmsymbole (`app.ico`) erzeugt `tools/app-icons.cs`.
 - Vorschau: `GdiRenderControl.HeadPosition` zeichnet den Kopf als Fadenkreuz, außerhalb des Ausschnitts als Punkt am Rand.
 - „An Snapmaker senden …“ lädt direkt hoch, startet aber nichts.
 
@@ -36,11 +39,13 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Fokus lesen und anfahren, Foto | geprüft (über `tools/snapmaker-live.cs`) |
 | Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog in der App noch nicht |
 | Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
-| „Laser starten …“ mit Probelauf, Pause, Stopp (SVG-App) | gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
+| „Laser starten …“ mit Probelauf, Pause, Stopp (beide Apps, `LaserStarter.cs`; in der Platinen-App gilt der gewählte Schritt, Häkchen gibt es dort nicht mehr) | Abfrage in der Platinen-App am Gerät angesehen; Start gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
 | Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
+| „Bettfoto“ in der Platinen-App | aufgenommen und angezeigt (23.12.); Detailfoto und Messen dort nur bis zum Zielen |
+| Fotos und Messen in der SVG-App nach dem Umzug in `BedPhotoBar` | gebaut, verbunden noch **nicht geprüft** |
 | „Detailfoto“ (Stelle anklicken, Kamera auf Z 120, SVG-App) | geprüft (23.12., Klemme lag 0,2 bis 0,5 mm neben dem Bettfoto) |
 | Rahmen und Grenzen beim Zielen („Detailfoto“, „Dicke messen“) | Anzeige in der App geprüft; Klick außerhalb der Grenzen nicht ausprobiert |
-| Verbindungsleiste in der Platinen-App | nur gebaut, nicht geöffnet |
+| Maschine in der Kopfzeile bei laufendem Auftrag (Pause, Stopp) | nur mit simuliertem Zustand angesehen |
 | Senden über OctoPrint/sm2uploader nach dem Umbau | nur mit Tests geprüft |
 
 Zuletzt gelesen: Laserkopf 10 W, Fokus 40,0 mm, Kopf bei X 232 / Y 178 / Maschinen-Z 43.
