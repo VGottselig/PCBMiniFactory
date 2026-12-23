@@ -19,6 +19,17 @@ Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben ge
 `process.json` (Einstellungen der Schritte, Häkchen, Rohling), `ui.json` (letzte Platine, Speicherordner je Platine, Fensterlage),
 `machines\*.json` und `settings.json` (Maschinen und Auswahl).
 
+### Verbindung zur Maschine
+
+Steht im Maschinenprofil eine Adresse, erscheint unten rechts **Verbinden**. Die App bleibt dann verbunden und zeigt Zustand und
+Position; die Vorschau zeigt den Kopf als Fadenkreuz.
+
+- **Snapmaker direkt** (Adresse und Token): geht vor OctoPrint. Solange die App verbunden ist, sind Luban, sm2uploader und n8n
+  ausgesperrt. „An Snapmaker senden …“ lädt nur hoch, gestartet wird am Touchscreen.
+- **OctoPrint** (Adresse und API-Schlüssel): auch für sm2uploader; „An OctoPrint senden …“.
+
+Alles Weitere zum Snapmaker steht in `docs/Snapmaker-A350T.md`, der aktuelle Arbeitsstand in `docs/UEBERGABE.md`.
+
 ### Passstifte und doppelseitige Platinen
 
 Die Passstifte sitzen fest im Tisch, auf einer Achse parallel zu Y und symmetrisch um eine Mitte. Mitte, Stiftabstände,

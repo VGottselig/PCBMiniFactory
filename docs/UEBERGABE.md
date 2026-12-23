@@ -1,0 +1,53 @@
+# Übergabe, Stand 23.12.2026
+
+Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehen in `../TODO.md`.
+
+## Neuen Rechner einrichten
+
+1. Auf dem alten Rechner die App schließen oder „Trennen“ drücken, sonst ist der Drucker belegt.
+2. .NET SDK 10 und Git installieren.
+3. `git clone --recurse-submodules https://github.com/VGottselig/PCBMiniFactory`
+   (bestehender Klon: `git pull`, dann `git submodule update --init`)
+4. Einstellungen übernehmen: Ordner `%APPDATA%\PCBMiniFactory` vom alten Rechner kopieren. Er ist **nicht** im Repo.
+   Darin liegen Maschinenprofile (samt OctoPrint-Schlüssel und Snapmaker-Token), Schritte, Materialtest-Werte und Vorlagen.
+   Pfade zu zuletzt geöffneten Dateien passen nur, wenn die Dateien dort am selben Ort liegen.
+   Ohne Kopie: in der App das Profil „Snapmaker A350T“ wählen und unter „Snapmaker direkt“ Adresse und Token eintragen
+   (beides in `Snapmaker-A350T.md`).
+5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (238 Tests grün).
+6. SVG-App: `src\PCBMiniFactorySvg\bin\Debug\net10.0-windows\PCBMiniFactorySvg.exe`, Platinen-App: `PCBMiniFactoryGUI` entsprechend.
+
+Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die persönliche `%USERPROFILE%\.claude\CLAUDE.md`
+(Zugang zum Docker-Host) liegt nicht im Repo und muss bei Bedarf von Hand kopiert werden.
+
+## Was zuletzt fertig wurde
+
+- Verbindung hinter Schnittstellen: `MachineConnection.cs`, umgesetzt in `SnapmakerConnection` und `OctoPrintConnection`.
+  `MachineConnections.Create(profil)` wählt; die direkte Verbindung geht vor OctoPrint/sm2uploader.
+- `MachineMonitor`: hält die Verbindung, fragt jede Sekunde den Status, wartet bei „belegt“ (alle 5 s), gibt bei falschem Token auf.
+- `ConnectionBar` (Projekt `PCBMiniFactory.Wpf`): Leiste unten rechts in beiden Apps mit „Verbinden / Trennen“, Zustand und Position.
+- Vorschau: `GdiRenderControl.HeadPosition` zeichnet den Kopf als Fadenkreuz, außerhalb des Ausschnitts als Punkt am Rand.
+- „An Snapmaker senden …“ lädt direkt hoch, startet aber nichts.
+
+## Was am echten Drucker geprüft ist
+
+| Funktion | Stand |
+|---|---|
+| Verbinden, Status, Position, Trennen beim Schließen | geprüft (SVG-App) |
+| Fokus lesen und anfahren, Foto | geprüft (über `tools/snapmaker-live.cs`) |
+| Direktes Senden | **nicht geprüft** |
+| Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
+| Start, Pause, Stopp, Dickenmessung | **nicht geprüft**, keine Knöpfe in der Oberfläche |
+| Verbindungsleiste in der Platinen-App | nur gebaut, nicht geöffnet |
+| Senden über OctoPrint/sm2uploader nach dem Umbau | nur mit Tests geprüft |
+
+Zuletzt gelesen: Laserkopf 10 W, Fokus 40,0 mm, Kopf bei X 232 / Y 178 / Maschinen-Z 43.
+
+## Wie es weitergeht
+
+Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung direkt aus der App starten.
+
+1. Direktes Senden mit einer kleinen Datei prüfen (bewegt nichts).
+2. Start aus der App: Fokus-Z in Maschinenkoordinaten anfahren, hochladen, starten (TODO, Stufe 1). Bewegt die Maschine, vorher absprechen.
+3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
+4. Fokus-Korrektur und wählbarer Messpunkt.
+5. Bettfoto als Hintergrund (Stufe 2).
