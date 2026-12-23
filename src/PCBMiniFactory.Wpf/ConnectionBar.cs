@@ -24,6 +24,7 @@ namespace PCBMiniFactory.Wpf
         private readonly Button _button;
         private readonly Button _pause = new Button { Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
         private readonly Button _stop = new Button { Content = "Stopp", FontWeight = FontWeights.Bold, Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Bricht den Auftrag sofort ab" };
+        private readonly OriginTracker _origin = new OriginTracker();
         private MachineProfile _profile;
 
         public ConnectionBar()
@@ -47,12 +48,33 @@ namespace PCBMiniFactory.Wpf
             panel.Children.Add(_button);
             Content = panel;
             Visibility = Visibility.Collapsed;
-            _monitor.Changed += _ => Dispatcher.BeginInvoke(new Action(Refresh));
+            _monitor.Changed += state => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var before = _origin.Origin;
+                _origin.Update(state.Status);
+                if (_origin.Origin is Point2D now && now != before) OriginChanged?.Invoke(now);
+                Refresh();
+            }));
             Refresh();
         }
 
         /// <summary>Position des Kopfes in Werkstückkoordinaten; null, wenn sie nicht bekannt ist.</summary>
         public event Action<Point2D?> HeadMoved;
+
+        /// <summary>Der X/Y-Nullpunkt des Werkstücks liegt jetzt hier auf dem Bett (Maschinenkoordinaten).</summary>
+        public event Action<Point2D> OriginChanged;
+
+        /// <summary>Liest den Nullpunkt neu und wartet, bis das Gerät ihn verlässlich meldet, höchstens 15 s.</summary>
+        public async Task<Point2D> ReadOriginAsync()
+        {
+            _origin.Reset();
+            for (int i = 0; i < 75; i++)
+            {
+                await Task.Delay(200);
+                if (_origin.Origin is Point2D origin) return origin;
+            }
+            throw new MachineConnectionException("Das Gerät meldet seinen Nullpunkt nicht.");
+        }
 
         /// <summary>Die offene Verbindung; null, solange keine steht.</summary>
         public IMachineConnection Connection => _monitor.Connection;

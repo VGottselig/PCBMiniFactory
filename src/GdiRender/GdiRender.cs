@@ -129,6 +129,35 @@ namespace GdiRender
             set { if (_head == value) return; _head = value; Invalidate(); }
         }
 
+        private Bitmap _background;
+        private Bounds2D _backgroundBounds = Bounds2D.Empty;
+
+        /// <summary>Bild unter allem anderen, z. B. ein Foto des Betts. Bleibt bei <see cref="ClearLayers"/>; null nimmt es weg.</summary>
+        /// <param name="bounds">Wo das Bild liegt, in mm.</param>
+        public void SetBackground(Bitmap image, Bounds2D bounds)
+        {
+            _background = image;
+            _backgroundBounds = bounds;
+            Invalidate();
+        }
+
+        /// <summary>Zeichnet nur den sichtbaren Ausschnitt; das ganze Bild wäre stark vergrößert viel zu langsam.</summary>
+        private void DrawBackground(Graphics g)
+        {
+            if (_background == null) return;
+            Point2D min = ToWorld(new Point(0, Height)), max = ToWorld(new Point(Width, 0));
+            var b = _backgroundBounds;
+            double x0 = Math.Max(min.X, b.MinX), x1 = Math.Min(max.X, b.MaxX), y0 = Math.Max(min.Y, b.MinY), y1 = Math.Min(max.Y, b.MaxY);
+            if (x0 >= x1 || y0 >= y1) return;
+            double sx = _background.Width / b.Width, sy = _background.Height / b.Height;
+            PointF a = ToScreen(new Point2D(x0, y1)), c = ToScreen(new Point2D(x1, y0));
+            g.InterpolationMode = InterpolationMode.Bilinear;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(_background, new RectangleF(a.X, a.Y, c.X - a.X, c.Y - a.Y),
+                new RectangleF((float)((x0 - b.MinX) * sx), (float)((b.MaxY - y1) * sy), (float)((x1 - x0) * sx), (float)((y1 - y0) * sy)), GraphicsUnit.Pixel);
+            g.PixelOffsetMode = PixelOffsetMode.Default;
+        }
+
         /// <summary>Fadenkreuz am Kopf; außerhalb der Ansicht ein Punkt am Rand in seiner Richtung.</summary>
         private void DrawHead(Graphics g)
         {
@@ -337,6 +366,7 @@ namespace GdiRender
             var g = e.Graphics;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            DrawBackground(g);
             DrawGrid(g);
 
             foreach (var layer in _layers)
@@ -368,7 +398,7 @@ namespace GdiRender
             if (!_movableBounds.IsEmpty)
                 DrawGrabArea(g);
 
-            if (_layers.Count == 0 && EmptyText.Length > 0)
+            if (_layers.Count == 0 && EmptyText.Length > 0 && _background == null)
             {
                 using (var font = new Font(Font.FontFamily, 13f))
                 using (var brush = new SolidBrush(Color.FromArgb(150, 155, 165)))
@@ -509,7 +539,7 @@ namespace GdiRender
                 if (candidate * _scale >= 25) break;
             }
             Point2D min = ToWorld(new Point(0, Height)), max = ToWorld(new Point(Width, 0));
-            using (var pen = new Pen(Color.FromArgb(36, 39, 45)))
+            using (var pen = new Pen(Color.FromArgb(_background == null ? 255 : 90, 36, 39, 45)))
             {
                 for (double x = Math.Floor(min.X / step) * step; x <= max.X; x += step)
                 {

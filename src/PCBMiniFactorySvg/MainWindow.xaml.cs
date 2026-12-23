@@ -63,6 +63,7 @@ namespace PCBMiniFactorySvg
             // Erst wenn wirklich geschlossen wird, sonst bliebe der Drucker für andere belegt.
             Closed += (s, e) => Connection.Shutdown();
             Connection.HeadMoved += position => Preview.HeadPosition = position;
+            Connection.OriginChanged += origin => { _bedOrigin = origin; if (!_machineBusy) ShowBedPhoto(); };
             OpenMachines();
             CreateItems();
             ShowDetail(null);
@@ -934,7 +935,9 @@ namespace PCBMiniFactorySvg
             if (OctoPrintButton == null) return;
             OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
             SendText.Text = OctoPrintSender.Caption(Profile) + " …";
-            StartLaserButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            StartLaserButton.Visibility = PhotoButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            if (!MachineConnections.IsDirect(Profile)) _bedImage = null;
+            ShowBedPhoto();
             Connection.SetProfile(Profile);
         }
 
@@ -960,6 +963,81 @@ namespace PCBMiniFactorySvg
             if (result != null) SetStatus(result);
         }
 
+        /// <summary>Foto oder Laserstart läuft gerade; so lange kein zweiter Auftrag an die Maschine.</summary>
+        private bool _machineBusy;
+
+        private void SetMachineBusy(bool busy)
+        {
+            _machineBusy = busy;
+            PhotoButton.IsEnabled = !busy;
+            SetBusy(busy);
+            if (!busy) ShowBedPhoto();
+        }
+
+        private BedImage _bedImage;
+        private Point2D _bedOrigin;
+
+        /// <summary>
+        /// Legt das Foto unter das Motiv. Es hängt am Bett: Wird der Nullpunkt am Touchscreen versetzt, wandert es mit, sodass
+        /// das Motiv immer dort auf dem Foto liegt, wo es gelasert wird.
+        /// </summary>
+        private void ShowBedPhoto()
+        {
+            PhotoCheck.Visibility = _bedImage == null ? Visibility.Collapsed : Visibility.Visible;
+            if (_bedImage == null || PhotoCheck.IsChecked != true)
+            {
+                Preview.SetBackground(null, Bounds2D.Empty);
+                return;
+            }
+            Preview.SetBackground(_bedImage.Image, PhotoBounds());
+        }
+
+        private Bounds2D PhotoBounds()
+        {
+            var a = _bedImage.Area;
+            return new Bounds2D(a.MinX - _bedOrigin.X, a.MinY - _bedOrigin.Y, a.MaxX - _bedOrigin.X, a.MaxY - _bedOrigin.Y);
+        }
+
+        private void PhotoCheck_Click(object sender, RoutedEventArgs e) => ShowBedPhoto();
+
+        private async void TakePhoto_Click(object sender, RoutedEventArgs e)
+        {
+            const string caption = "Bettfoto aufnehmen";
+            if (_machineBusy) return;
+            if (Connection.Connection is not IBedCamera camera || Connection.Info?.WorkArea is not Bounds2D bed)
+            {
+                MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (MessageBox.Show(this, "Der Kopf fährt jetzt nach oben über das Bett und macht ein Foto. Der Laser bleibt aus.\n\nIst der Weg frei?",
+                    caption, MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            SetMachineBusy(true);
+            try
+            {
+                SetStatus("Fahre zur Aufnahmeposition und nehme das Foto auf …");
+                var photo = await camera.TakePhotoAsync();
+                SetStatus("Entzerre das Foto und lese den Nullpunkt …");
+                var image = Task.Run(() => BedImage.From(photo, bed));
+                // Die Aufnahme fährt in Maschinenkoordinaten; erst danach meldet das Gerät den Nullpunkt wieder verlässlich.
+                var origin = await Connection.ReadOriginAsync();
+                (_bedImage, _bedOrigin) = (await image, origin);
+                PhotoCheck.Content = "Foto von " + DateTime.Now.ToString("HH:mm", De);
+                PhotoCheck.IsChecked = true;
+                ShowBedPhoto();
+                Preview.ZoomToFit(PhotoBounds());
+                SetStatus("Bettfoto liegt unter dem Motiv. Zum Rand hin kann es um etwa 2 mm abweichen, bei dickem Material mehr.");
+            }
+            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException)
+            {
+                SetStatus("Snapmaker: " + ex.Message);
+                MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                SetMachineBusy(false);
+            }
+        }
+
         /// <summary>
         /// Bei bekannter Materialstärke direkt starten: Fokus aus dem Gerät lesen, nachfragen, anfahren, hochladen, starten.
         /// Braucht eine offene Verbindung, damit Pause und Stopp während des Auftrags bereitstehen.
@@ -967,6 +1045,7 @@ namespace PCBMiniFactorySvg
         private async void StartLaser_Click(object sender, RoutedEventArgs e)
         {
             const string caption = "Laser starten";
+            if (_machineBusy) return;
             var work = ActiveWork(caption);
             if (work == null) return;
             if (work.Any(i => i.Tool != Tool.Laser))
@@ -985,7 +1064,7 @@ namespace PCBMiniFactorySvg
             double thickness = _settings.Placement.MaterialHeight, correction = profile.LaserFocusCorrection;
             string name = (_drawing?.Name ?? "svg") + profile.FileExtensionFor(Tool.Laser);
 
-            SetBusy(true);
+            SetMachineBusy(true);
             SetStatus("Prüfe den Snapmaker …");
             try
             {
@@ -1013,7 +1092,7 @@ namespace PCBMiniFactorySvg
             }
             finally
             {
-                SetBusy(false);
+                SetMachineBusy(false);
             }
         }
 

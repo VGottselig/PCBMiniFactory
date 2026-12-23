@@ -27,6 +27,40 @@ namespace PCBMiniFactory.Machine
 
         public Point2D ToPixel(Point2D bed) => Apply(_toPixel, bed);
 
+        /// <summary>
+        /// Entzerrt ein Foto zur Draufsicht auf einen Bereich des Betts. Oben im Ergebnis liegt das größte Y. Stellen, die
+        /// das Foto nicht zeigt, bleiben durchsichtig.
+        /// </summary>
+        /// <param name="pixels">Vier Byte je Bildpunkt (B, G, R, A), Zeilen ohne Lücken.</param>
+        /// <param name="area">Bereich in Maschinenkoordinaten.</param>
+        /// <param name="pixelsPerMm">Auflösung des Ergebnisses.</param>
+        /// <param name="brightness">Kleiner als 1 dunkelt ab, damit Bahnen auf hellem Material sichtbar bleiben.</param>
+        public (byte[] Pixels, int Width, int Height) Rectify(byte[] pixels, int width, int height, Bounds2D area, double pixelsPerMm, double brightness = 1)
+        {
+            if (pixels == null || pixels.Length != width * height * 4) throw new ArgumentException("Die Bilddaten passen nicht zur Bildgröße.", nameof(pixels));
+            int w = (int)Math.Round(area.Width * pixelsPerMm), h = (int)Math.Round(area.Height * pixelsPerMm);
+            var result = new byte[w * h * 4];
+            System.Threading.Tasks.Parallel.For(0, h, row =>
+            {
+                for (int col = 0; col < w; col++)
+                {
+                    var p = ToPixel(new Point2D(area.MinX + (col + 0.5) / pixelsPerMm, area.MaxY - (row + 0.5) / pixelsPerMm));
+                    if (!(p.X >= 0 && p.Y >= 0 && p.X < width - 1 && p.Y < height - 1)) continue;
+                    int x = (int)p.X, y = (int)p.Y;
+                    double fx = p.X - x, fy = p.Y - y;
+                    int from = (y * width + x) * 4, to = (row * w + col) * 4;
+                    for (int c = 0; c < 3; c++)
+                    {
+                        double top = pixels[from + c] * (1 - fx) + pixels[from + 4 + c] * fx;
+                        double bottom = pixels[from + width * 4 + c] * (1 - fx) + pixels[from + width * 4 + 4 + c] * fx;
+                        result[to + c] = (byte)Math.Clamp(Math.Round((top * (1 - fy) + bottom * fy) * brightness), 0, 255);
+                    }
+                    result[to + 3] = 255;
+                }
+            });
+            return (result, w, h);
+        }
+
         private static Point2D Apply(double[] h, Point2D p)
         {
             double w = h[6] * p.X + h[7] * p.Y + 1;
