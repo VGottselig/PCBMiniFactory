@@ -303,6 +303,8 @@
                                 AutomationProperties.Name="Rückgängig" ToolTip="Letzte Änderung an der Zeichnung zurücknehmen (Strg+Z)"><TextBlock Text="Rückgängig"/></Button>
                         <Button x:Name="PhotoButton" Style="{StaticResource ToolButton}" Click="TakePhoto_Click" Visibility="Collapsed"
                                 AutomationProperties.Name="Bettfoto aufnehmen …" ToolTip="Fotografiert das Bett und legt das Bild maßstäblich unter das Motiv. Der Kopf fährt dazu, vorher kommt eine Abfrage."><TextBlock Text="Bettfoto …"/></Button>
+                        <Button x:Name="CalibrateButton" Style="{StaticResource ToolButton}" Click="Calibrate_Click" Visibility="Collapsed"
+                                AutomationProperties.Name="Kamera kalibrieren …" ToolTip="Lasert ein Gitter auf Papier und misst daran, wie genau das Bettfoto liegt. Vorher kommt eine Abfrage. Die Kalibrierung im Gerät bleibt unverändert."><TextBlock Text="Kamera kalibrieren …"/></Button>
                         <CheckBox x:Name="PhotoCheck" Content="Foto" IsChecked="True" VerticalAlignment="Center" Margin="6,0,4,0" Click="PhotoCheck_Click" Visibility="Collapsed"
                                   ToolTip="Bettfoto unter dem Motiv zeigen"/>
                     </WrapPanel>

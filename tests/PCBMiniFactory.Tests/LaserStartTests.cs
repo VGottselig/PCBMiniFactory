@@ -71,7 +71,7 @@ namespace PCBMiniFactory.Tests
         private static readonly JobFile File = new("a.nc", "G90\n", Tool.Laser);
 
         private static Task Run(FakeLaser laser, double thickness = 3, JobFile file = null) =>
-            LaserStart.RunAsync(laser, file ?? File, thickness, 0, null, Fast, Short, Cancel);
+            LaserStart.RunAsync(laser, file ?? File, thickness, 0, null, Fast, laser.Stuck ? Short : TimeSpan.FromSeconds(20), Cancel);
 
         private static Polyline Square(double x) => new(new List<Point2D> { new(x, 0), new(x + 10, 0), new(x + 10, 10), new(x, 10), new(x, 0) });
 

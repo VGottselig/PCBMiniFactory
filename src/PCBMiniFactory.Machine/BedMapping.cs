@@ -12,6 +12,7 @@ namespace PCBMiniFactory.Machine
     {
         private readonly double[] _toBed;
         private readonly double[] _toPixel;
+        private readonly BedCorrection _correction;
 
         /// <param name="pixels">Vier Bildpunkte.</param>
         /// <param name="bed">Die zugehörigen Punkte auf dem Bett in mm, gleiche Reihenfolge.</param>
@@ -21,11 +22,41 @@ namespace PCBMiniFactory.Machine
             if (bed == null || bed.Count != 4) throw new ArgumentException("Es werden genau vier Punkte auf dem Bett gebraucht.", nameof(bed));
             _toBed = Solve(pixels, bed);
             _toPixel = Solve(bed, pixels);
+            Pixels = pixels;
         }
 
-        public Point2D ToBed(Point2D pixel) => Apply(_toBed, pixel);
+        private BedMapping(BedMapping source, BedCorrection correction)
+        {
+            (_toBed, _toPixel, Pixels) = (source._toBed, source._toPixel, source.Pixels);
+            _correction = correction;
+        }
 
-        public Point2D ToPixel(Point2D bed) => Apply(_toPixel, bed);
+        /// <summary>Die vier Bildpunkte der Kalibrierung im Gerät.</summary>
+        public IReadOnlyList<Point2D> Pixels { get; }
+
+        /// <summary>Dieselbe Umrechnung mit der Korrektur aus dem Kalibriergitter.</summary>
+        public BedMapping With(BedCorrection correction) => new BedMapping(this, correction);
+
+        public Point2D ToBed(Point2D pixel)
+        {
+            var seen = Apply(_toBed, pixel);
+            if (_correction == null) return seen;
+            // Die Korrektur ist klein und ändert sich langsam; wenige Schritte genügen zum Umkehren.
+            var p = seen;
+            for (int i = 0; i < 6; i++)
+            {
+                var d = _correction.At(p);
+                p = new Point2D(seen.X - d.X, seen.Y - d.Y);
+            }
+            return p;
+        }
+
+        public Point2D ToPixel(Point2D bed)
+        {
+            if (_correction == null) return Apply(_toPixel, bed);
+            var d = _correction.At(bed);
+            return Apply(_toPixel, new Point2D(bed.X + d.X, bed.Y + d.Y));
+        }
 
         /// <summary>
         /// Entzerrt ein Foto zur Draufsicht auf einen Bereich des Betts. Oben im Ergebnis liegt das größte Y. Stellen, die

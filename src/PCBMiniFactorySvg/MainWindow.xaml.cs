@@ -935,7 +935,7 @@ namespace PCBMiniFactorySvg
             if (OctoPrintButton == null) return;
             OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
             SendText.Text = OctoPrintSender.Caption(Profile) + " …";
-            StartLaserButton.Visibility = PhotoButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            StartLaserButton.Visibility = PhotoButton.Visibility = CalibrateButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
             if (!MachineConnections.IsDirect(Profile)) _bedImage = null;
             ShowBedPhoto();
             Connection.SetProfile(Profile);
@@ -969,7 +969,7 @@ namespace PCBMiniFactorySvg
         private void SetMachineBusy(bool busy)
         {
             _machineBusy = busy;
-            PhotoButton.IsEnabled = !busy;
+            PhotoButton.IsEnabled = CalibrateButton.IsEnabled = !busy;
             SetBusy(busy);
             if (!busy) ShowBedPhoto();
         }
@@ -1017,19 +1017,87 @@ namespace PCBMiniFactorySvg
                 SetStatus("Fahre zur Aufnahmeposition und nehme das Foto auf …");
                 var photo = await camera.TakePhotoAsync();
                 SetStatus("Entzerre das Foto und lese den Nullpunkt …");
-                var image = Task.Run(() => BedImage.From(photo, bed));
-                // Die Aufnahme fährt in Maschinenkoordinaten; erst danach meldet das Gerät den Nullpunkt wieder verlässlich.
-                var origin = await Connection.ReadOriginAsync();
-                (_bedImage, _bedOrigin) = (await image, origin);
-                PhotoCheck.Content = "Foto von " + DateTime.Now.ToString("HH:mm", De);
-                PhotoCheck.IsChecked = true;
-                ShowBedPhoto();
-                Preview.ZoomToFit(PhotoBounds());
-                SetStatus("Bettfoto liegt unter dem Motiv. Zum Rand hin kann es um etwa 2 mm abweichen, bei dickem Material mehr.");
+                var correction = BedCorrection.LoadOrNull(BedCorrection.DefaultPath);
+                bool fits = correction?.Fits(photo.Mapping) == true;
+                await UsePhoto(photo.Jpeg, fits ? photo.Mapping.With(correction) : photo.Mapping, bed);
+                SetStatus("Bettfoto liegt unter dem Motiv. " + (fits ? "Genauigkeit bei dünnem Material etwa " + correction.MeanError.ToString("0.0", De) + " mm, bei dickem weniger."
+                    : (correction == null ? "" : "Der Laser wurde neu kalibriert, die Korrektur passt nicht mehr. ") + "Zum Rand hin kann es um etwa 2 mm abweichen; genauer wird es mit „Kamera kalibrieren …“."));
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException)
             {
                 SetStatus("Snapmaker: " + ex.Message);
+                MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                SetMachineBusy(false);
+            }
+        }
+
+        private async Task UsePhoto(byte[] jpeg, BedMapping mapping, Bounds2D bed)
+        {
+            var image = Task.Run(() => BedImage.From(jpeg, mapping, bed));
+            // Die Aufnahme fährt in Maschinenkoordinaten; erst danach meldet das Gerät den Nullpunkt wieder verlässlich.
+            var origin = await Connection.ReadOriginAsync();
+            (_bedImage, _bedOrigin) = (await image, origin);
+            PhotoCheck.Content = "Foto von " + DateTime.Now.ToString("HH:mm", De);
+            PhotoCheck.IsChecked = true;
+            ShowBedPhoto();
+            Preview.ZoomToFit(PhotoBounds());
+        }
+
+        /// <summary>
+        /// Lasert ein Gitter aus Kreuzen auf Papier, fotografiert es und merkt sich, wie weit die Kamera danebenliegt. Die
+        /// Kalibrierung im Gerät bleibt unverändert.
+        /// </summary>
+        private async void Calibrate_Click(object sender, RoutedEventArgs e)
+        {
+            const string caption = "Kamera kalibrieren";
+            if (_machineBusy) return;
+            if (Connection.Connection is not IMachineConnection connection || connection is not IBedCamera camera || Connection.Info?.WorkArea is not Bounds2D bed)
+            {
+                MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var profile = Profile;
+            SetMachineBusy(true);
+            try
+            {
+                SetStatus("Prüfe den Snapmaker …");
+                var origin = await Connection.ReadOriginAsync();
+                var settings = CrossGridSettings.LoadOrDefault(CrossGridSettings.DefaultPath);
+                var file = CrossGrid.Build(profile, bed, origin, settings);
+                var check = await LaserStart.CheckAsync(connection, file.Statistics, CrossGrid.PaperThickness, 0, bed);
+                if (check.OutsideBed) throw new InvalidOperationException("Das Gitter läge nicht auf dem Bett. Bitte noch einmal versuchen.");
+                var dialog = new CalibrationWindow(settings, CrossGrid.Centers(bed).Count,
+                    () => Duration(CrossGrid.Build(profile, bed, origin, settings).Statistics.EstimatedSeconds)) { Owner = this };
+                if (dialog.ShowDialog() != true)
+                {
+                    SetStatus("Kalibrieren abgebrochen, es wurde nichts bewegt.");
+                    return;
+                }
+                settings.Save(CrossGridSettings.DefaultPath);
+                file = CrossGrid.Build(profile, bed, origin, settings);
+                await LaserStart.RunAsync(connection, new JobFile("PCBMF_Kamera" + profile.FileExtensionFor(Tool.Laser), file.ToText(), Tool.Laser), CrossGrid.PaperThickness, 0, SetStatus);
+                SetStatus("Lasere das Kalibriergitter … Pause und Stopp unten rechts");
+                if (!await LaserStart.WaitUntilDoneAsync(connection))
+                    throw new InvalidOperationException("Das Gitter wurde nicht zu Ende gelasert. Die bisherige Korrektur bleibt.");
+                SetStatus("Nehme das Foto auf …");
+                var photo = await camera.TakePhotoAsync();
+                SetStatus("Messe die Kreuze …");
+                var correction = await Task.Run(() =>
+                {
+                    var (pixels, width, height) = BedImage.Decode(photo.Jpeg);
+                    return BedCorrection.Fit(CrossGrid.Find(pixels, width, height, photo.Mapping, bed), photo.Mapping);
+                });
+                correction.Save(BedCorrection.DefaultPath);
+                await UsePhoto(photo.Jpeg, photo.Mapping.With(correction), bed);
+                SetStatus("Kamera kalibriert: " + correction.Crosses + " Kreuze, Genauigkeit etwa " + correction.MeanError.ToString("0.0#", De) + " mm." + " Gehäuselüfter: " + (settings.Fan == FanState.On ? "an." : "aus."));
+            }
+            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException
+                || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                SetStatus("Kamera kalibrieren: " + ex.Message);
                 MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally

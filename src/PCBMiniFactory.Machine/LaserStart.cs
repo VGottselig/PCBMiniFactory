@@ -71,6 +71,41 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
+        /// Wartet auf das Ende eines gestarteten Auftrags. Kurze Aussetzer der Verbindung stören nicht.
+        /// </summary>
+        /// <returns>false, wenn er vorher abgebrochen wurde.</returns>
+        public static async Task<bool> WaitUntilDoneAsync(IMachineConnection connection, Action<MachineStatus> progress = null, TimeSpan? poll = null,
+            CancellationToken cancel = default)
+        {
+            bool ran = false;
+            MachineStatus last = null;
+            for (int idle = 0, failures = 0; ;)
+            {
+                await Task.Delay(poll ?? TimeSpan.FromSeconds(1), cancel);
+                MachineStatus status;
+                try
+                {
+                    status = await connection.GetStatusAsync(cancel);
+                    failures = 0;
+                }
+                catch (MachineConnectionException) when (++failures < 15)
+                {
+                    continue;
+                }
+                if (status.State is MachineState.Running or MachineState.Paused)
+                {
+                    (ran, last, idle) = (true, status, 0);
+                    progress?.Invoke(status);
+                    continue;
+                }
+                if (status.State != MachineState.Idle) { idle = 0; continue; }
+                // Direkt nach dem Start meldet das Gerät noch kurz „bereit“.
+                if (++idle < (ran ? 2 : 20)) continue;
+                return ran && !(last.CurrentLine < last.TotalLines);
+            }
+        }
+
+        /// <summary>
         /// Wartet, bis das Gerät die Höhe zweimal nacheinander meldet. Direkt nach G53/G54 passen Position und Nullpunkt im
         /// Status bis zu 3 s nicht zusammen, ein einzelner Treffer könnte Zufall sein.
         /// </summary>
