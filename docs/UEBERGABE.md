@@ -37,7 +37,7 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog in der App noch nicht |
 | Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
 | „Laser starten …“ mit Probelauf, Pause, Stopp (SVG-App) | gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
-| Dickenmessung | **nicht geprüft**, kein Knopf in der Oberfläche |
+| Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
 | Verbindungsleiste in der Platinen-App | nur gebaut, nicht geöffnet |
 | Senden über OctoPrint/sm2uploader nach dem Umbau | nur mit Tests geprüft |
 
@@ -50,5 +50,5 @@ Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung d
 1. Erledigt: Direktes Senden mit einer kleinen Datei geprüft.
 2. Start aus der App am Gerät prüfen, zuerst „Probelauf mit 3 %“ (`LaserDryRunPower` im Profil) mit kleinem Motiv. Bewegt die Maschine, vorher absprechen. Ablauf in `LaserStart.cs`: Fokus anfahren, Höhe zweimal bestätigt, hochladen (`prepare_print`), starten. In der Datei stehen nur relative Z-Schritte (G91), der Z-Nullpunkt vom Touchscreen spielt keine Rolle.
 3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
-4. Fokus-Korrektur und wählbarer Messpunkt.
+4. „Dicke messen“ am Gerät prüfen: Trifft der Messpunkt (Kopf steht 75 mm daneben), stimmt der Wert? Bewegt die Maschine, vorher absprechen.
 5. Bettfoto als Hintergrund: gebaut („Bettfoto“ in „Motiv und Lage“, `BedImage.cs`, `BedMapping.Rectify`, `OriginTracker.cs`), in der App am Gerät noch **nicht geprüft**. „Kamera kalibrieren“ (`CrossGrid.cs`, `BedCorrection.cs`) gleicht die Linse aus, Knopf am Gerät noch **nicht geprüft**. Es fehlen: Nullpunkt aus der App setzen, Materialdicke in der Entzerrung.

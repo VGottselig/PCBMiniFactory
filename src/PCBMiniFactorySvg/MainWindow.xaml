@@ -302,7 +302,9 @@
                         <Button x:Name="UndoButton" Style="{StaticResource ToolButton}" Click="Undo_Click" IsEnabled="False"
                                 AutomationProperties.Name="Rückgängig" ToolTip="Letzte Änderung an der Zeichnung zurücknehmen (Strg+Z)"><TextBlock Text="Rückgängig"/></Button>
                         <Button x:Name="PhotoButton" Style="{StaticResource ToolButton}" Click="TakePhoto_Click" Visibility="Collapsed"
-                                AutomationProperties.Name="Bettfoto aufnehmen" ToolTip="Fotografiert das Bett und legt das Bild maßstäblich unter das Motiv. Der Kopf fährt dazu sofort nach oben über das Bett, der Laser bleibt aus."><TextBlock Text="Bettfoto"/></Button>
+                                AutomationProperties.Name="Bettfoto aufnehmen" ToolTip="Fotografiert das Bett und legt das Bild maßstäblich unter das Motiv, passend zur Oberfläche des Materials (Materialstärke rechts). Der Kopf fährt dazu sofort nach oben über das Bett, der Laser bleibt aus."><TextBlock Text="Bettfoto"/></Button>
+                        <RadioButton x:Name="MeasureTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked" Visibility="Collapsed"
+                                     AutomationProperties.Name="Dicke messen" ToolTip="Danach den Messpunkt in der Vorschau anklicken: Der Kopf fährt sofort hin, misst die Materialstärke und trägt sie ein. Esc bricht ab."><TextBlock Text="Dicke messen"/></RadioButton>
                         <Button x:Name="CalibrateButton" Style="{StaticResource ToolButton}" Click="Calibrate_Click" Visibility="Collapsed"
                                 AutomationProperties.Name="Kamera kalibrieren …" ToolTip="Lasert ein Gitter auf Papier und misst daran, wie genau das Bettfoto liegt. Vorher kommt eine Abfrage. Die Kalibrierung im Gerät bleibt unverändert."><TextBlock Text="Kamera kalibrieren …"/></Button>
                         <CheckBox x:Name="PhotoCheck" Content="Foto" IsChecked="True" VerticalAlignment="Center" Margin="6,0,4,0" Click="PhotoCheck_Click" Visibility="Collapsed"

@@ -160,6 +160,9 @@ namespace PCBMiniFactory.Machine
     public interface IBedCamera
     {
         /// <summary>Fährt zur Aufnahmeposition und macht ein Foto. Bewegt die Maschine.</summary>
-        Task<BedPhoto> TakePhotoAsync(CancellationToken cancel = default);
+        /// <param name="materialThickness">
+        /// mm. Um so viel höher steht die Kamera, damit die Umrechnung an der Oberfläche des Materials stimmt statt am Bett.
+        /// </param>
+        Task<BedPhoto> TakePhotoAsync(double materialThickness = 0, CancellationToken cancel = default);
     }
 }

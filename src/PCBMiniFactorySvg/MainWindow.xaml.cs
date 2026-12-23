@@ -478,7 +478,10 @@ namespace PCBMiniFactorySvg
             bool busy = _items.Any(i => i.IsBusy);
             SetBusy(busy);
             if (!busy && _drawing != null)
-                SetStatus(_lastSaveFolder != null ? StatusText.Text : "Fertig berechnet in " + _computeTime.Elapsed.TotalSeconds.ToString("0.0", De) + " s.");
+            {
+                SetStatus(_measureResult ?? (_lastSaveFolder != null ? StatusText.Text : "Fertig berechnet in " + _computeTime.Elapsed.TotalSeconds.ToString("0.0", De) + " s."));
+                _measureResult = null;
+            }
             else if (busy) SetStatus("Berechne Werkzeugwege …");
         }
 
@@ -935,7 +938,7 @@ namespace PCBMiniFactorySvg
             if (OctoPrintButton == null) return;
             OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
             SendText.Text = OctoPrintSender.Caption(Profile) + " …";
-            StartLaserButton.Visibility = PhotoButton.Visibility = CalibrateButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            StartLaserButton.Visibility = PhotoButton.Visibility = CalibrateButton.Visibility = MeasureTool.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
             if (!MachineConnections.IsDirect(Profile)) _bedImage = null;
             ShowBedPhoto();
             Connection.SetProfile(Profile);
@@ -969,13 +972,81 @@ namespace PCBMiniFactorySvg
         private void SetMachineBusy(bool busy)
         {
             _machineBusy = busy;
-            PhotoButton.IsEnabled = CalibrateButton.IsEnabled = !busy;
+            PhotoButton.IsEnabled = CalibrateButton.IsEnabled = MeasureTool.IsEnabled = !busy;
             SetBusy(busy);
             if (!busy) ShowBedPhoto();
         }
 
         private BedImage _bedImage;
+        // Materialstärke, für die das Foto aufgenommen wurde.
+        private double _photoThickness;
         private Point2D _bedOrigin;
+
+        /// <summary>Kreuz am Messpunkt, in Werkstückkoordinaten.</summary>
+        private void ShowMeasurePoint(Point2D p)
+        {
+            Polyline Line(double dx, double dy) => new Polyline(new[] { new Point2D(p.X - dx, p.Y - dy), new Point2D(p.X + dx, p.Y + dy) });
+            Preview.SetOverlay(new[] { Line(5, 0), Line(0, 5) }, null, Drawing.Color.FromArgb(0, 220, 130));
+        }
+
+        // Bleibt stehen, bis das Neuberechnen mit der gemessenen Stärke fertig ist.
+        private string _measureResult;
+
+        /// <summary>Misst die Materialstärke am angeklickten Punkt und trägt sie ein. Ein Klick, eine Messung.</summary>
+        private async Task MeasureThickness(Point2D point)
+        {
+            const string caption = "Dicke messen";
+            // Sonst würde jeder weitere Klick wieder fahren.
+            MoveTool.IsChecked = true;
+            ShowMeasurePoint(point);
+            if (_machineBusy) return;
+            if (Connection.Connection is not IThicknessProbe probe)
+            {
+                MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            SetMachineBusy(true);
+            try
+            {
+                SetStatus("Fahre zum Messpunkt und messe die Materialstärke …");
+                var origin = await Connection.ReadOriginAsync();
+                // Hat sich der Nullpunkt seit dem Klick verschoben, wäre der Punkt auf dem Foto ein anderer.
+                if (_bedImage != null && (Math.Abs(origin.X - _bedOrigin.X) > 0.1 || Math.Abs(origin.Y - _bedOrigin.Y) > 0.1))
+                {
+                    _bedOrigin = origin;
+                    throw new InvalidOperationException("Der Nullpunkt wurde gerade verschoben, das Foto ist nachgerückt. Bitte den Messpunkt neu wählen.");
+                }
+                double measured = await probe.MeasureThicknessAsync(new Point2D(point.X + origin.X, point.Y + origin.Y));
+                double thickness = Math.Round(measured, 1);
+                string at = " bei X " + point.X.ToString("0.0", De) + " Y " + point.Y.ToString("0.0", De);
+                if (thickness <= 0)
+                    throw new InvalidOperationException("Gemessen wurden" + at + " " + measured.ToString("0.0#", De) + " mm. Das ist keine Materialstärke, der bisherige Wert bleibt.");
+                double before = _settings.Placement.MaterialHeight;
+                _settings.Placement.MaterialHeight = thickness;
+                string result = "Materialstärke" + at + " gemessen und eingetragen: " + thickness.ToString("0.0", De) + " mm (vorher " + before.ToString("0.##", De) + " mm)."
+                    + (_bedImage != null && Math.Abs(thickness - _photoThickness) > 0.5 ? " Bettfoto bitte neu aufnehmen, damit es zur Oberfläche passt." : "");
+                if (_drawing != null) _measureResult = result;
+                SaveSettings();
+                RecomputeAll();
+                UpdateDrawingInfo();
+                if (StepList.SelectedItem is StepItem item)
+                {
+                    if (item.IsOverview) FormHost.Tag = null;
+                    ShowDetail(item, keepView: true);
+                }
+                SetStatus(result);
+            }
+            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException)
+            {
+                string message = ex.Message.Split(" (Parameter")[0];
+                SetStatus("Dicke messen: " + message);
+                MessageBox.Show(this, message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                SetMachineBusy(false);
+            }
+        }
 
         /// <summary>
         /// Legt das Foto unter das Motiv. Es hängt am Bett: Wird der Nullpunkt am Touchscreen versetzt, wandert es mit, sodass
@@ -1013,12 +1084,15 @@ namespace PCBMiniFactorySvg
             try
             {
                 SetStatus("Fahre zur Aufnahmeposition und nehme das Foto auf …");
-                var photo = await camera.TakePhotoAsync();
+                double thickness = _settings.Placement.MaterialHeight;
+                var photo = await camera.TakePhotoAsync(thickness);
                 SetStatus("Entzerre das Foto und lese den Nullpunkt …");
                 var correction = BedCorrection.LoadOrNull(BedCorrection.DefaultPath);
                 bool fits = correction?.Fits(photo.Mapping) == true;
                 await UsePhoto(photo.Jpeg, fits ? photo.Mapping.With(correction) : photo.Mapping, bed);
-                SetStatus("Bettfoto liegt unter dem Motiv. " + (fits ? "Genauigkeit bei dünnem Material etwa " + correction.MeanError.ToString("0.0", De) + " mm, bei dickem weniger."
+                _photoThickness = thickness;
+                SetStatus("Bettfoto liegt unter dem Motiv, passend zur Oberfläche von " + thickness.ToString("0.##", De) + " mm Material. "
+                    + (fits ? "Genauigkeit dort etwa " + correction.MeanError.ToString("0.0", De) + " mm."
                     : (correction == null ? "" : "Der Laser wurde neu kalibriert, die Korrektur passt nicht mehr. ") + "Zum Rand hin kann es um etwa 2 mm abweichen; genauer wird es mit „Kamera kalibrieren …“."));
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException)
@@ -1065,7 +1139,7 @@ namespace PCBMiniFactorySvg
                 var origin = await Connection.ReadOriginAsync();
                 var settings = CrossGridSettings.LoadOrDefault(CrossGridSettings.DefaultPath);
                 var file = CrossGrid.Build(profile, bed, origin, settings);
-                var check = await LaserStart.CheckAsync(connection, file.Statistics, CrossGrid.PaperThickness, 0, bed);
+                var check = await LaserStart.CheckAsync(connection, file.Statistics, settings.PaperThickness, 0, bed);
                 if (check.OutsideBed) throw new InvalidOperationException("Das Gitter läge nicht auf dem Bett. Bitte noch einmal versuchen.");
                 var dialog = new CalibrationWindow(settings, CrossGrid.Centers(bed).Count,
                     () => Duration(CrossGrid.Build(profile, bed, origin, settings).Statistics.EstimatedSeconds)) { Owner = this };
@@ -1076,7 +1150,7 @@ namespace PCBMiniFactorySvg
                 }
                 settings.Save(CrossGridSettings.DefaultPath);
                 file = CrossGrid.Build(profile, bed, origin, settings);
-                await LaserStart.RunAsync(connection, new JobFile("PCBMF_Kamera" + profile.FileExtensionFor(Tool.Laser), file.ToText(), Tool.Laser), CrossGrid.PaperThickness, 0, SetStatus);
+                await LaserStart.RunAsync(connection, new JobFile("PCBMF_Kamera" + profile.FileExtensionFor(Tool.Laser), file.ToText(), Tool.Laser), settings.PaperThickness, 0, SetStatus);
                 SetStatus("Lasere das Kalibriergitter … Pause und Stopp unten rechts");
                 if (!await LaserStart.WaitUntilDoneAsync(connection))
                     throw new InvalidOperationException("Das Gitter wurde nicht zu Ende gelasert. Die bisherige Korrektur bleibt.");
@@ -1090,6 +1164,7 @@ namespace PCBMiniFactorySvg
                 });
                 correction.Save(BedCorrection.DefaultPath);
                 await UsePhoto(photo.Jpeg, photo.Mapping.With(correction), bed);
+                _photoThickness = settings.PaperThickness;
                 SetStatus("Kamera kalibriert: " + correction.Crosses + " Kreuze, Genauigkeit etwa " + correction.MeanError.ToString("0.0#", De) + " mm.");
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException
@@ -1227,14 +1302,15 @@ namespace PCBMiniFactorySvg
                 if (!CanEdit) return;
                 if (e.KeyCode == System.Windows.Forms.Keys.Delete) { DeleteSelected(); e.Handled = true; }
                 else if (e.KeyCode == System.Windows.Forms.Keys.Z && e.Control) { Undo(); e.Handled = true; }
-                else if (e.KeyCode == System.Windows.Forms.Keys.Escape) { ClearSelection(); e.Handled = true; }
+                else if (e.KeyCode == System.Windows.Forms.Keys.Escape) { if (MeasureTool.IsChecked == true) MoveTool.IsChecked = true; ClearSelection(); e.Handled = true; }
             };
             PreviewKeyDown += (s, e) =>
             {
                 bool ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
                 bool alt = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Alt) != 0;
                 var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
-                if (ctrl && key == System.Windows.Input.Key.N) { New_Click(this, null); e.Handled = true; }
+                if (key == System.Windows.Input.Key.Escape && MeasureTool.IsChecked == true) { MoveTool.IsChecked = true; e.Handled = true; }
+                else if (ctrl && key == System.Windows.Input.Key.N) { New_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.O) { Open_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.S) { SaveSvg_Click(this, null); e.Handled = true; }
                 else if (ctrl && key == System.Windows.Input.Key.Z && CanEdit && !(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox)) { Undo(); e.Handled = true; }
@@ -1265,7 +1341,13 @@ namespace PCBMiniFactorySvg
             bool edit = MoveTool.IsChecked != true;
             Preview.EditMode = edit;
             if (!edit || CurrentShape != null) ClearSelection();
-            if (edit && _drawing == null) StartNewDrawing();
+            bool measure = MeasureTool?.IsChecked == true;
+            if (measure)
+            {
+                ClearSelection();
+                SetStatus("Messpunkt in der Vorschau anklicken. Der Kopf fährt dann sofort hin.");
+            }
+            if (edit && !measure && _drawing == null) StartNewDrawing();
             // Gezeichnet wird in der Übersicht, dort ist das ganze Motiv zu sehen.
             if (edit && StepList.SelectedIndex != 0) StepList.SelectedIndex = 0;
             else ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
@@ -1275,6 +1357,11 @@ namespace PCBMiniFactorySvg
 
         private void OnEditDown(GdiRender.GdiRenderControl.EditMouseEventArgs e)
         {
+            if (MeasureTool.IsChecked == true)
+            {
+                ShowMeasurePoint(e.Position);
+                return;
+            }
             var placed = Placed();
             if (placed == null) return;
             _dragMoved = false;
@@ -1300,6 +1387,11 @@ namespace PCBMiniFactorySvg
 
         private void OnEditDrag(GdiRender.GdiRenderControl.EditMouseEventArgs e)
         {
+            if (MeasureTool.IsChecked == true)
+            {
+                ShowMeasurePoint(e.Position);
+                return;
+            }
             if (CurrentShape is ShapeKind kind)
             {
                 var shape = SvgEditing.CreateShape(kind, _dragStart, Snap(e.Position), FillCheck.IsChecked == true, CurrentColor);
@@ -1313,8 +1405,13 @@ namespace PCBMiniFactorySvg
             }
         }
 
-        private void OnEditUp(GdiRender.GdiRenderControl.EditMouseEventArgs e)
+        private async void OnEditUp(GdiRender.GdiRenderControl.EditMouseEventArgs e)
         {
+            if (MeasureTool.IsChecked == true)
+            {
+                await MeasureThickness(e.Position);
+                return;
+            }
             var placement = _settings.Placement;
             if (CurrentShape is ShapeKind kind)
             {

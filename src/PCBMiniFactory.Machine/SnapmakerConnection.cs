@@ -32,16 +32,22 @@ namespace PCBMiniFactory.Machine
         /// </summary>
         public static readonly Point2D ProbeOffset = new Point2D(166 / Math.Sqrt(3) - 30 + 9.5, 5);
 
+        /// <summary>Maschinen-Z in mm, auf dem der Kopf zum Messpunkt fährt, wenn er tiefer steht.</summary>
+        private const double ProbeTravelHeight = 170;
+
         private const string Laser10W = "TOOLHEAD_LASER_2";
 
         /// <summary>Aufnahmeposition der Kamera (Luban, LASER_10W_TAKE_PHOTO_POSITION) und Arbeitsbereich.</summary>
-        private sealed record Model(string Series, MachinePosition Photo, double SizeX, double SizeY);
+        /// <param name="PhotoHeadroom">
+        /// So viele mm darf die Kamera höher stehen. A350: Der Kopf stand am 23.12.2026 schon auf Z 334; andere sind nicht geprüft.
+        /// </param>
+        private sealed record Model(string Series, MachinePosition Photo, double SizeX, double SizeY, double PhotoHeadroom = 0);
 
         private static readonly Model[] Models =
         {
             new Model("A150", new MachinePosition(155, 82, 150), 160, 160),
             new Model("A250", new MachinePosition(186, 130, 230), 230, 250),
-            new Model("A350", new MachinePosition(232, 178, 290), 320, 350),
+            new Model("A350", new MachinePosition(232, 178, 290), 320, 350, 40),
         };
 
         private readonly HttpClient _http;
@@ -220,12 +226,27 @@ namespace PCBMiniFactory.Machine
                 throw new ArgumentOutOfRangeException(nameof(point), "An dieser Stelle kann der Snapmaker nicht messen. Möglich sind X 0 bis "
                     + Math.Floor(model.SizeX - ProbeOffset.X) + " und Y 0 bis " + Math.Floor(model.SizeY - ProbeOffset.Y) + " mm.");
             await RequireReadyLaser(cancel);
-            using var response = await Request(() => new HttpRequestMessage(HttpMethod.Get, "api/request_Laser_Material_Thickness?token="
-                + Uri.EscapeDataString(_token) + "&x=" + Format(x) + "&y=" + Format(y) + "&feedRate=1500"), cancel);
-            var result = await Json(response, cancel);
-            if (Flag(result, "status") != true || Number(result, "thickness") is not double thickness)
-                throw new MachineConnectionException("Der Snapmaker konnte die Materialstärke nicht messen.");
-            return thickness;
+            if (ToStatus(await ReadStatus(cancel)).MachinePosition is not MachinePosition at)
+                throw NotReady("Der Snapmaker meldet seine Position nicht.");
+            double measured = double.NaN;
+            // Wie beim Foto: Der Nullpunkt des Werkstücks darf den Messpunkt nicht verschieben.
+            await InMachineCoordinates(async () =>
+            {
+                // Nach einem Auftrag steht der Kopf dicht über dem Material; erst hoch, dann zur Seite.
+                double clear = Math.Min(ProbeTravelHeight, model.Photo.Z);
+                if (at.Z < clear)
+                {
+                    await Execute("G0 Z" + Format(clear) + " F3000", cancel);
+                    await Execute("M400", cancel);
+                }
+                using var response = await Request(() => new HttpRequestMessage(HttpMethod.Get, "api/request_Laser_Material_Thickness?token="
+                    + Uri.EscapeDataString(_token) + "&x=" + Format(x) + "&y=" + Format(y) + "&feedRate=1500"), cancel);
+                var result = await Json(response, cancel);
+                if (Flag(result, "status") != true || Number(result, "thickness") is not double thickness || !double.IsFinite(thickness))
+                    throw new MachineConnectionException("Der Snapmaker konnte die Materialstärke dort nicht messen.");
+                measured = thickness;
+            }, cancel);
+            return measured;
         }
 
         // ---- IEnclosure
@@ -248,15 +269,21 @@ namespace PCBMiniFactory.Machine
 
         // ---- IBedCamera
 
-        public async Task<BedPhoto> TakePhotoAsync(CancellationToken cancel = default)
+        public async Task<BedPhoto> TakePhotoAsync(double materialThickness = 0, CancellationToken cancel = default)
         {
-            var at = CurrentModel().Photo;
+            var model = CurrentModel();
+            var at = model.Photo;
+            if (!(materialThickness >= 0 && materialThickness <= Math.Max(model.PhotoHeadroom, 1)))
+                throw new ArgumentOutOfRangeException(nameof(materialThickness), "Bei " + materialThickness.ToString("0.##", CultureInfo.GetCultureInfo("de-DE"))
+                    + " mm Materialstärke kann die Kamera nicht hoch genug fahren. Möglich sind bis " + Math.Max(model.PhotoHeadroom, 1) + " mm.");
+            // Abstand zur Oberfläche wie bei der Kalibrierung, dann gilt deren Umrechnung dort unverändert.
+            double height = at.Z + Math.Min(materialThickness, model.PhotoHeadroom);
             await RequireReadyLaser(cancel);
             var mapping = await ReadMapping(cancel);
             await InMachineCoordinates(async () =>
             {
                 using var response = await Request(() => new HttpRequestMessage(HttpMethod.Get, "api/request_capture_photo?index=0&x="
-                    + Format(at.X) + "&y=" + Format(at.Y) + "&z=" + Format(at.Z) + "&feedRate=3000&photoQuality=" + PhotoQuality
+                    + Format(at.X) + "&y=" + Format(at.Y) + "&z=" + Format(height) + "&feedRate=3000&photoQuality=" + PhotoQuality
                     + "&token=" + Uri.EscapeDataString(_token)), cancel);
                 if (Flag(await Json(response, cancel), "status") != true)
                     throw new MachineConnectionException("Der Snapmaker konnte kein Foto aufnehmen.");

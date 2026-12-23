@@ -23,7 +23,8 @@ namespace PCBMiniFactory.Tests
             public readonly List<string> Log = new();
             public string LastBody = "", LastQuery = "";
             public bool Session, Busy, PhotoFails;
-            public string ReturnedToken = Token, Status = "IDLE", Head = "TOOLHEAD_LASER_2", Homed = "true", Focus = "40", Enclosure = "true", Led = "100", Fan = "0";
+            public string ReturnedToken = Token, Status = "IDLE", Head = "TOOLHEAD_LASER_2", Homed = "true", Focus = "40", Enclosure = "true", Led = "100", Fan = "0", ProbeQuery = "", PhotoQuery = "";
+            public bool ProbeFails;
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
             {
@@ -62,6 +63,7 @@ namespace PCBMiniFactory.Tests
                         }
                         return Reply(HttpStatusCode.OK, "{\"isReady\":" + Enclosure + ",\"isDoorEnabled\":false,\"led\":" + Led + ",\"fan\":" + Fan + "}");
                     case "request_capture_photo":
+                        PhotoQuery = request.RequestUri.Query;
                         // Wie das Gerät: Nach der Aufnahme ist die Sitzung weg.
                         Session = false;
                         return Reply(HttpStatusCode.OK, PhotoFails ? "{\"status\":false}" : "{\"status\":true}");
@@ -71,6 +73,8 @@ namespace PCBMiniFactory.Tests
                         return Reply(HttpStatusCode.OK, "{\"points\":[{\"x\":363,\"y\":508},{\"x\":657,\"y\":501},{\"x\":665,\"y\":777},{\"x\":370,\"y\":782}],"
                             + "\"corners\":[{\"x\":122,\"y\":228},{\"x\":222,\"y\":228},{\"x\":222,\"y\":128},{\"x\":122,\"y\":128}]}");
                     case "request_Laser_Material_Thickness":
+                        ProbeQuery = request.RequestUri.Query;
+                        if (ProbeFails) return Reply(HttpStatusCode.OK, "{\"status\":false}");
                         return Reply(HttpStatusCode.OK, "{\"status\":true,\"thickness\":3.05}");
                     default:
                         return Reply(HttpStatusCode.OK, "ok");
@@ -232,8 +236,22 @@ namespace PCBMiniFactory.Tests
 
             Assert.Equal(3.05, await connection.MeasureThicknessAsync(new Point2D(100, 50), Cancel));
 
-            Assert.Contains("&x=175.34&y=55&", server.LastQuery);
+            // Erst hoch, in Maschinenkoordinaten, danach wieder der Nullpunkt des Werkstücks.
+            Assert.Equal(new[] { "code:G53", "code:G0 Z170 F3000", "code:M400", "request_Laser_Material_Thickness", "code:G54" }, server.Moves);
+            Assert.Contains("&x=175.34&y=55&", server.ProbeQuery);
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MeasureThicknessAsync(new Point2D(260, 50), Cancel));
+        }
+
+        [Fact]
+        public async Task Snapmaker_FailedProbe_StillRestoresTheOrigin_AndBadPointsNeverMove()
+        {
+            var server = new FakeSnapmaker { ProbeFails = true };
+            await using var connection = await Connected(server);
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MeasureThicknessAsync(new Point2D(-1, 50), Cancel));
+            Assert.Empty(server.Moves);
+            await Assert.ThrowsAsync<MachineConnectionException>(() => connection.MeasureThicknessAsync(new Point2D(100, 50), Cancel));
+            Assert.Equal("code:G54", server.Moves.Last());
         }
 
         [Fact]
@@ -259,7 +277,7 @@ namespace PCBMiniFactory.Tests
             var server = new FakeSnapmaker();
             await using var connection = await Connected(server);
 
-            var photo = await connection.TakePhotoAsync(Cancel);
+            var photo = await connection.TakePhotoAsync(0, Cancel);
 
             Assert.Equal("JPEG", Encoding.UTF8.GetString(photo.Jpeg));
             var corner = photo.Mapping.ToBed(new Point2D(363, 508));
@@ -268,13 +286,40 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(new[] { "code:G53", "request_capture_photo", "code:G54" }, server.Moves);
         }
 
+        [Theory]
+        [InlineData(0, "&z=290&")]
+        [InlineData(20.2, "&z=310.2&")]
+        public async Task Snapmaker_Photo_IsTakenHigherByTheMaterial(double thickness, string expected)
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            await connection.TakePhotoAsync(thickness, Cancel);
+
+            Assert.Contains(expected, server.PhotoQuery);
+        }
+
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(60)]
+        [InlineData(double.NaN)]
+        public async Task Snapmaker_Photo_OutOfReach_NeverMoves(double thickness)
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.TakePhotoAsync(thickness, Cancel));
+
+            Assert.Empty(server.Moves);
+        }
+
         [Fact]
         public async Task Snapmaker_FailedPhoto_StillRestoresTheOrigin()
         {
             var server = new FakeSnapmaker { PhotoFails = true };
             await using var connection = await Connected(server);
 
-            await Assert.ThrowsAsync<MachineConnectionException>(() => connection.TakePhotoAsync(Cancel));
+            await Assert.ThrowsAsync<MachineConnectionException>(() => connection.TakePhotoAsync(0, Cancel));
 
             Assert.Equal("code:G54", server.Moves.Last());
         }

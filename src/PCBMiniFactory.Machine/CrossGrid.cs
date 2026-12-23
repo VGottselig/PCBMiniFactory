@@ -14,9 +14,6 @@ namespace PCBMiniFactory.Machine
     {
         public const double Spacing = 40;
 
-        /// <summary>Dicke von normalem Papier in mm.</summary>
-        public const double PaperThickness = 0.1;
-
         private const double Arm = 5;
 
         public static IReadOnlyList<Point2D> Centers(Bounds2D bed)
@@ -34,14 +31,14 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>Auftrag für <see cref="LaserStart"/>.</summary>
-        /// <exception cref="ArgumentException">Leistung oder Geschwindigkeit außerhalb des Erlaubten.</exception>
+        /// <exception cref="ArgumentException">Ein Wert liegt außerhalb des Erlaubten.</exception>
         /// <param name="origin">Nullpunkt des Werkstücks auf dem Bett.</param>
         public static GCodeFile Build(MachineProfile profile, Bounds2D bed, Point2D origin, CrossGridSettings settings)
         {
             if (settings.Problem() is string problem) throw new ArgumentException(problem);
             bool fanOn = settings.Fan == FanState.On;
             string fanOff = fanOn || profile.ExhaustOffCommand().Length == 0 ? "" : "\n" + profile.ExhaustOffCommand();
-            var p = profile.ForDirectStart(PaperThickness) with
+            var p = profile.ForDirectStart(settings.PaperThickness) with
             {
                 LaserPower = (int)Math.Round(255 * settings.Power / 100.0),
                 TravelFeed = settings.TravelFeed,
@@ -57,7 +54,7 @@ namespace PCBMiniFactory.Machine
                 lines.Add(new Polyline(new[] { new Point2D(x - Arm, y), new Point2D(x + Arm, y) }));
                 lines.Add(new Polyline(new[] { new Point2D(x, y - Arm), new Point2D(x, y + Arm) }));
             }
-            return GCodeFile.Build(p, m => LaserJob.Run(m, new[] { new LaserPass(lines, PaperThickness) }, settings.Feed, constantPower: true));
+            return GCodeFile.Build(p, m => LaserJob.Run(m, new[] { new LaserPass(lines, settings.PaperThickness) }, settings.Feed, constantPower: true));
         }
 
         /// <summary>Sucht jedes Kreuz im Umkreis von 6 mm. Kreuze, von denen ein Strich fehlt, werden ausgelassen.</summary>

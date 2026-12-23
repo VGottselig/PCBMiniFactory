@@ -63,7 +63,8 @@ namespace PCBMiniFactory.Tests
             Assert.Contains("M1010 S4 P100", lines);
             Assert.True(lines.ToList().IndexOf("M1010 S4 P0") > lines.ToList().FindLastIndex(l => l.StartsWith("G1")));
 
-            foreach (var bad in new[] { new CrossGridSettings { Power = 0 }, new CrossGridSettings { Power = 101 }, new CrossGridSettings { Feed = 0 }, new CrossGridSettings { TravelFeed = 60000 } })
+            foreach (var bad in new[] { new CrossGridSettings { Power = 0 }, new CrossGridSettings { Power = 101 }, new CrossGridSettings { Feed = 0 }, new CrossGridSettings { TravelFeed = 60000 },
+                new CrossGridSettings { PaperThickness = -0.1 }, new CrossGridSettings { PaperThickness = 20 }, new CrossGridSettings { PaperThickness = double.NaN } })
                 Assert.Throws<ArgumentException>(() => CrossGrid.Build(profile, Bed, default, bad));
         }
 
@@ -74,9 +75,10 @@ namespace PCBMiniFactory.Tests
             try
             {
                 Assert.Equal((100, 2000), (CrossGridSettings.LoadOrDefault(path).Power, CrossGridSettings.LoadOrDefault(path).Feed));
-                new CrossGridSettings { Power = 70, Feed = 1500, TravelFeed = 900, Fan = FanState.On }.Save(path);
+                Assert.Equal(0.2, CrossGridSettings.LoadOrDefault(path).PaperThickness);
+                new CrossGridSettings { Power = 70, Feed = 1500, TravelFeed = 900, PaperThickness = 0.3, Fan = FanState.On }.Save(path);
                 var s = CrossGridSettings.LoadOrDefault(path);
-                Assert.Equal((70, 1500, 900, FanState.On), (s.Power, s.Feed, s.TravelFeed, s.Fan));
+                Assert.Equal((70, 1500, 900, 0.3, FanState.On), (s.Power, s.Feed, s.TravelFeed, s.PaperThickness, s.Fan));
                 new CrossGridSettings { Power = 500 }.Save(path);
                 Assert.Equal(100, CrossGridSettings.LoadOrDefault(path).Power);
             }

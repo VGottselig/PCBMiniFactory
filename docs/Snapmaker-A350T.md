@@ -502,7 +502,7 @@ Aufnahme auf (beim 1,6-W-Laser heißt es `request_camera_calibration`). Antwort,
 - Kalibrierung des Geräts allein: im Mittel 0,7 mm, höchstens 2,2 mm (X 300 / Y 15). Der Fehler wächst nach rechts.
 - Mit Korrektur zweiten Grades aus dem Gitter (`BedCorrection`): im Mittel 0,24 mm, höchstens 0,65 mm an denselben Kreuzen.
 - Ohne Kalibrierung, nur Maßstab und Lage: im Mittel 4,4 mm, höchstens 11 mm.
-- Gilt für Papier. Dickeres Material verschiebt das Bild zusätzlich; nicht gemessen.
+- Gilt für Papier. Bei dickerem Material steht die Kamera um die Materialstärke höher (Z 290 + Stärke, höchstens 40 mm), dann gilt die Umrechnung an der Oberfläche. Am Gerät noch nicht geprüft.
 - Der Gehäuselüfter (`M1010 S4 P100`) lässt das Papier flattern. `CrossGrid` schaltet ihn deshalb mit `M1010 S4 P0` aus
   (am Gerät noch nicht geprüft). 30 % bei 500 mm/min war stellenweise zu blass. Papier schneidet laut Materialtest gut mit **100 % bei 2000 mm/min**; das ist die Vorgabe für das Kalibriergitter, einstellbar im Kalibrierfenster (`CrossGridSettings`).
 - Status während des Auftrags: `currentLine`/`totalLines` kommen (333/333 am Ende, eilen dem Kopf voraus), `remainingTime`
