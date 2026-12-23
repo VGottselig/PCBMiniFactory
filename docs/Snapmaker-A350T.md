@@ -327,6 +327,22 @@ Luban nimmt `laserFocalLength` aus dem Status und fährt vor dem Start `G53` / `
 / `G54`. Mit Bettkarte aus und `position_shift` = 0 ist das hier Motor-Z. Die Differenz 37,8 − 31 = 6,8 mm ist nicht
 geklärt (siehe Auflagen: Laser-Auflage 12,86 mm).
 
+**Kopf auf der Gitterebene (2026-12-22):** Kopf von Hand bis auf das Gitter der Laser-Auflage abgesenkt
+(X/Y unverändert an der Fotoposition).
+
+| Größe | X | Y | Z |
+|---|---|---|---|
+| Motor (`cur position`, Counts X 40160 · Y 30080 · Z 11200) | 251 | 188 | **28,00** |
+| Maschine `G53` (Motor + home_offset) | 232 | 178 | **28,00** |
+| `position_shift` (Origin am Touchscreen gesetzt) | −102,5 | −123,5 | −41,728 |
+| Anzeige / `M114` / Status | 129,5 | 54,5 | −13,728 |
+
+- Kopf auf Gitter = Maschinen-Z 28,0. Luban fährt für Materialdicke 0 auf `G53 Z37,8`, also steht der Kopf dann
+  **9,8 mm über dem Gitter**; mit `M1006` 31 wären es 3 mm.
+- Der Origin wurde inzwischen gesetzt: Z-Nullpunkt bei Maschinen-Z 41,728, also 13,73 mm über dem Gitter.
+  Vermutung: Das ist die Laserhöhe für Material direkt auf dem Gitter. 41,728 = 37,8 + 3,928; falls der
+  Touchscreen beim Origin-Setzen Fokus + gemessene Dicke anfährt, hätte er 3,93 mm Dicke gemessen. Nicht geprüft.
+
 ### Weitere Werte
 
 - `M1006`: „10W LASER“, Zustand OFF, Leistung 20.
