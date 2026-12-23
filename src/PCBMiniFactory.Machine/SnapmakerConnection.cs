@@ -333,7 +333,9 @@ namespace PCBMiniFactory.Machine
             if (!response.IsSuccessStatusCode) throw await Error(response);
             var json = await Json(response, cancel);
             if (Text(json, "token") != _token) throw WaitingForAllow();
-            return _info = new MachineInfo(Text(json, "series") ?? "Snapmaker", Address);
+            string series = Text(json, "series") ?? "Snapmaker";
+            var model = Models.FirstOrDefault(m => series.Contains(m.Series, StringComparison.OrdinalIgnoreCase));
+            return _info = new MachineInfo(series, Address) { WorkArea = model == null ? null : new Bounds2D(0, 0, model.SizeX, model.SizeY) };
         }
 
         /// <summary>

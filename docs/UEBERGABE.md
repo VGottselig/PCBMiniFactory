@@ -36,7 +36,8 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Fokus lesen und anfahren, Foto | geprüft (über `tools/snapmaker-live.cs`) |
 | Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog in der App noch nicht |
 | Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
-| Start, Pause, Stopp, Dickenmessung | **nicht geprüft**, keine Knöpfe in der Oberfläche |
+| „Laser starten …“ mit Probelauf, Pause, Stopp (SVG-App) | gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
+| Dickenmessung | **nicht geprüft**, kein Knopf in der Oberfläche |
 | Verbindungsleiste in der Platinen-App | nur gebaut, nicht geöffnet |
 | Senden über OctoPrint/sm2uploader nach dem Umbau | nur mit Tests geprüft |
 
@@ -47,7 +48,7 @@ Zuletzt gelesen: Laserkopf 10 W, Fokus 40,0 mm, Kopf bei X 232 / Y 178 / Maschin
 Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung direkt aus der App starten.
 
 1. Erledigt: Direktes Senden mit einer kleinen Datei geprüft.
-2. Start aus der App: Fokus-Z in Maschinenkoordinaten anfahren, hochladen, starten (TODO, Stufe 1). Bewegt die Maschine, vorher absprechen.
+2. Start aus der App am Gerät prüfen, zuerst „Probelauf, Laser aus“ mit kleinem Motiv. Bewegt die Maschine, vorher absprechen. Ablauf in `LaserStart.cs`: Fokus anfahren, Höhe zweimal bestätigt, hochladen (`prepare_print`), starten. In der Datei stehen nur relative Z-Schritte (G91), der Z-Nullpunkt vom Touchscreen spielt keine Rolle.
 3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
 4. Fokus-Korrektur und wählbarer Messpunkt.
 5. Bettfoto als Hintergrund (Stufe 2).

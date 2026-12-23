@@ -46,7 +46,11 @@ namespace PCBMiniFactory.Machine
     public readonly record struct MachinePosition(double X, double Y, double Z);
 
     /// <param name="Name">z. B. „OctoPrint 1.10.2“ oder „Snapmaker 2.0 A350“.</param>
-    public sealed record MachineInfo(string Name, Uri Address);
+    public sealed record MachineInfo(string Name, Uri Address)
+    {
+        /// <summary>Arbeitsbereich in Maschinenkoordinaten; null, wenn er nicht bekannt ist.</summary>
+        public Bounds2D? WorkArea { get; init; }
+    }
 
     /// <summary>Momentaufnahme. Was ein Gerät nicht meldet, ist null.</summary>
     public sealed record MachineStatus(MachineState State, string Text)

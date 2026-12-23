@@ -273,10 +273,34 @@ namespace PCBMiniFactory.Machine
 
             public void MoveZ(double z)
             {
+                if (_machine.ActiveTool == Tool.Laser && _machine.Profile.LaserZFromStart)
+                {
+                    MoveZFromStart(z);
+                    return;
+                }
                 EmitPendingFeed(rapid: false);
                 _machine.Emit(_machine.Profile.MoveZCommand, ("z", z.ToString(CultureInfo.InvariantCulture)));
                 WaitForMoves();
                 if (_feed > 0) _machine.Statistics.EstimatedSeconds += Math.Abs(z - Z) / _feed * 60.0;
+                _machine.Statistics.AddZ(z);
+                Z = z;
+            }
+
+            /// <summary>
+            /// Relativ zur jetzigen Höhe, mit G0: Eine G1-Bewegung würde mit der zuletzt gesetzten Laserleistung einen Punkt
+            /// einbrennen. Gerechnet wird mit gerundeten Höhen, damit sich keine Rundungsfehler summieren.
+            /// </summary>
+            private void MoveZFromStart(double z)
+            {
+                z = Math.Round(z, 2);
+                double step = Math.Round(z - Z, 2);
+                if (step == 0) return;
+                EmitPendingFeed(rapid: true);
+                _machine.Emit("G91\nG0 Z{z}\nG90", ("z", step.ToString("0.00", CultureInfo.InvariantCulture)));
+                WaitForMoves();
+                // Wie nach jeder Leerfahrt: Leistung in der nächsten Arbeitsbewegung wieder angeben.
+                _emittedS = null;
+                if (_feed > 0) _machine.Statistics.EstimatedSeconds += Math.Abs(step) / _feed * 60.0;
                 _machine.Statistics.AddZ(z);
                 Z = z;
             }

@@ -565,7 +565,7 @@ namespace PCBMiniFactorySvg
                 }
                 // Nur anbieten, was die gewählte Maschine kann.
                 var hidden = new List<string>();
-                if (Profile.LaserFocusHeight == null) hidden.Add(nameof(SvgLaserLineSettings.Thickness));
+                if (!Profile.CanMoveLaserFocus()) hidden.Add(nameof(SvgLaserLineSettings.Thickness));
                 if (!Profile.CanChooseLaserPowerMode()) hidden.Add(nameof(SvgLaserLineSettings.ConstantPower));
                 var form = new PropertyForm(target, choices, hidden);
                 form.Changed += (s, e) => OnSettingsChanged(item);
@@ -934,6 +934,7 @@ namespace PCBMiniFactorySvg
             if (OctoPrintButton == null) return;
             OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
             SendText.Text = OctoPrintSender.Caption(Profile) + " …";
+            StartLaserButton.Visibility = MachineConnections.IsDirect(Profile) ? Visibility.Visible : Visibility.Collapsed;
             Connection.SetProfile(Profile);
         }
 
@@ -957,6 +958,63 @@ namespace PCBMiniFactorySvg
             }).ToList();
             string result = await OctoPrintSender.SendAsync(this, profile, programs, SetStatus, SetBusy, Connection.Connection);
             if (result != null) SetStatus(result);
+        }
+
+        /// <summary>
+        /// Bei bekannter Materialstärke direkt starten: Fokus aus dem Gerät lesen, nachfragen, anfahren, hochladen, starten.
+        /// Braucht eine offene Verbindung, damit Pause und Stopp während des Auftrags bereitstehen.
+        /// </summary>
+        private async void StartLaser_Click(object sender, RoutedEventArgs e)
+        {
+            const string caption = "Laser starten";
+            var work = ActiveWork(caption);
+            if (work == null) return;
+            if (work.Any(i => i.Tool != Tool.Laser))
+            {
+                MessageBox.Show(this, "Direkt starten geht nur mit Laserschritten. Bitte die Frässchritte abhaken.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (Connection.Connection is not IMachineConnection connection)
+            {
+                MessageBox.Show(this, "Bitte zuerst unten rechts verbinden. Die Verbindung bleibt während des Auftrags offen, damit Pause und Stopp bereitstehen.",
+                    caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var profile = Profile;
+            var outputs = work.Select(i => i.Output).ToList();
+            double thickness = _settings.Placement.MaterialHeight, correction = profile.LaserFocusCorrection;
+            string name = (_drawing?.Name ?? "svg") + profile.FileExtensionFor(Tool.Laser);
+
+            SetBusy(true);
+            SetStatus("Prüfe den Snapmaker …");
+            try
+            {
+                var file = await Task.Run(() => StepOutput.BuildGCode(outputs, profile.ForDirectStart(thickness)));
+                var check = await LaserStart.CheckAsync(connection, file.Statistics, thickness, correction, Connection.Info?.WorkArea);
+                double depth = double.IsNaN(file.Statistics.MinZ) ? 0 : Math.Max(0, -file.Statistics.MinZ);
+                var dialog = new LaserStartWindow(name, check, thickness, correction, depth, Duration(file.Statistics.EstimatedSeconds)) { Owner = this };
+                if (dialog.ShowDialog() != true)
+                {
+                    SetStatus("Start abgebrochen, es wurde nichts bewegt.");
+                    return;
+                }
+                if (dialog.DryRun)
+                {
+                    file = await Task.Run(() => StepOutput.BuildGCode(outputs, profile.ForDirectStart(thickness, dryRun: true)));
+                    name = Path.GetFileNameWithoutExtension(name) + "_Probelauf" + Path.GetExtension(name);
+                }
+                await LaserStart.RunAsync(connection, new JobFile(name, file.ToText(), Tool.Laser), thickness, correction, SetStatus);
+                SetStatus((dialog.DryRun ? "Probelauf gestartet: " : "Gestartet: ") + name + " – Pause und Stopp unten rechts");
+            }
+            catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException)
+            {
+                SetStatus("Snapmaker: " + ex.Message);
+                MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)

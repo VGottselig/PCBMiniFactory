@@ -22,6 +22,8 @@ namespace PCBMiniFactory.Wpf
         private readonly TextBlock _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 460, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly TextBlock _caption = new TextBlock();
         private readonly Button _button;
+        private readonly Button _pause = new Button { Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+        private readonly Button _stop = new Button { Content = "Stopp", FontWeight = FontWeights.Bold, Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Bricht den Auftrag sofort ab" };
         private MachineProfile _profile;
 
         public ConnectionBar()
@@ -33,6 +35,15 @@ namespace PCBMiniFactory.Wpf
             var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) };
             panel.Children.Add(_dot);
             panel.Children.Add(_text);
+            foreach (var b in new[] { _pause, _stop })
+            {
+                b.SetResourceReference(StyleProperty, "ToolButton");
+                panel.Children.Add(b);
+            }
+            _stop.Foreground = new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C));
+            _stop.Click += async (s, e) => await Control(_stop, "Stopp", c => c.StopAsync());
+            _pause.Click += async (s, e) => await Control(_pause, _pause.Content + "", c =>
+                _monitor.State.Status?.State == MachineState.Paused ? c.ResumeAsync() : c.PauseAsync());
             panel.Children.Add(_button);
             Content = panel;
             Visibility = Visibility.Collapsed;
@@ -45,6 +56,9 @@ namespace PCBMiniFactory.Wpf
 
         /// <summary>Die offene Verbindung; null, solange keine steht.</summary>
         public IMachineConnection Connection => _monitor.Connection;
+
+        /// <summary>Das verbundene Gerät; null, solange keine Verbindung steht.</summary>
+        public MachineInfo Info => _monitor.State.Info;
 
         /// <summary>Neues oder geändertes Profil. Ändert sich die Adresse oder der Token, wird getrennt.</summary>
         public async void SetProfile(MachineProfile profile)
@@ -60,6 +74,26 @@ namespace PCBMiniFactory.Wpf
 
         /// <summary>Beim Schließen der App: trennt, damit das Gerät für andere frei ist. Wartet höchstens 4 s.</summary>
         public void Shutdown() => _monitor.StopAsync().Wait(TimeSpan.FromSeconds(4));
+
+        /// <summary>Pause, Weiter oder Stopp ohne Rückfrage; ein Fehler darf nicht unbemerkt bleiben.</summary>
+        private async Task Control(Button button, string caption, Func<IJobControl, Task> action)
+        {
+            button.IsEnabled = false;
+            try
+            {
+                if (Connection is IJobControl jobs) await action(jobs);
+                else throw new MachineConnectionException("Keine Verbindung.");
+            }
+            catch (MachineConnectionException ex)
+            {
+                MessageBox.Show(Window.GetWindow(this), caption + " ist nicht angekommen: " + ex.Message + "\n\nBitte am Gerät bedienen, im Notfall ausschalten.",
+                    caption, MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
+        }
 
         private async Task Toggle()
         {
@@ -95,6 +129,9 @@ namespace PCBMiniFactory.Wpf
             _button.ToolTip = state.Phase == MonitorPhase.Connected
                 ? "Gibt das Gerät für andere Programme frei"
                 : "Verbindet und bleibt verbunden. Beim Snapmaker sind Luban, sm2uploader und n8n so lange ausgesperrt.";
+            var job = state.Phase == MonitorPhase.Connected && _monitor.Connection is IJobControl ? state.Status?.State : null;
+            _pause.Visibility = _stop.Visibility = job is MachineState.Running or MachineState.Paused ? Visibility.Visible : Visibility.Collapsed;
+            _pause.Content = job == MachineState.Paused ? "Weiter" : "Pause";
             _dot.Fill = new SolidColorBrush(state.Phase switch
             {
                 MonitorPhase.Connected => Color.FromRgb(0x2E, 0x9E, 0x44),

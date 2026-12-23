@@ -32,12 +32,13 @@ namespace PCBMiniFactory.Machine
             machine.Laser.Begin(constantPower);
             machine.Laser.Off();
             motion.HomeXY();
-            double? z = null;
+            // Beim Start aus der App steht der Kopf schon auf der Oberfläche scharf.
+            double? z = machine.Profile.LaserZFromStart ? 0 : null;
             foreach (var pass in passes)
             {
-                if (machine.Profile.LaserFocusHeight is double focus && z != focus + pass.MaterialHeight)
+                if (machine.Profile.LaserFocusHeight is double focus && z != Math.Round(focus + pass.MaterialHeight, 4))
                 {
-                    z = focus + pass.MaterialHeight;
+                    z = Math.Round(focus + pass.MaterialHeight, 4);
                     motion.SetFeed(machine.Profile.TravelFeed);
                     motion.MoveZ(z.Value);
                     motion.SetFeed(feed);
@@ -47,6 +48,12 @@ namespace PCBMiniFactory.Machine
                     if (path.Points.Count < 2) continue;
                     RunPass(machine, path, feed);
                 }
+            }
+            if (machine.Profile.LaserZFromStart && z != 0)
+            {
+                // Zurück auf die Starthöhe: Der nächste Job im selben Programm rechnet wieder ab dort.
+                motion.SetFeed(machine.Profile.TravelFeed);
+                motion.MoveZ(0);
             }
             if (machine.Profile.LaserEndAtCenter)
             {

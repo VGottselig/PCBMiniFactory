@@ -129,6 +129,17 @@ namespace PCBMiniFactory.Machine
         [Description("Z in mm, bei der der Laser auf die Unterlage (Z 0) scharf ist. Vor dem Brennen fährt er auf diese Höhe plus Materialstärke. Leer: kein Z, Höhe von Hand einstellen.")]
         public double? LaserFocusHeight { get; init; }
 
+        [Category("Laser"), DisplayName("Fokus-Korrektur")]
+        [Description("mm, nur beim Start aus der App (Snapmaker direkt): Der Kopf steht um so viel höher (+) oder tiefer (-) als Fokus + Materialstärke. Die Kalibrierung im Gerät bleibt unberührt. Höchstens 10.")]
+        public double LaserFocusCorrection { get; init; }
+
+        /// <summary>
+        /// Nur für den Start aus der App, wird nicht gespeichert: Z zählt ab der Höhe, auf der der Kopf beim Start steht,
+        /// und wird relativ gefahren (G91). So spielt der Z-Nullpunkt vom Touchscreen keine Rolle.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool LaserZFromStart { get; init; }
+
         [Category("Laser"), DisplayName("Am Ende zur Mitte fahren")]
         [Description("Wie Snapmaker Luban: Nach dem letzten Brennen fährt der Laser zur Mitte des Motivs.")]
         public bool LaserEndAtCenter { get; init; }
@@ -227,6 +238,20 @@ namespace PCBMiniFactory.Machine
             Tool.Laser => LaserOffset,
             Tool.Spindle => SpindleOffset,
             _ => default,
+        };
+
+        /// <summary>Ob der Fokus je Durchgang tiefer wandern kann: feste Fokushöhe oder Start aus der App.</summary>
+        public bool CanMoveLaserFocus() => LaserFocusHeight != null || MachineConnections.IsDirect(this);
+
+        /// <summary>
+        /// Profil für einen Auftrag, den die App selbst startet. Vorher steht der Kopf schon auf Fokus + Materialstärke;
+        /// die Datei fährt Z nur noch für tiefere Durchgänge.
+        /// </summary>
+        public MachineProfile ForDirectStart(double materialThickness, bool dryRun = false) => this with
+        {
+            LaserFocusHeight = -materialThickness,
+            LaserZFromStart = true,
+            LaserPower = dryRun ? 0 : LaserPower,
         };
 
         /// <summary>Ob die Maschine zwischen konstanter und dynamischer Laserleistung wählen kann.</summary>

@@ -137,7 +137,7 @@ namespace PCBMiniFactory.Workflow
         public int Passes { get; set; } = 1;
 
         [DisplayName("Materialdicke (mm)")]
-        [Description("Der Fokus wandert je Durchgang um Materialdicke ÷ Durchgänge tiefer ins Material; der erste Durchgang liegt auf der Oberfläche. 0: Fokus bleibt oben. Nur bei Maschinen mit Z (Fokushöhe im Maschinenprofil).")]
+        [Description("Der Fokus wandert je Durchgang um Materialdicke ÷ Durchgänge tiefer ins Material; der erste Durchgang liegt auf der Oberfläche. 0: Fokus bleibt oben. Wirkt nur mit Fokushöhe im Maschinenprofil oder beim Start aus der App („Laser starten“).")]
         [ShowWhenAbove(nameof(Passes), 1)]
         public double Thickness { get; set; } = 3;
 

@@ -201,6 +201,10 @@
                                     AutomationProperties.Name="An OctoPrint senden …" ToolTip="Alle angehakten Schritte an OctoPrint hochladen und auf Wunsch starten (Adresse und Schlüssel im Maschinenprofil)">
                                 <TextBlock x:Name="SendText" Text="An OctoPrint senden …"/>
                             </Button>
+                            <Button x:Name="StartLaserButton" Style="{StaticResource FlatButton}" Click="StartLaser_Click" Padding="14,6" Margin="0,6,0,0"
+                                    Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveAllButton}"
+                                    AutomationProperties.Name="Laser starten …" Content="Laser starten …"
+                                    ToolTip="Bei bekannter Materialstärke ohne Messung direkt starten. Vorher kommt eine Abfrage, auch für einen Probelauf ohne Laser."/>
                         </StackPanel>
                     </Border>
                     <ListBox x:Name="StepList" Style="{StaticResource StepList}" 
