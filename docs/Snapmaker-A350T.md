@@ -122,7 +122,7 @@ curl -s -X POST "$H/api/v1/disconnect" --data-urlencode "token=$T"
 - Während des Auftrags: `override_work_speed`, `override_laser_power`, `override_nozzle_temperature`,
   `override_bed_temperature`, `override_z_offset`.
 - Druckkopf: `filament_load`, `filament_unload`, `switch_extruder`.
-- Gehäuse und Luftreiniger: `POST /api/v1/enclosure` (LED, Lüfter, Tür), `air_purifier_switch`,
+- Gehäuse und Luftreiniger: `POST /api/v1/enclosure` (LED, Lüfter, Tür; die App schaltet damit Licht und Lüfter über `led` bzw. `fan` = 0 oder 100, am Gerät noch nicht geprüft), `air_purifier_switch`,
   `air_purifier_fan_speed`.
 - Laser: `GET /api/request_Laser_Material_Thickness?token&x&y&feedRate` (fährt hin und misst die Materialdicke).
 - Kamera (nur mit Laserkopf): `request_capture_photo?index&x&y&z&feedRate` (fährt hin, macht ein Bild),

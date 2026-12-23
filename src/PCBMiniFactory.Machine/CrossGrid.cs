@@ -2,7 +2,6 @@ using PCBMiniFactory.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace PCBMiniFactory.Machine
@@ -41,7 +40,7 @@ namespace PCBMiniFactory.Machine
         {
             if (settings.Problem() is string problem) throw new ArgumentException(problem);
             bool fanOn = settings.Fan == FanState.On;
-            string fanOff = fanOn || string.IsNullOrWhiteSpace(profile.ExhaustOnCommand) ? "" : "\n" + Regex.Replace(profile.ExhaustOnCommand, @"\bP\d+", "P0");
+            string fanOff = fanOn || profile.ExhaustOffCommand().Length == 0 ? "" : "\n" + profile.ExhaustOffCommand();
             var p = profile.ForDirectStart(PaperThickness) with
             {
                 LaserPower = (int)Math.Round(255 * settings.Power / 100.0),

@@ -1,3 +1,4 @@
+using System;
 using PCBMiniFactory.Core;
 using System.ComponentModel;
 
@@ -117,6 +118,20 @@ namespace PCBMiniFactory.Machine
         [Description("Wert für {s}, z. B. 255 bei Marlin-Lüfterausgang, 1000 bei GRBL.")]
         public int LaserPower { get; init; } = 255;
 
+        [Category("Laser"), DisplayName("Leistung beim Probelauf (%)")]
+        [Description("Beim Start aus der App (Snapmaker direkt): So hell ist der Laserpunkt beim Probelauf, 0 bis 10. Gilt für alle Schritte. Empfindliches Material kann Spuren bekommen.")]
+        public int LaserDryRunPower { get; init; } = 3;
+
+        /// <summary>Die Probelauf-Leistung im erlaubten Bereich, 0 bis 10 %.</summary>
+        public int DryRunPercent() => Math.Clamp(LaserDryRunPower, 0, 10);
+
+        /// <summary>Obergrenze für {s}, egal was ein Schritt einstellt; nur für den Probelauf gesetzt, wird nie gespeichert.</summary>
+        [Browsable(false), System.Text.Json.Serialization.JsonIgnore]
+        public int? LaserPowerLimit { get; init; }
+
+        /// <summary>Die Leistung, die wirklich ausgegeben wird.</summary>
+        public int EffectiveLaserPower() => LaserPowerLimit is int limit ? Math.Min(LaserPower, limit) : LaserPower;
+
         [Category("Laser"), DisplayName("Wartezeit nach Ein")]
         [Description("ms, bevor sich die Achsen bewegen.")]
         public int LaserOnDelayMs { get; init; } = 100;
@@ -181,7 +196,7 @@ namespace PCBMiniFactory.Machine
         public string ExhaustOnCommand { get; init; } = "";
 
         [Category("Gehäuse"), DisplayName("Abzug beim Start einschalten")]
-        [Description("Zu Beginn jedes Jobs „Abzug an“ ausgeben.")]
+        [Description("Der Abzug läuft während des Jobs und geht danach wieder aus.")]
         public bool ExhaustOnAtStart { get; init; } = true;
 
         public const string SnapmakerLightOnCommand = "M1010 S3 P100";
@@ -240,6 +255,12 @@ namespace PCBMiniFactory.Machine
             _ => default,
         };
 
+        /// <summary>„Abzug an“ mit Leistung 0, z. B. „M1010 S4 P0“; leer, wenn sich der Befehl nicht so umkehren lässt.</summary>
+        public string ExhaustOffCommand() =>
+            System.Text.RegularExpressions.Regex.IsMatch(ExhaustOnCommand ?? "", @"\bP\d+")
+                ? System.Text.RegularExpressions.Regex.Replace(ExhaustOnCommand, @"\bP\d+", "P0")
+                : "";
+
         /// <summary>Ob der Fokus je Durchgang tiefer wandern kann: feste Fokushöhe oder Start aus der App.</summary>
         public bool CanMoveLaserFocus() => LaserFocusHeight != null || MachineConnections.IsDirect(this);
 
@@ -251,7 +272,7 @@ namespace PCBMiniFactory.Machine
         {
             LaserFocusHeight = -materialThickness,
             LaserZFromStart = true,
-            LaserPower = dryRun ? 0 : LaserPower,
+            LaserPowerLimit = dryRun ? (int)Math.Round(LaserPower * DryRunPercent() / 100.0, MidpointRounding.AwayFromZero) : null,
         };
 
         /// <summary>Ob die Maschine zwischen konstanter und dynamischer Laserleistung wählen kann.</summary>

@@ -30,6 +30,7 @@ namespace PCBMiniFactory.Machine
             var body = new GCodeBuffer();
             var machine = new GCodeMachine(profile, body);
             job(machine);
+            machine.SwitchExhaustOff();
 
             Tool tool = machine.ActiveTool;
             string template = profile.FileHeaderFor(tool);
@@ -67,7 +68,7 @@ namespace PCBMiniFactory.Machine
                 ("max_z", Number(s.MaxZ)),
                 ("work_speed", s.WorkFeed.ToString(CultureInfo.InvariantCulture)),
                 ("jog_speed", s.JogFeed.ToString(CultureInfo.InvariantCulture)),
-                ("s", machine.Profile.LaserPower.ToString(CultureInfo.InvariantCulture)),
+                ("s", machine.Profile.EffectiveLaserPower().ToString(CultureInfo.InvariantCulture)),
                 ("pct", machine.LaserPowerPercent.ToString(CultureInfo.InvariantCulture)),
                 ("origin", string.IsNullOrEmpty(origin) ? "center" : origin),
             };

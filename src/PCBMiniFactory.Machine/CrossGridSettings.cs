@@ -30,7 +30,7 @@ namespace PCBMiniFactory.Machine
         public int TravelFeed { get; set; } = 2000;
 
         [DisplayName("Gehäuselüfter")]
-        [Description("Der Luftzug bewegt loses Papier. Die Einstellung gilt auch nach dem Auftrag weiter.")]
+        [Description("Der Luftzug bewegt loses Papier. Nach dem Gitter ist der Lüfter in jedem Fall aus.")]
         public FanState Fan { get; set; } = FanState.Off;
 
         /// <summary>Was an den Werten nicht geht; null, wenn alles passt.</summary>

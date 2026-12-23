@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Machine
     /// docs/Snapmaker-A350T.md. Der Drucker erlaubt nur eine Sitzung: Solange sie besteht, sind Luban, sm2uploader und
     /// n8n ausgesperrt. Fokus, Messung und Kamera gibt es nur mit dem 10-W-Laser.
     /// </summary>
-    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, IThicknessProbe, IBedCamera
+    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, IThicknessProbe, IBedCamera, IEnclosure
     {
         /// <summary>JPEG-Stufe: 0 ist am besten (14 s), 5 sieht gleich aus und braucht rund 4 s.</summary>
         private const int PhotoQuality = 5;
@@ -227,6 +227,24 @@ namespace PCBMiniFactory.Machine
                 throw new MachineConnectionException("Der Snapmaker konnte die Materialstärke nicht messen.");
             return thickness;
         }
+
+        // ---- IEnclosure
+
+        public async Task<EnclosureStatus> GetEnclosureAsync(CancellationToken cancel = default)
+        {
+            using var response = await Request(() => Get("api/v1/enclosure"), cancel);
+            if (response.StatusCode == HttpStatusCode.NoContent) return null;
+            var json = await Json(response, cancel);
+            return Flag(json, "isReady") == true ? new EnclosureStatus(Number(json, "led") > 0, Number(json, "fan") > 0) : null;
+        }
+
+        public Task SetLightAsync(bool on, CancellationToken cancel = default) => SetEnclosure("led", on, cancel);
+
+        public Task SetFanAsync(bool on, CancellationToken cancel = default) => SetEnclosure("fan", on, cancel);
+
+        /// <summary>Wie Luban: nur das Feld, das sich ändern soll, 0 oder 100 %.</summary>
+        private async Task SetEnclosure(string field, bool on, CancellationToken cancel) =>
+            (await Request(() => Form("api/v1/enclosure", (field, on ? "100" : "0")), cancel)).Dispose();
 
         // ---- IBedCamera
 

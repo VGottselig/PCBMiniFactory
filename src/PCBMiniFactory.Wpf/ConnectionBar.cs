@@ -24,6 +24,11 @@ namespace PCBMiniFactory.Wpf
         private readonly Button _button;
         private readonly Button _pause = new Button { Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
         private readonly Button _stop = new Button { Content = "Stopp", FontWeight = FontWeights.Bold, Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Bricht den Auftrag sofort ab" };
+        private readonly Button _light = new Button { Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Licht im Gehäuse umschalten" };
+        private readonly Button _fan = new Button { Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Lüfter im Gehäuse umschalten" };
+        private EnclosureStatus _enclosure;
+        private DateTime _enclosureRead;
+        private bool _enclosureBusy;
         private readonly OriginTracker _origin = new OriginTracker();
         private MachineProfile _profile;
 
@@ -36,7 +41,7 @@ namespace PCBMiniFactory.Wpf
             var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) };
             panel.Children.Add(_dot);
             panel.Children.Add(_text);
-            foreach (var b in new[] { _pause, _stop })
+            foreach (var b in new[] { _light, _fan, _pause, _stop })
             {
                 b.SetResourceReference(StyleProperty, "ToolButton");
                 panel.Children.Add(b);
@@ -45,6 +50,8 @@ namespace PCBMiniFactory.Wpf
             _stop.Click += async (s, e) => await Control(_stop, "Stopp", c => c.StopAsync());
             _pause.Click += async (s, e) => await Control(_pause, _pause.Content + "", c =>
                 _monitor.State.Status?.State == MachineState.Paused ? c.ResumeAsync() : c.PauseAsync());
+            _light.Click += async (s, e) => await Switch("Licht", (c, now) => c.SetLightAsync(!now.Light));
+            _fan.Click += async (s, e) => await Switch("Lüfter", (c, now) => c.SetFanAsync(!now.Fan));
             panel.Children.Add(_button);
             Content = panel;
             Visibility = Visibility.Collapsed;
@@ -54,6 +61,7 @@ namespace PCBMiniFactory.Wpf
                 _origin.Update(state.Status);
                 if (_origin.Origin is Point2D now && now != before) OriginChanged?.Invoke(now);
                 Refresh();
+                _ = ReadEnclosure();
             }));
             Refresh();
         }
@@ -114,6 +122,64 @@ namespace PCBMiniFactory.Wpf
             finally
             {
                 button.IsEnabled = true;
+            }
+        }
+
+        /// <summary>
+        /// Liest Licht und Lüfter alle paar Sekunden, denn auch der Touchscreen und jeder Auftrag schalten sie.
+        /// </summary>
+        private async Task ReadEnclosure(bool now = false)
+        {
+            if (Connection is not IEnclosure enclosure)
+            {
+                ShowEnclosure(null);
+                return;
+            }
+            if (_enclosureBusy || (!now && DateTime.UtcNow - _enclosureRead < TimeSpan.FromSeconds(3))) return;
+            _enclosureBusy = true;
+            try
+            {
+                ShowEnclosure(await enclosure.GetEnclosureAsync());
+            }
+            catch (Exception ex) when (ex is MachineConnectionException || ex is ObjectDisposedException)
+            {
+                // Nur Anzeige; die Verbindung selbst überwacht der Monitor.
+                ShowEnclosure(null);
+            }
+            finally
+            {
+                _enclosureBusy = false;
+                _enclosureRead = DateTime.UtcNow;
+            }
+        }
+
+        private void ShowEnclosure(EnclosureStatus status)
+        {
+            _enclosure = status;
+            _light.Visibility = _fan.Visibility = status == null ? Visibility.Collapsed : Visibility.Visible;
+            if (status == null) return;
+            _light.Content = "Licht: " + (status.Light ? "an" : "aus");
+            _fan.Content = "Lüfter: " + (status.Fan ? "an" : "aus");
+        }
+
+        private async Task Switch(string caption, Func<IEnclosure, EnclosureStatus, Task> action)
+        {
+            if (Connection is not IEnclosure enclosure || _enclosure is not EnclosureStatus now) return;
+            _light.IsEnabled = _fan.IsEnabled = false;
+            try
+            {
+                await action(enclosure, now);
+                // Kurz warten, dann zeigen, was das Gerät wirklich meldet.
+                await Task.Delay(400);
+                await ReadEnclosure(now: true);
+            }
+            catch (Exception ex) when (ex is MachineConnectionException || ex is ObjectDisposedException)
+            {
+                MessageBox.Show(Window.GetWindow(this), caption + " ließ sich nicht schalten: " + ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _light.IsEnabled = _fan.IsEnabled = true;
             }
         }
 

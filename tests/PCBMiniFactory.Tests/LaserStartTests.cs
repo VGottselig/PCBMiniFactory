@@ -219,14 +219,35 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public void DryRun_HasTheSamePath_ButNeverPower()
+        public void DryRun_HasTheSamePath_WithThreePercent()
         {
             var hot = Build(3);
             var cold = Build(3, dryRun: true);
             Assert.Contains(hot.Lines, l => l.Contains(" S255"));
-            Assert.DoesNotContain(cold.Lines, l => l.StartsWith("G1") && l.Contains('S') && !l.EndsWith(" S0"));
+            Assert.Contains(cold.Lines, l => l.EndsWith(" S8"));
+            Assert.DoesNotContain(cold.Lines, l => l.StartsWith("G1") && l.Contains('S') && !l.EndsWith(" S8") && !l.EndsWith(" S0"));
             string Path(GCodeFile f) => string.Join("\n", f.Lines.Where(l => l.StartsWith("G0") || l.StartsWith("G1")).Select(l => l.Split(" S")[0]));
             Assert.Equal(Path(hot), Path(cold));
+        }
+
+        [Fact]
+        public void DryRun_PowerIsAdjustable_Limited_AndTheSameForEveryStep()
+        {
+            string Powers(MachineProfile p) => string.Join(",", GCodeFile.Build(p, m => LaserJob.Run(m, new[] { Square(0) }, 600)).Lines
+                .Where(l => l.StartsWith("G1 X") && l.Contains(" S")).Select(l => l.Split(" S")[1]).Distinct());
+
+            Assert.Equal("13", Powers((Profile with { LaserDryRunPower = 5 }).ForDirectStart(3, dryRun: true)));
+            Assert.Equal("0", Powers((Profile with { LaserDryRunPower = 0 }).ForDirectStart(3, dryRun: true)));
+            // Höchstens 10 %, auch wenn im Profil mehr steht.
+            Assert.Equal("26", Powers((Profile with { LaserDryRunPower = 100 }).ForDirectStart(3, dryRun: true)));
+
+            // Schritte stellen ihre Leistung erst danach ein: 40 % werden auf 3 % begrenzt, 1 % bleibt 1 %.
+            var dry = Profile.ForDirectStart(3, dryRun: true);
+            Assert.Equal("8", Powers(dry with { LaserPower = 102 }));
+            Assert.Equal("3", Powers(dry with { LaserPower = 3 }));
+
+            Assert.Equal(3, MachineProfileStore.FromJson("{}").LaserDryRunPower);
+            Assert.Null(MachineProfileStore.FromJson(MachineProfileStore.ToJson(dry)).LaserPowerLimit);
         }
 
         [Fact]

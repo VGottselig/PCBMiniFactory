@@ -140,6 +140,19 @@ namespace PCBMiniFactory.Machine
         Task<double> MeasureThicknessAsync(Point2D point, CancellationToken cancel = default);
     }
 
+    public sealed record EnclosureStatus(bool Light, bool Fan);
+
+    /// <summary>Gerät mit Gehäuse, dessen Licht und Lüfter sich schalten lassen. Bewegt nichts.</summary>
+    public interface IEnclosure
+    {
+        /// <summary>null, wenn kein Gehäuse angeschlossen ist.</summary>
+        Task<EnclosureStatus> GetEnclosureAsync(CancellationToken cancel = default);
+
+        Task SetLightAsync(bool on, CancellationToken cancel = default);
+
+        Task SetFanAsync(bool on, CancellationToken cancel = default);
+    }
+
     /// <param name="Mapping">Umrechnung zwischen Bildpunkten und Bett in Maschinenkoordinaten.</param>
     public sealed record BedPhoto(byte[] Jpeg, BedMapping Mapping);
 

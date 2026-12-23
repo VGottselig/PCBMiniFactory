@@ -1009,8 +1009,6 @@ namespace PCBMiniFactorySvg
                 MessageBox.Show(this, "Bitte zuerst unten rechts mit dem Snapmaker verbinden.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            if (MessageBox.Show(this, "Der Kopf fährt jetzt nach oben über das Bett und macht ein Foto. Der Laser bleibt aus.\n\nIst der Weg frei?",
-                    caption, MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             SetMachineBusy(true);
             try
             {
@@ -1092,7 +1090,7 @@ namespace PCBMiniFactorySvg
                 });
                 correction.Save(BedCorrection.DefaultPath);
                 await UsePhoto(photo.Jpeg, photo.Mapping.With(correction), bed);
-                SetStatus("Kamera kalibriert: " + correction.Crosses + " Kreuze, Genauigkeit etwa " + correction.MeanError.ToString("0.0#", De) + " mm." + " Gehäuselüfter: " + (settings.Fan == FanState.On ? "an." : "aus."));
+                SetStatus("Kamera kalibriert: " + correction.Crosses + " Kreuze, Genauigkeit etwa " + correction.MeanError.ToString("0.0#", De) + " mm.");
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException
                 || ex is IOException || ex is UnauthorizedAccessException)
@@ -1139,7 +1137,7 @@ namespace PCBMiniFactorySvg
                 var file = await Task.Run(() => StepOutput.BuildGCode(outputs, profile.ForDirectStart(thickness)));
                 var check = await LaserStart.CheckAsync(connection, file.Statistics, thickness, correction, Connection.Info?.WorkArea);
                 double depth = double.IsNaN(file.Statistics.MinZ) ? 0 : Math.Max(0, -file.Statistics.MinZ);
-                var dialog = new LaserStartWindow(name, check, thickness, correction, depth, Duration(file.Statistics.EstimatedSeconds)) { Owner = this };
+                var dialog = new LaserStartWindow(name, check, thickness, correction, depth, Duration(file.Statistics.EstimatedSeconds), profile.DryRunPercent()) { Owner = this };
                 if (dialog.ShowDialog() != true)
                 {
                     SetStatus("Start abgebrochen, es wurde nichts bewegt.");

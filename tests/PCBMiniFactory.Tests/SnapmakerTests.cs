@@ -36,7 +36,8 @@ namespace PCBMiniFactory.Tests
 
             Assert.Single(code, l => l == "M4 S0");
             Assert.DoesNotContain(code, l => l.StartsWith("M3"));
-            Assert.DoesNotContain("M400", code);
+            // Gewartet wird nur einmal, vor dem Ausschalten des Abzugs.
+            Assert.Equal(code.IndexOf("M1010 S4 P0") - 1, Assert.Single(code.Select((l, i) => (l, i)), x => x.l == "M400").i);
             Assert.Contains("G1 X10.00 S255", code);
             Assert.Single(code, l => l == "M5 S0");
             Assert.True(code.IndexOf("M5 S0") > code.FindLastIndex(l => l.StartsWith("G1 X") || l.StartsWith("G1 Y")));
@@ -191,6 +192,7 @@ namespace PCBMiniFactory.Tests
                 "G0 F3000", "G0 X246.48 Y100.09", "G1 F180",
                 "G1 X301.40 S255", "G1 Y44.00", "G1 X246.48", "G1 Y100.09",
                 "G0 X273.94 Y72.04", "M5 S0",
+                "M400", "M1010 S4 P0",
                 "; G-code END <<<", "G91", "G0 Z0 F150", "G90",
             }, code);
             Assert.Equal("bottom-left", HeaderValue(file, "origin"));
@@ -298,6 +300,28 @@ namespace PCBMiniFactory.Tests
             var cnc = DrillFile().Lines;
             Assert.Contains("M1010 S3 P100", cnc);
             Assert.Contains("M1010 S4 P100", cnc);
+        }
+
+        [Fact]
+        public void Snapmaker_SwitchesTheExhaustOff_AfterTheLastMove()
+        {
+            System.Action<IMachine> job = m => LaserJob.Run(m, new[] { Square }, 600);
+            foreach (var lines in new[]
+            {
+                GCodeFile.Build(Snapmaker, job).Lines.ToList(),
+                DrillFile().Lines.ToList(),
+                // Mehrere Schritte in einer Datei: erst nach dem letzten.
+                JobSequence.Build(new[] { (Snapmaker, job), (Snapmaker, job) }).Lines.ToList(),
+            })
+            {
+                Assert.Single(lines, l => l == "M1010 S4 P0");
+                int off = lines.IndexOf("M1010 S4 P0");
+                Assert.Equal("M400", lines[off - 1]);
+                Assert.True(off > lines.FindLastIndex(l => l.StartsWith("G1") || l.StartsWith("G0 X") || l.StartsWith("G0 Y") || l.StartsWith("M5")));
+            }
+
+            // Wer den Abzug selbst bedient, dem schaltet die Datei ihn auch nicht aus.
+            Assert.DoesNotContain(GCodeFile.Build(Snapmaker with { ExhaustOnAtStart = false }, job).Lines, l => l.StartsWith("M1010 S4"));
         }
 
         [Fact]

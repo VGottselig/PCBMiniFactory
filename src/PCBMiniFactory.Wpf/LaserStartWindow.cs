@@ -16,8 +16,9 @@ namespace PCBMiniFactory.Wpf
     {
         private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
+        /// <param name="dryRunPercent">Laserleistung beim Probelauf.</param>
         /// <param name="depth">Tiefster Fokus unter der Oberfläche in mm; 0, wenn der Fokus oben bleibt.</param>
-        public LaserStartWindow(string fileName, LaserStartCheck check, double thickness, double correction, double depth, string duration)
+        public LaserStartWindow(string fileName, LaserStartCheck check, double thickness, double correction, double depth, string duration, int dryRunPercent)
         {
             Title = "Laser starten";
             Width = 520;
@@ -48,7 +49,8 @@ namespace PCBMiniFactory.Wpf
                 + "Gehäuse zu, jemand ist dabei.", 12));
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-            var test = Button("Probelauf, Laser aus", "FlatButton", "Fährt alles ab wie im echten Auftrag, aber mit Leistung 0.");
+            var test = Button("Probelauf mit " + dryRunPercent + " %", "FlatButton",
+                "Fährt alles ab wie im echten Auftrag, der Laser leuchtet mit " + dryRunPercent + " %. Einstellbar im Maschinenprofil unter Laser.");
             test.Click += (s, e) => { DryRun = true; DialogResult = true; };
             var start = Button("Laser starten", "PrimaryButton", "Fährt auf Fokushöhe, lädt hoch und startet.");
             start.IsEnabled = !check.OutsideBed;
@@ -65,7 +67,7 @@ namespace PCBMiniFactory.Wpf
             Loaded += (s, e) => cancel.Focus();
         }
 
-        /// <summary>Nur abfahren, mit Laserleistung 0.</summary>
+        /// <summary>Nur abfahren, mit der kleinen Leistung für den Probelauf.</summary>
         public bool DryRun { get; private set; }
 
         private static TextBlock Text(string text, double top) =>

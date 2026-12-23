@@ -61,7 +61,7 @@ namespace PCBMiniFactory.Tests
             Assert.Contains("G1 F800", lines);
             Assert.Contains("G0 F500", lines);
             Assert.Contains("M1010 S4 P100", lines);
-            Assert.DoesNotContain("M1010 S4 P0", lines);
+            Assert.True(lines.ToList().IndexOf("M1010 S4 P0") > lines.ToList().FindLastIndex(l => l.StartsWith("G1")));
 
             foreach (var bad in new[] { new CrossGridSettings { Power = 0 }, new CrossGridSettings { Power = 101 }, new CrossGridSettings { Feed = 0 }, new CrossGridSettings { TravelFeed = 60000 } })
                 Assert.Throws<ArgumentException>(() => CrossGrid.Build(profile, Bed, default, bad));

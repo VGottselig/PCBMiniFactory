@@ -48,7 +48,7 @@ Zuletzt gelesen: Laserkopf 10 W, Fokus 40,0 mm, Kopf bei X 232 / Y 178 / Maschin
 Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung direkt aus der App starten.
 
 1. Erledigt: Direktes Senden mit einer kleinen Datei geprüft.
-2. Start aus der App am Gerät prüfen, zuerst „Probelauf, Laser aus“ mit kleinem Motiv. Bewegt die Maschine, vorher absprechen. Ablauf in `LaserStart.cs`: Fokus anfahren, Höhe zweimal bestätigt, hochladen (`prepare_print`), starten. In der Datei stehen nur relative Z-Schritte (G91), der Z-Nullpunkt vom Touchscreen spielt keine Rolle.
+2. Start aus der App am Gerät prüfen, zuerst „Probelauf mit 3 %“ (`LaserDryRunPower` im Profil) mit kleinem Motiv. Bewegt die Maschine, vorher absprechen. Ablauf in `LaserStart.cs`: Fokus anfahren, Höhe zweimal bestätigt, hochladen (`prepare_print`), starten. In der Datei stehen nur relative Z-Schritte (G91), der Z-Nullpunkt vom Touchscreen spielt keine Rolle.
 3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
 4. Fokus-Korrektur und wählbarer Messpunkt.
 5. Bettfoto als Hintergrund: gebaut („Bettfoto“ in „Motiv und Lage“, `BedImage.cs`, `BedMapping.Rectify`, `OriginTracker.cs`), in der App am Gerät noch **nicht geprüft**. „Kamera kalibrieren“ (`CrossGrid.cs`, `BedCorrection.cs`) gleicht die Linse aus, Knopf am Gerät noch **nicht geprüft**. Es fehlen: Nullpunkt aus der App setzen, Materialdicke in der Entzerrung.

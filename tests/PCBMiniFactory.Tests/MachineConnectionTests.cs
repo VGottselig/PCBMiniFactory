@@ -23,7 +23,7 @@ namespace PCBMiniFactory.Tests
             public readonly List<string> Log = new();
             public string LastBody = "", LastQuery = "";
             public bool Session, Busy, PhotoFails;
-            public string ReturnedToken = Token, Status = "IDLE", Head = "TOOLHEAD_LASER_2", Homed = "true", Focus = "40";
+            public string ReturnedToken = Token, Status = "IDLE", Head = "TOOLHEAD_LASER_2", Homed = "true", Focus = "40", Enclosure = "true", Led = "100", Fan = "0";
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
             {
@@ -53,6 +53,14 @@ namespace PCBMiniFactory.Tests
                         return Reply(HttpStatusCode.OK, "{\"status\":\"" + Status + "\",\"x\":129.5,\"y\":54.5,\"z\":-13.728,\"homed\":" + Homed
                             + ",\"offsetX\":-102.5,\"offsetY\":-123.5,\"offsetZ\":-41.728,\"toolHead\":\"" + Head + "\",\"laserFocalLength\":" + Focus
                             + ",\"currentLine\":10,\"totalLines\":200,\"remainingTime\":90}");
+                    case "enclosure":
+                        if (request.Method == HttpMethod.Post)
+                        {
+                            foreach (var pair in body.Split((char)38).Select(p => p.Split((char)61)))
+                                if (pair[0] == "led") Led = pair[1]; else if (pair[0] == "fan") Fan = pair[1];
+                            return Reply(HttpStatusCode.OK, "");
+                        }
+                        return Reply(HttpStatusCode.OK, "{\"isReady\":" + Enclosure + ",\"isDoorEnabled\":false,\"led\":" + Led + ",\"fan\":" + Fan + "}");
                     case "request_capture_photo":
                         // Wie das Gerät: Nach der Aufnahme ist die Sitzung weg.
                         Session = false;
@@ -226,6 +234,23 @@ namespace PCBMiniFactory.Tests
 
             Assert.Contains("&x=175.34&y=55&", server.LastQuery);
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MeasureThicknessAsync(new Point2D(260, 50), Cancel));
+        }
+
+        [Fact]
+        public async Task Snapmaker_Enclosure_SwitchesLightAndFanSeparately()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            Assert.Equal(new EnclosureStatus(true, false), await connection.GetEnclosureAsync(Cancel));
+            await connection.SetFanAsync(true, Cancel);
+            Assert.Equal(new EnclosureStatus(true, true), await connection.GetEnclosureAsync(Cancel));
+            await connection.SetLightAsync(false, Cancel);
+            Assert.Equal(new EnclosureStatus(false, true), await connection.GetEnclosureAsync(Cancel));
+            Assert.Empty(server.Moves);
+
+            server.Enclosure = "false";
+            Assert.Null(await connection.GetEnclosureAsync(Cancel));
         }
 
         [Fact]

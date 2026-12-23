@@ -75,10 +75,25 @@ namespace PCBMiniFactory.Machine
 
         private bool _laserOn;
 
+        // Gesetzt, solange der Abzug durch dieses Programm läuft.
+        private string _exhaustOff = "";
+
+        /// <summary>
+        /// Schaltet den Abzug aus, sobald alle Bewegungen fertig sind, aber nur, wenn dieses Programm ihn eingeschaltet hat.
+        /// Laserjobs tun das vor den Endbefehlen, für Bohren und Fräsen ruft es <see cref="GCodeFile"/> am Ende auf.
+        /// </summary>
+        internal void SwitchExhaustOff()
+        {
+            if (_exhaustOff.Length == 0) return;
+            _motion.WaitForMoves();
+            Emit(_exhaustOff);
+            _exhaustOff = "";
+        }
+
         public GCodeStatistics Statistics { get; } = new GCodeStatistics();
 
         /// <summary>Laserleistung in Prozent von 255, für den Platzhalter {pct}.</summary>
-        public int LaserPowerPercent => (int)Math.Round(Profile.LaserPower * 100.0 / 255.0, MidpointRounding.AwayFromZero);
+        public int LaserPowerPercent => (int)Math.Round(Profile.EffectiveLaserPower() * 100.0 / 255.0, MidpointRounding.AwayFromZero);
 
         public void SelectTool(Tool tool)
         {
@@ -174,7 +189,11 @@ namespace PCBMiniFactory.Machine
                 _machine.Emit(profile.StartCommands);
                 // Gehäuse: leerer Befehl = die Maschine kann es nicht.
                 if (profile.LightOnAtStart) _machine.Emit(profile.LightOnCommand);
-                if (profile.ExhaustOnAtStart) _machine.Emit(profile.ExhaustOnCommand);
+                if (profile.ExhaustOnAtStart)
+                {
+                    _machine.Emit(profile.ExhaustOnCommand);
+                    _machine._exhaustOff = profile.ExhaustOffCommand();
+                }
             }
 
             public void SetFeed(int mmPerMinute)
@@ -207,7 +226,7 @@ namespace PCBMiniFactory.Machine
             {
                 // Leistung an den Fahrbefehlen: Jede Arbeitsbewegung des Lasers trägt ihre Leistung, ohne Brennen 0.
                 if (_machine.ActiveTool == Tool.Laser && _machine.Profile.LaserPowerOnMoves && !string.IsNullOrWhiteSpace(_machine.Profile.LaserMoveCommand))
-                    Move(target, _machine.Profile.LaserMoveCommand, false, ("s", Integer(_machine._laserOn ? _machine.Profile.LaserPower : 0)));
+                    Move(target, _machine.Profile.LaserMoveCommand, false, ("s", Integer(_machine._laserOn ? _machine.Profile.EffectiveLaserPower() : 0)));
                 else
                     Move(target, _machine.Profile.MoveCommand, false);
             }
@@ -330,7 +349,11 @@ namespace PCBMiniFactory.Machine
 
             public void WaitForMoves() => _machine.Emit(_machine.Profile.WaitForMovesCommand);
 
-            public void DisableMotors() => _machine.Emit(_machine.Profile.EndCommands);
+            public void DisableMotors()
+            {
+                _machine.SwitchExhaustOff();
+                _machine.Emit(_machine.Profile.EndCommands);
+            }
         }
 
         private sealed class GCodeLaser : ILaser
@@ -361,7 +384,7 @@ namespace PCBMiniFactory.Machine
                 if (_machine.Profile.LaserPowerOnMoves) return;
                 _machine.Motion.WaitForMoves();
                 _machine.Emit(_machine.Profile.LaserOnCommand,
-                    ("s", Integer(_machine.Profile.LaserPower)),
+                    ("s", Integer(_machine.Profile.EffectiveLaserPower())),
                     ("pct", Integer(_machine.LaserPowerPercent)));
                 if (_machine.Profile.LaserOnDelayMs > 0)
                     _machine.Motion.Dwell(_machine.Profile.LaserOnDelayMs);
