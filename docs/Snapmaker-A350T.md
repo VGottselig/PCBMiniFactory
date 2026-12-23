@@ -334,14 +334,30 @@ geklärt (siehe Auflagen: Laser-Auflage 12,86 mm).
 |---|---|---|---|
 | Motor (`cur position`, Counts X 40160 · Y 30080 · Z 11200) | 251 | 188 | **28,00** |
 | Maschine `G53` (Motor + home_offset) | 232 | 178 | **28,00** |
-| `position_shift` (Origin am Touchscreen gesetzt) | −102,5 | −123,5 | −41,728 |
+| `position_shift` (gespeicherter Origin, G54) | −102,5 | −123,5 | −41,728 |
 | Anzeige / `M114` / Status | 129,5 | 54,5 | −13,728 |
 
 - Kopf auf Gitter = Maschinen-Z 28,0. Luban fährt für Materialdicke 0 auf `G53 Z37,8`, also steht der Kopf dann
   **9,8 mm über dem Gitter**; mit `M1006` 31 wären es 3 mm.
-- Der Origin wurde inzwischen gesetzt: Z-Nullpunkt bei Maschinen-Z 41,728, also 13,73 mm über dem Gitter.
-  Vermutung: Das ist die Laserhöhe für Material direkt auf dem Gitter. 41,728 = 37,8 + 3,928; falls der
-  Touchscreen beim Origin-Setzen Fokus + gemessene Dicke anfährt, hätte er 3,93 mm Dicke gemessen. Nicht geprüft.
+- Der Origin (G54: X −102,5 · Y −123,5 · Z −41,728) war schon beim ersten Auslesen am 22.12. gespeichert, nur nicht
+  aktiv. Z-Nullpunkt = Maschinen-Z 41,728, also 13,73 mm über dem Gitter.
+- Automatische Dickenmessung auf einem A4-Blatt (23.12.): Maschinen-Z 40,293 = 2,49 mm über Luban, 2,42 mm am
+  Drucker, erwartet 0,1 … 0,2 mm. Dicke 0 von Hand ergibt genau 37,80. Behoben durch Neukalibrierung (siehe unten).
+
+### Achtung: nach Home nicht direkt „Go to Work Origin“
+
+Am 22.12. fuhr der Kopf so ins Gitter. Luban-Log (UTC): 19:32:37 `G54`, `G28`; 19:32:40 `G54`;
+19:33:02 `G0 X0 Y0 B0 Z0`. Erklärung aus dem Firmware-Code (`G53-G59.cpp`):
+
+- `G28` setzt `position_shift` auf 0, lässt aber G54 als aktiv markiert.
+- `G54` tut nichts, wenn G54 schon als aktiv gilt. Der gespeicherte Origin kommt also nicht zurück.
+- `Z0` ist damit Maschinen-Z 0, und das liegt 28 mm **unter** dem Gitter.
+
+Abhilfe laut Code (nicht am Gerät getestet): nach Home erst `G53`, dann `G54`. Vor `G0 Z0` prüfen, dass `offsetZ` im
+Status nicht 0 ist.
+
+Vergleich vor und nach dem Vorfall (22.12. 13:43 gegen 23.12.): `M503`, `M206`, Fokus 37,8 / 31, Bettkarte und
+Kamerapunkte unverändert.
 
 ### Weitere Werte
 
@@ -447,6 +463,31 @@ Aufnahme auf (beim 1,6-W-Laser heißt es `request_camera_calibration`). Antwort,
   ≈ (356,3 | 410,7), unten rechts ≈ (341,4 | −57,4), unten links ≈ (−6,5 | −49,9); Bildmitte ≈ (173,6 | 178,4).
   Gilt für die Höhe der Kalibrierung; die Linsenverzeichnung deckt sie nicht ab. Luban rechnet zusätzlich die
   Materialdicke ein (`materialThickness`); wie genau, ist noch nicht nachgelesen.
+
+## Neu kalibriert (2026-12-23), gültige Werte
+
+| Wert | alt (22.12.) | neu (23.12.) |
+|---|---|---|
+| Status `laserFocalLength` | 37,8 | **40,0** |
+| `M1006` „Focus Height“ | 31 | **34** |
+| Kamera `points` (px) | (358,508) (649,502) (657,775) (365,781) | (363,508) (657,501) (665,777) (370,782) |
+| Kamera `corners` (mm) | X 122 … 222, Y 128 … 228 | unverändert |
+| `M503` (Offsets, Schritte), Firmware | | unverändert |
+
+- Der Fokus liegt 2,2 mm höher. Das entspricht dem Fehler der Dickenmessung vorher (2,42 … 2,49 mm statt
+  0,1 … 0,2 mm). Laut Nutzer passt die automatische Messung jetzt.
+- Dicke 0 heißt jetzt Maschinen-Z 40,0. Die Abschnitte darüber mit 37,8 / 31 beschreiben den alten Stand.
+- **Fokus und Kamerapunkte nie fest eintragen**, sondern vor jedem Auftrag auslesen; jede Kalibrierung ändert sie.
+- Homographie Pixel → mm, neu (Unterschied zur alten in der Bildmitte: X 2.0 mm, Y 0.2 mm):
+
+  ```
+  [   0.350702   -0.007512    0.342709 ]
+  [  -0.002990   -0.368847  419.882198 ]
+  [   0.000026    0.000011    1.000000 ]
+  ```
+
+- Rohdaten: [kamera-kalibrierung-2026-12-23.json](snapmaker/kamera-kalibrierung-2026-12-23.json),
+  Foto [kamera-kalibrierung-2026-12-23.jpg](snapmaker/kamera-kalibrierung-2026-12-23.jpg).
 
 ## Auflagen (gemessen 2026-12-22)
 
