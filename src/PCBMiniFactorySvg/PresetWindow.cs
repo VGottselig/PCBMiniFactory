@@ -164,7 +164,7 @@ namespace PCBMiniFactorySvg
         {
             var preset = Selected;
             if (preset == null) return;
-            int users = _settings.Steps.Count(s => s.Tool == preset.Tool && s.Settings.Preset == preset.Name);
+            int users = _settings.Steps.Count(s => s.Tool == preset.Tool && s.Sections.Any(x => x.Preset == preset.Name));
             string text = "Vorlage „" + preset.Name + "“ löschen?"
                 + (users > 0 ? "\n\n" + users + (users == 1 ? " Schritt verwendet" : " Schritte verwenden") + " sie und " + (users == 1 ? "behält" : "behalten") + " ihre Werte als eigene Werte." : "");
             if (MessageBox.Show(this, text, "Vorlage löschen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;

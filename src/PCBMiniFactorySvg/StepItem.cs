@@ -3,12 +3,16 @@ using PCBMiniFactory.Workflow;
 using PCBMiniFactory.Wpf;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 
 namespace PCBMiniFactorySvg
 {
+    /// <summary>Eine Zeile unter dem Titel: Bereich oder Werkzeug, Farbe und Vorlage.</summary>
+    public sealed record StepDetail(string Text, Brush Swatch, Visibility SwatchVisibility);
+
     /// <summary>Ein Eintrag in der Liste: die Übersicht (Motiv und Lage) oder ein Schritt.</summary>
     public sealed class StepItem : INotifyPropertyChanged
     {
@@ -37,8 +41,7 @@ namespace PCBMiniFactorySvg
 
         public static string NameOf(SvgOperation operation) => operation switch
         {
-            SvgOperation.LaserFill => "Flächen füllen",
-            SvgOperation.LaserLines => "Linien und Konturen",
+            SvgOperation.Laser => "Laser",
             SvgOperation.MillEngrave => "Gravieren",
             SvgOperation.MillPocket => "Taschen ausräumen",
             _ => "Ausschneiden",
@@ -46,13 +49,14 @@ namespace PCBMiniFactorySvg
 
         public static string GroupOf(SvgOperation operation) => SvgPlanner.ToolOf(operation) == Tool.Laser ? "Laser" : "Fräsen";
 
+        public static string NameOf(ISvgLaserSection section) => section is SvgLaserFillSettings ? "Flächen füllen" : "Linien und Konturen";
+
         public string Title => Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
 
         public ImageSource Icon => Operation switch
         {
             null => Icons.Vector,
-            SvgOperation.LaserFill => Icons.LaserFill,
-            SvgOperation.LaserLines => Icons.LaserLines,
+            SvgOperation.Laser => Icons.LaserFill,
             SvgOperation.MillEngrave => Icons.MillEngrave,
             SvgOperation.MillPocket => Icons.MillPocket,
             _ => Icons.CutOut,
@@ -62,12 +66,17 @@ namespace PCBMiniFactorySvg
         public Color Color => Operation switch
         {
             null => Color.FromRgb(0x5B, 0x63, 0x70),
-            SvgOperation.LaserFill => Color.FromRgb(0xF0, 0x8A, 0x24),
-            SvgOperation.LaserLines => Color.FromRgb(0xF5, 0xC2, 0x3A),
+            SvgOperation.Laser => FillColor,
             SvgOperation.MillEngrave => Color.FromRgb(0x2F, 0xB3, 0x6B),
             SvgOperation.MillPocket => Color.FromRgb(0x3A, 0x9B, 0xF0),
             _ => Color.FromRgb(0xE5, 0x4B, 0x4B),
         };
+
+        private static readonly Color FillColor = Color.FromRgb(0xF0, 0x8A, 0x24);
+        private static readonly Color LinesColor = Color.FromRgb(0xF5, 0xC2, 0x3A);
+
+        /// <summary>Farbe der Bahnen eines Bereichs: im Laserschritt Flächen und Linien verschieden.</summary>
+        public Color ColorOf(ISvgStepSettings section) => section is SvgLaserLineSettings ? LinesColor : Color;
 
         /// <summary>Position in der Reihenfolge, ab 1.</summary>
         public int Number
@@ -82,51 +91,45 @@ namespace PCBMiniFactorySvg
         public string FileStem => Operation switch
         {
             null => "",
-            SvgOperation.LaserFill => Number + "_Laser_Flaechen",
-            SvgOperation.LaserLines => Number + "_Laser_Linien",
+            SvgOperation.Laser => Number + "_Laser",
             SvgOperation.MillEngrave => Number + "_Fraesen_Gravur",
             SvgOperation.MillPocket => Number + "_Fraesen_Taschen",
             _ => Number + "_Fraesen_Ausschneiden",
         };
 
         public string AutomationName => IsOverview ? Title : NumberText + " " + Title;
-        public bool CanBeDisabled => !IsOverview;
         public Tool Tool => Operation is SvgOperation op ? SvgPlanner.ToolOf(op) : Tool.Laser;
         public string ToolText => IsOverview ? "" : Tool == Tool.Laser ? "Laser" : "Fräser";
 
-        public bool Enabled
-        {
-            get => Step?.Enabled ?? true;
-            set { if (Step == null || Step.Enabled == value) return; Step.Enabled = value; OnChanged(); }
-        }
-
-        /// <summary>Werkzeug, Farbe und Vorlage in einer Zeile.</summary>
-        public string Detail
+        /// <summary>Je eingeschaltetem Bereich eine Zeile.</summary>
+        public IReadOnlyList<StepDetail> Details
         {
             get
             {
-                if (IsOverview) return "";
-                var s = Step.Settings;
-                string color = s.Color == SvgSettings.AllColors ? "alle Farben" : s.Color;
-                string preset = s.Preset == SvgPreset.Custom ? "eigene Werte" : s.Preset;
-                return ToolText + " · " + color + " · " + preset;
+                if (IsOverview) return System.Array.Empty<StepDetail>();
+                var active = Step.ActiveSections;
+                if (active.Count == 0) return new[] { new StepDetail("Beide Bereiche sind aus", Brushes.Transparent, Visibility.Collapsed) };
+                return active.Select(s =>
+                {
+                    bool all = s.Color == SvgSettings.AllColors;
+                    string what = s is SvgLaserFillSettings ? "Flächen" : s is SvgLaserLineSettings ? "Linien" : ToolText;
+                    return new StepDetail(what + " · " + (all ? "alle Farben" : s.Color) + " · " + (s.Preset == SvgPreset.Custom ? "eigene Werte" : s.Preset),
+                        all ? Brushes.Transparent : BrushOf(s.Color), all ? Visibility.Collapsed : Visibility.Visible);
+                }).ToList();
             }
         }
 
-        /// <summary>Farbfeld der bearbeiteten SVG-Farbe; leer bei allen Farben.</summary>
-        public Brush Swatch
+        private static Brush BrushOf(string color)
         {
-            get
-            {
-                if (IsOverview || Step.Settings.Color == SvgSettings.AllColors) return Brushes.Transparent;
-                try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(Step.Settings.Color)); }
-                catch (System.FormatException) { return Brushes.Transparent; }
-            }
+            try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); }
+            catch (System.FormatException) { return Brushes.Transparent; }
         }
 
-        public Visibility SwatchVisibility => IsOverview || Step.Settings.Color == SvgSettings.AllColors ? Visibility.Collapsed : Visibility.Visible;
+        /// <summary>Schon einmal angeklickt: Seine Bahnen folgen dann jeder Änderung an Lage und Material.</summary>
+        public bool WasOpened { get; set; }
 
-        public StepOutput Output { get; set; }
+        /// <summary>Werkzeugwege je Bereich; leer, wenn es nichts zu tun gibt, null vor der Berechnung.</summary>
+        public IReadOnlyList<SvgSectionOutput> Outputs { get; set; }
         public IReadOnlyList<SimulatedMove> Moves { get; set; }
         public double[] MoveTimes { get; set; }
         public GCodeFile GCode { get; set; }
@@ -160,9 +163,7 @@ namespace PCBMiniFactorySvg
         /// <summary>Nach einer Änderung der Einstellungen: Farbe und Vorlage neu anzeigen.</summary>
         public void Refresh()
         {
-            OnChanged(nameof(Detail));
-            OnChanged(nameof(Swatch));
-            OnChanged(nameof(SwatchVisibility));
+            OnChanged(nameof(Details));
         }
 
         /// <summary>Was vor dem Start an der Maschine zu tun ist.</summary>
@@ -170,9 +171,9 @@ namespace PCBMiniFactorySvg
         {
             null => "SVG öffnen (Knopf oben oder Ziehen und Ablegen) oder mit „Neu“ selbst zeichnen. Werkzeuge über der Vorschau: "
                 + "Verschieben bewegt das ganze Motiv, Auswählen greift einzelne Formen, Linie bis Oval zeichnen neue. "
-                + "Schritte links laufen von oben nach unten; jeder kann sich auf eine Farbe beschränken.",
-            SvgOperation.LaserFill => "Laser montieren und auf das Material scharf stellen, oder die Fokushöhe im Maschinenprofil eintragen. Graviert die gefüllten Flächen.",
-            SvgOperation.LaserLines => "Laser montieren. Fährt jede Linie und jeden Flächenrand ab; mit mehreren Durchgängen auch zum Schneiden. Bei Maschinen mit Fokushöhe wandert der Fokus je Durchgang ins Material.",
+                + "Links einen Schritt wählen, um ihn einzustellen, zu speichern oder zu starten; jeder kann sich auf eine Farbe beschränken.",
+            SvgOperation.Laser => "Laser montieren. Graviert erst die gefüllten Flächen und fährt dann Linien und Flächenränder ab, alles in einem Durchlauf. "
+                + "Was du nicht brauchst, schaltest du unten aus. Ohne Fokushöhe im Maschinenprofil vorher auf das Material scharf stellen.",
             SvgOperation.MillEngrave => "Gravierfräser montieren und die Höhe auf die Unterlage einmessen. Fräst entlang der Linien bis zur eingestellten Tiefe.",
             SvgOperation.MillPocket => "Fräser montieren und die Höhe auf die Unterlage einmessen. Räumt die gefüllten Flächen Lage für Lage bis zur Tiefe aus.",
             _ => "Fräser montieren, eine Opferplatte unterlegen und die Höhe auf die Unterlage einmessen. Schneidet die Teile aus; sie bleiben an den Haltestegen hängen.",

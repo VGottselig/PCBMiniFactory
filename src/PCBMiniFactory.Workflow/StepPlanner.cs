@@ -110,6 +110,14 @@ namespace PCBMiniFactory.Workflow
             _job(machine);
             return machine.Moves;
         }
+
+        /// <summary>Mehrere Schritte nacheinander auf einer simulierten Maschine, passend zu <see cref="BuildGCode(IReadOnlyList{StepOutput}, MachineProfile)"/>.</summary>
+        public static IReadOnlyList<SimulatedMove> Simulate(IReadOnlyList<StepOutput> outputs, MachineProfile profile)
+        {
+            var machine = new SimulatedMachine(profile with { LaserOffset = default, SpindleOffset = default });
+            JobSequence.Run(machine, outputs.Select(o => (o._adjustProfile(profile), o._job)).ToList());
+            return machine.Moves;
+        }
     }
 
     /// <summary>Berechnet für einen Schritt die Werkzeugwege und den G-Code-Job.</summary>

@@ -13,7 +13,7 @@ Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehe
    Pfade zu zuletzt geöffneten Dateien passen nur, wenn die Dateien dort am selben Ort liegen.
    Ohne Kopie: in der App das Profil „Snapmaker A350T“ wählen und unter „Snapmaker direkt“ Adresse und Token eintragen
    (beides in `Snapmaker-A350T.md`).
-5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (293 Tests grün).
+5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (305 Tests grün).
 6. SVG-App: `src\PCBMiniFactorySvg\bin\Debug\net10.0-windows\PCBMiniFactorySvg.exe`, Platinen-App: `PCBMiniFactoryGUI` entsprechend.
 
 Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die persönliche `%USERPROFILE%\.claude\CLAUDE.md`
@@ -39,7 +39,8 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Fokus lesen und anfahren, Foto | geprüft (über `tools/snapmaker-live.cs`) |
 | Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog in der App noch nicht |
 | Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
-| „Laser starten …“ mit Probelauf, Pause, Stopp (beide Apps, `LaserStarter.cs`; in der Platinen-App gilt der gewählte Schritt, Häkchen gibt es dort nicht mehr) | Abfrage in der Platinen-App am Gerät angesehen; Start gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
+| „Laser starten …“ mit Probelauf, Pause, Stopp (beide Apps, `LaserStarter.cs`; es gilt der gewählte Schritt, Häkchen gibt es nicht mehr) | Abfrage in der Platinen-App am Gerät angesehen; Start gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
+| Ein Laserschritt aus Flächen und Linien (SVG-App) | Übernahme der alten Werte, Vorschau und Abschalten in der App angesehen; damit gelasert noch **nicht** |
 | Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
 | „Bettfoto“ in der Platinen-App | aufgenommen und angezeigt (23.12.); Detailfoto und Messen dort nur bis zum Zielen |
 | Fotos und Messen in der SVG-App nach dem Umzug in `BedPhotoBar` | gebaut, verbunden noch **nicht geprüft** |

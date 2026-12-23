@@ -11,11 +11,15 @@ namespace PCBMiniFactory.Workflow
     /// <summary>Verfahren eines Schritts.</summary>
     public enum SvgOperation
     {
-        LaserFill,
-        LaserLines,
+        /// <summary>Flächen füllen und danach Linien und Konturen, jeder Bereich mit eigenen Werten und abschaltbar.</summary>
+        Laser,
         MillEngrave,
         MillPocket,
         MillCut,
+
+        // Frühere Form: zwei Laserschritte. Kommen nur beim Lesen alter Dateien vor und werden dort zu „Laser“.
+        LaserFill,
+        LaserLines,
     }
 
     public enum SvgOrigin
@@ -68,8 +72,11 @@ namespace PCBMiniFactory.Workflow
     }
 
     /// <summary>Gefüllte Flächen gravieren: Konturbahnen, innen wahlweise Schraffur.</summary>
-    public sealed class SvgLaserFillSettings : ISvgStepSettings
+    public sealed class SvgLaserFillSettings : ISvgLaserSection
     {
+        /// <summary>Ob dieser Bereich des Laserschritts gefahren wird. Die Werte bleiben auch abgeschaltet erhalten.</summary>
+        public bool Enabled { get; set; } = true;
+
         [DisplayName("Farbe")]
         [Description("Nur Flächen dieser Farbe. „Alle“: jede Füllung.")]
         public string Color { get; set; } = SvgSettings.AllColors;
@@ -114,8 +121,11 @@ namespace PCBMiniFactory.Workflow
     }
 
     /// <summary>Entlang von Linien und Flächenkonturen lasern: schneiden oder Linien gravieren.</summary>
-    public sealed class SvgLaserLineSettings : ISvgStepSettings
+    public sealed class SvgLaserLineSettings : ISvgLaserSection
     {
+        /// <summary>Ob dieser Bereich des Laserschritts gefahren wird. Die Werte bleiben auch abgeschaltet erhalten.</summary>
+        public bool Enabled { get; set; } = true;
+
         [DisplayName("Farbe")]
         [Description("Nur Linien und Flächen dieser Farbe. „Alle“: alles.")]
         public string Color { get; set; } = SvgSettings.AllColors;
@@ -288,6 +298,12 @@ namespace PCBMiniFactory.Workflow
         string Preset { get; set; }
     }
 
+    /// <summary>Ein Bereich des Laserschritts, einzeln abschaltbar.</summary>
+    public interface ISvgLaserSection : ISvgStepSettings
+    {
+        bool Enabled { get; set; }
+    }
+
     public enum SvgPresetTool
     {
         [Description("Laser")]
@@ -336,11 +352,13 @@ namespace PCBMiniFactory.Workflow
         };
     }
 
-    /// <summary>Ein Bearbeitungsschritt: Verfahren, Einstellungen (mit Farbe und Vorlage) und ob er mit gespeichert wird.</summary>
+    /// <summary>Ein Bearbeitungsschritt: Verfahren und Einstellungen (mit Farbe und Vorlage). Jeder Schritt wird einzeln gespeichert und gestartet.</summary>
     public sealed class SvgStep
     {
         public SvgOperation Operation { get; set; }
-        public bool Enabled { get; set; } = true;
+
+        /// <summary>Früher ein Haken je Schritt. Wird nur noch aus alten Dateien gelesen.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Enabled { get; set; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgLaserFillSettings LaserFill { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgLaserLineSettings LaserLines { get; set; }
@@ -348,41 +366,50 @@ namespace PCBMiniFactory.Workflow
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgPocketSettings MillPocket { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgCutSettings MillCut { get; set; }
 
-        /// <summary>Die Einstellungen des Verfahrens; fehlen sie, werden die Vorgaben angelegt.</summary>
+        /// <summary>
+        /// Die Einstellungen des Verfahrens, in der Reihenfolge, in der sie gefahren werden: beim Laser beide Bereiche,
+        /// auch abgeschaltete, sonst genau eine. Fehlen sie, werden die Vorgaben angelegt.
+        /// </summary>
         [JsonIgnore]
-        public ISvgStepSettings Settings => Operation switch
+        public IReadOnlyList<ISvgStepSettings> Sections => Operation switch
         {
-            SvgOperation.LaserFill => LaserFill ??= new SvgLaserFillSettings(),
-            SvgOperation.LaserLines => LaserLines ??= new SvgLaserLineSettings(),
-            SvgOperation.MillEngrave => MillEngrave ??= new SvgEngraveSettings(),
-            SvgOperation.MillPocket => MillPocket ??= new SvgPocketSettings(),
-            SvgOperation.MillCut => MillCut ??= new SvgCutSettings(),
+            // Ein fehlender Linienbereich bleibt aus, damit nichts unerwartet geschnitten wird.
+            SvgOperation.Laser => new ISvgStepSettings[] { LaserFill ??= new SvgLaserFillSettings(), LaserLines ??= new SvgLaserLineSettings { Enabled = false } },
+            SvgOperation.MillEngrave => new ISvgStepSettings[] { MillEngrave ??= new SvgEngraveSettings() },
+            SvgOperation.MillPocket => new ISvgStepSettings[] { MillPocket ??= new SvgPocketSettings() },
+            SvgOperation.MillCut => new ISvgStepSettings[] { MillCut ??= new SvgCutSettings() },
             _ => throw new ArgumentOutOfRangeException(nameof(Operation)),
         };
 
+        /// <summary>Was wirklich gefahren wird: ohne abgeschaltete Bereiche.</summary>
         [JsonIgnore]
-        public SvgPresetTool Tool => Operation is SvgOperation.LaserFill or SvgOperation.LaserLines ? SvgPresetTool.Laser : SvgPresetTool.Mill;
+        public IReadOnlyList<ISvgStepSettings> ActiveSections => Sections.Where(s => s is not ISvgLaserSection { Enabled: false }).ToList();
 
-        public static SvgStep Create(SvgOperation operation, bool enabled = true)
-        {
-            var step = new SvgStep { Operation = operation, Enabled = enabled };
-            _ = step.Settings;
-            return step;
-        }
+        [JsonIgnore]
+        public SvgPresetTool Tool => Operation == SvgOperation.Laser ? SvgPresetTool.Laser : SvgPresetTool.Mill;
+
+        /// <summary>Alle Verfahren, die es als Schritt gibt.</summary>
+        public static IReadOnlyList<SvgOperation> Operations { get; } =
+            new[] { SvgOperation.Laser, SvgOperation.MillEngrave, SvgOperation.MillPocket, SvgOperation.MillCut };
+
+        /// <summary>Neuer Schritt mit den Vorgaben; beim Laser ist nur „Flächen füllen“ eingeschaltet.</summary>
+        public static SvgStep Create(SvgOperation operation) => new SvgStep { Operation = operation }.Normalize();
 
         public SvgStep Clone() => JsonSerializer.Deserialize<SvgStep>(JsonSerializer.Serialize(this, SvgSettings.JsonOptions), SvgSettings.JsonOptions).Normalize();
 
         /// <summary>Nur die Einstellungen des eigenen Verfahrens behalten, leere Vorlage als „Eigene Werte“.</summary>
         internal SvgStep Normalize()
         {
-            var own = Settings;
-            if (Operation != SvgOperation.LaserFill) LaserFill = null;
-            if (Operation != SvgOperation.LaserLines) LaserLines = null;
+            if (Operation != SvgOperation.Laser) { LaserFill = null; LaserLines = null; }
             if (Operation != SvgOperation.MillEngrave) MillEngrave = null;
             if (Operation != SvgOperation.MillPocket) MillPocket = null;
             if (Operation != SvgOperation.MillCut) MillCut = null;
-            if (string.IsNullOrEmpty(own.Preset)) own.Preset = SvgPreset.Custom;
-            if (string.IsNullOrEmpty(own.Color)) own.Color = SvgSettings.AllColors;
+            Enabled = null;
+            foreach (var section in Sections)
+            {
+                if (string.IsNullOrEmpty(section.Preset)) section.Preset = SvgPreset.Custom;
+                if (string.IsNullOrEmpty(section.Color)) section.Color = SvgSettings.AllColors;
+            }
             return this;
         }
     }
@@ -403,7 +430,7 @@ namespace PCBMiniFactory.Workflow
         public SvgPlacementSettings Placement { get; set; } = new SvgPlacementSettings();
 
         /// <summary>Schritte in der Reihenfolge, in der sie gefahren werden.</summary>
-        public List<SvgStep> Steps { get; set; } = DefaultSteps(null);
+        public List<SvgStep> Steps { get; set; } = SvgStep.Operations.Select(SvgStep.Create).ToList();
 
         public List<SvgPreset> Presets { get; set; } = SvgPreset.Defaults();
 
@@ -415,23 +442,53 @@ namespace PCBMiniFactory.Workflow
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgCutSettings MillCut { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<SvgOperation, bool> Enabled { get; set; }
 
-        /// <summary>Je Verfahren ein Schritt, nur „Flächen füllen“ aktiv; mit den Einstellungen der früheren Form, wenn vorhanden.</summary>
-        private static List<SvgStep> DefaultSteps(SvgSettings legacy)
+        /// <summary>Beim Laden aus einer früheren Form übernommen; die alte Datei wird dann aufgehoben.</summary>
+        [JsonIgnore] public bool WasMigrated { get; private set; }
+
+        /// <summary>Die älteste Form (je Verfahren ein Satz Einstellungen und ein Schalter) als Schritte mit zwei Laserschritten.</summary>
+        private static List<SvgStep> OldSteps(SvgSettings old)
+        {
+            bool IsOn(SvgOperation operation) =>
+                old.Enabled != null && old.Enabled.TryGetValue(operation, out bool on) ? on : operation == SvgOperation.LaserFill;
+            return new List<SvgStep>
+            {
+                new SvgStep { Operation = SvgOperation.LaserFill, Enabled = IsOn(SvgOperation.LaserFill), LaserFill = old.LaserFill },
+                new SvgStep { Operation = SvgOperation.LaserLines, Enabled = IsOn(SvgOperation.LaserLines), LaserLines = old.LaserLines },
+                new SvgStep { Operation = SvgOperation.MillEngrave, MillEngrave = old.MillEngrave },
+                new SvgStep { Operation = SvgOperation.MillPocket, MillPocket = old.MillPocket },
+                new SvgStep { Operation = SvgOperation.MillCut, MillCut = old.MillCut },
+            };
+        }
+
+        /// <summary>
+        /// Aus „Flächen füllen“ und direkt danach „Linien und Konturen“ wird ein Laserschritt; die Haken werden zu den
+        /// Schaltern der Bereiche. Ein einzelner alter Laserschritt wird ein Laserschritt, in dem nur sein Bereich an ist.
+        /// </summary>
+        private static List<SvgStep> MergeLaserSteps(List<SvgStep> old)
         {
             var steps = new List<SvgStep>();
-            foreach (SvgOperation operation in Enum.GetValues(typeof(SvgOperation)))
+            for (int i = 0; i < old.Count; i++)
             {
-                bool enabled = legacy?.Enabled != null && legacy.Enabled.TryGetValue(operation, out bool on) ? on : operation == SvgOperation.LaserFill;
-                var step = new SvgStep { Operation = operation, Enabled = enabled };
-                switch (operation)
+                var step = old[i];
+                if (step.Operation is not (SvgOperation.LaserFill or SvgOperation.LaserLines))
                 {
-                    case SvgOperation.LaserFill: step.LaserFill = legacy?.LaserFill; break;
-                    case SvgOperation.LaserLines: step.LaserLines = legacy?.LaserLines; break;
-                    case SvgOperation.MillEngrave: step.MillEngrave = legacy?.MillEngrave; break;
-                    case SvgOperation.MillPocket: step.MillPocket = legacy?.MillPocket; break;
-                    case SvgOperation.MillCut: step.MillCut = legacy?.MillCut; break;
+                    steps.Add(step);
+                    continue;
                 }
-                steps.Add(step.Normalize());
+                var fill = step.Operation == SvgOperation.LaserFill ? step : null;
+                var lines = fill == null ? step : i + 1 < old.Count && old[i + 1].Operation == SvgOperation.LaserLines ? old[++i] : null;
+                bool fillOn = fill != null && fill.Enabled != false, linesOn = lines != null && lines.Enabled != false;
+                // Kein Haken gesetzt: Der Schritt wird jetzt einzeln gewählt, seine Bereiche sollen dann nicht leer sein.
+                if (!fillOn && !linesOn) (fillOn, linesOn) = (fill != null, lines != null);
+                var merged = new SvgStep
+                {
+                    Operation = SvgOperation.Laser,
+                    LaserFill = fill?.LaserFill ?? new SvgLaserFillSettings(),
+                    LaserLines = lines?.LaserLines ?? new SvgLaserLineSettings(),
+                };
+                merged.LaserFill.Enabled = fillOn;
+                merged.LaserLines.Enabled = linesOn;
+                steps.Add(merged);
             }
             return steps;
         }
@@ -440,11 +497,15 @@ namespace PCBMiniFactory.Workflow
         public SvgPreset FindPreset(string name, SvgPresetTool tool) =>
             Presets.FirstOrDefault(p => p.Tool == tool && p.Name == name);
 
+        /// <summary>Einstellungen, die diese Vorlage verwenden, auch in abgeschalteten Bereichen.</summary>
+        public IReadOnlyList<ISvgStepSettings> UsersOf(SvgPresetTool tool, string name) =>
+            Steps.Where(s => s.Tool == tool).SelectMany(s => s.Sections).Where(s => s.Preset == name).ToList();
+
         /// <summary>Schritte, die die Vorlage verwenden, folgen dem neuen Namen.</summary>
         public void RenamePreset(SvgPresetTool tool, string oldName, string newName)
         {
-            foreach (var step in Steps.Where(s => s.Tool == tool && s.Settings.Preset == oldName))
-                step.Settings.Preset = newName;
+            foreach (var section in UsersOf(tool, oldName))
+                section.Preset = newName;
         }
 
         /// <summary>
@@ -453,9 +514,9 @@ namespace PCBMiniFactory.Workflow
         /// </summary>
         public void DetachPreset(SvgPreset preset, SvgPresetTool tool, string name)
         {
-            foreach (var step in Steps.Where(s => s.Tool == tool && s.Settings.Preset == name))
+            foreach (var section in UsersOf(tool, name))
             {
-                switch (step.Settings)
+                switch (section)
                 {
                     case SvgLaserFillSettings s: s.Feed = preset.Feed; s.Power = preset.Power; break;
                     case SvgLaserLineSettings s: s.Feed = preset.Feed; s.Power = preset.Power; break;
@@ -463,7 +524,7 @@ namespace PCBMiniFactory.Workflow
                     case SvgPocketSettings s: s.Feed = preset.Feed; s.PlungeFeed = preset.PlungeFeed; break;
                     case SvgCutSettings s: s.Feed = preset.Feed; s.PlungeFeed = preset.PlungeFeed; break;
                 }
-                step.Settings.Preset = SvgPreset.Custom;
+                section.Preset = SvgPreset.Custom;
             }
         }
 
@@ -489,8 +550,10 @@ namespace PCBMiniFactory.Workflow
             using (var doc = JsonDocument.Parse(json))
                 hasSteps = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(nameof(Steps), out _);
             s.Placement ??= new SvgPlacementSettings();
-            if (!hasSteps || s.Steps == null) s.Steps = DefaultSteps(s);
-            s.Steps = s.Steps.Where(step => step != null && Enum.IsDefined(typeof(SvgOperation), step.Operation)).Select(step => step.Normalize()).ToList();
+            if (!hasSteps || s.Steps == null) s.Steps = OldSteps(s);
+            s.Steps = s.Steps.Where(step => step != null && Enum.IsDefined(typeof(SvgOperation), step.Operation)).ToList();
+            s.WasMigrated = s.Steps.Any(step => step.Enabled != null || step.Operation is SvgOperation.LaserFill or SvgOperation.LaserLines);
+            s.Steps = MergeLaserSteps(s.Steps).Select(step => step.Normalize()).ToList();
             s.Presets = (s.Presets ?? SvgPreset.Defaults()).Where(p => p != null).ToList();
             foreach (var p in s.Presets) { p.Name ??= ""; p.Note ??= ""; }
             s.LaserFill = null;
@@ -508,12 +571,25 @@ namespace PCBMiniFactory.Workflow
             File.WriteAllText(path, ToJson());
         }
 
-        /// <summary>Lädt die Einstellungen, oder liefert die Vorgaben, wenn die Datei fehlt oder nicht lesbar ist.</summary>
+        /// <summary>Hier liegt die Datei, wie sie vor der Umstellung auf einen Laserschritt war.</summary>
+        public static string BackupPath(string path) => Path.ChangeExtension(path, ".vor-laserschritt.json");
+
+        /// <summary>
+        /// Lädt die Einstellungen, oder liefert die Vorgaben, wenn die Datei fehlt oder nicht lesbar ist.
+        /// Eine Datei in früherer Form wird vor der Übernahme einmal unter <see cref="BackupPath"/> aufgehoben.
+        /// </summary>
         public static SvgSettings LoadOrDefault(string path)
         {
             try
             {
-                return File.Exists(path) ? FromJson(File.ReadAllText(path)) : new SvgSettings();
+                if (!File.Exists(path)) return new SvgSettings();
+                var settings = FromJson(File.ReadAllText(path));
+                if (settings.WasMigrated && !File.Exists(BackupPath(path)))
+                {
+                    try { File.Copy(path, BackupPath(path)); }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+                }
+                return settings;
             }
             catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
             {

@@ -20,6 +20,15 @@ Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben ge
 `process.json` (Einstellungen der Schritte, Rohling), `ui.json` (letzte Platine, Speicherordner je Platine, Fensterlage),
 `machines\*.json` und `settings.json` (Maschinen und Auswahl).
 
+### SVG-App
+
+- Links einen Schritt wählen: **Schritt speichern …**, **senden** und **Laser starten …** gelten für ihn. Fräsen läuft getrennt vom Laser.
+- Der Schritt **Laser** füllt erst die Flächen und fährt danach Linien und Konturen ab, in einem Programm. Beide Bereiche haben
+  eigene Werte und lassen sich einzeln abschalten; die Werte bleiben dabei erhalten.
+- **+ Schritt** und **Kopieren** legen weitere Schritte an, z. B. für andere Farben. Jeder wird einzeln gestartet.
+- Einstellungen liegen in `svg.json`. Die Form mit zwei Laserschritten wird beim ersten Start übernommen,
+  die alte Datei bleibt als `svg.vor-laserschritt.json` liegen.
+
 ### Verbindung zur Maschine
 
 Steht im Maschinenprofil eine Adresse, erscheint oben rechts **Verbinden**. Die App bleibt dann verbunden und zeigt Zustand und

@@ -7,11 +7,14 @@ using System.Linq;
 
 namespace PCBMiniFactory.Workflow
 {
+    /// <summary>Werkzeugwege eines Bereichs mit den Einstellungen, aus denen sie entstanden sind.</summary>
+    public sealed record SvgSectionOutput(ISvgStepSettings Settings, StepOutput Output);
+
     /// <summary>Berechnet für eine SVG-Grafik die Werkzeugwege einer Bearbeitung, mit Laser oder Fräser.</summary>
     public static class SvgPlanner
     {
         public static Tool ToolOf(SvgOperation operation) =>
-            operation is SvgOperation.LaserFill or SvgOperation.LaserLines ? Tool.Laser : Tool.Spindle;
+            operation == SvgOperation.Laser ? Tool.Laser : Tool.Spindle;
 
         /// <summary>Die Grafik so, wie sie auf der Maschine liegt: Bezugspunkt auf dem Versatz, skaliert.</summary>
         public static VectorDrawing Place(VectorDrawing drawing, SvgPlacementSettings placement)
@@ -37,15 +40,12 @@ namespace PCBMiniFactory.Workflow
         public static IReadOnlyList<Polyline> Context(VectorDrawing placed) =>
             placed.Paths.SelectMany(p => p.Subpaths).ToList();
 
-        /// <summary>Werkzeug eines Schritts.</summary>
-        public static Tool ToolOf(SvgStep step) => ToolOf(step.Operation);
-
         /// <summary>
-        /// Vorschub, Leistung (Laser, in %) und Eintauchvorschub (Fräser): aus der Vorlage des Schritts, oder die eigenen Werte.
+        /// Vorschub, Leistung (Laser, in %) und Eintauchvorschub (Fräser): aus der Vorlage, oder die eigenen Werte.
         /// </summary>
-        public static (int Feed, double Power, int Plunge) Speeds(SvgStep step, SvgSettings settings)
+        public static (int Feed, double Power, int Plunge) Speeds(ISvgStepSettings own, SvgSettings settings)
         {
-            var own = step.Settings;
+            var tool = own is ISvgLaserSection ? SvgPresetTool.Laser : SvgPresetTool.Mill;
             (int Feed, double Power, int Plunge) values = own switch
             {
                 SvgLaserFillSettings s => (s.Feed, s.Power, 0),
@@ -53,19 +53,30 @@ namespace PCBMiniFactory.Workflow
                 SvgEngraveSettings s => (s.Feed, 0, s.PlungeFeed),
                 SvgPocketSettings s => (s.Feed, 0, s.PlungeFeed),
                 SvgCutSettings s => (s.Feed, 0, s.PlungeFeed),
-                _ => throw new ArgumentOutOfRangeException(nameof(step)),
+                _ => throw new ArgumentOutOfRangeException(nameof(own)),
             };
             if (string.IsNullOrEmpty(own.Preset) || own.Preset == SvgPreset.Custom) return values;
-            var preset = settings.FindPreset(own.Preset, step.Tool)
+            var preset = settings.FindPreset(own.Preset, tool)
                 ?? throw new InvalidOperationException("Die Vorlage „" + own.Preset + "“ gibt es nicht mehr. Bitte eine andere wählen.");
-            return step.Tool == SvgPresetTool.Laser ? (preset.Feed, preset.Power, 0) : (preset.Feed, 0, preset.PlungeFeed);
+            return tool == SvgPresetTool.Laser ? (preset.Feed, preset.Power, 0) : (preset.Feed, 0, preset.PlungeFeed);
         }
 
+        /// <summary>
+        /// Die Werkzeugwege eines Schritts in ihrer Reihenfolge: beim Laser erst die Flächen, dann die Linien.
+        /// Abgeschaltete Bereiche und solche ohne passende Formen fehlen; bleibt nichts übrig, ist die Liste leer.
+        /// </summary>
         /// <param name="placed">Grafik in Maschinenkoordinaten, aus <see cref="Place"/>.</param>
         /// <param name="settings">Für die Materialstärke und die Vorlagen.</param>
-        public static StepOutput Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, IProgress<double> progress = null)
+        public static IReadOnlyList<SvgSectionOutput> Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, IProgress<double> progress = null)
         {
-            var output = PlanStep(placed, step, settings, progress);
+            if (step == null) throw new ArgumentNullException(nameof(step));
+            return step.ActiveSections.Select(s => new SvgSectionOutput(s, Plan(placed, s, settings, progress))).Where(s => !s.Output.IsEmpty).ToList();
+        }
+
+        /// <summary>Die Werkzeugwege eines einzelnen Bereichs, unabhängig von seinem Schalter.</summary>
+        public static StepOutput Plan(VectorDrawing placed, ISvgStepSettings section, SvgSettings settings, IProgress<double> progress = null)
+        {
+            var output = PlanSection(placed, section, settings, progress);
             output.Origin = OriginOf(settings.Placement, placed.Bounds);
             return output;
         }
@@ -80,17 +91,17 @@ namespace PCBMiniFactory.Workflow
             return placed.IsEmpty || (placed.MinX >= -1e-6 && placed.MinY >= -1e-6) ? "bottom-left" : "center";
         }
 
-        private static StepOutput PlanStep(VectorDrawing placed, SvgStep step, SvgSettings settings, IProgress<double> progress)
+        private static StepOutput PlanSection(VectorDrawing placed, ISvgStepSettings section, SvgSettings settings, IProgress<double> progress)
         {
             if (placed == null) throw new ArgumentNullException(nameof(placed));
-            if (step == null) throw new ArgumentNullException(nameof(step));
+            if (section == null) throw new ArgumentNullException(nameof(section));
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             double material = settings.Placement.MaterialHeight;
             var context = Context(placed);
-            var speeds = Speeds(step, settings);
+            var speeds = Speeds(section, settings);
             if (speeds.Feed <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Vorschub muss größer als 0 sein.");
-            if (step.Tool == SvgPresetTool.Mill && speeds.Plunge <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Eintauchvorschub muss größer als 0 sein.");
-            switch (step.Settings)
+            if (section is not ISvgLaserSection && speeds.Plunge <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Eintauchvorschub muss größer als 0 sein.");
+            switch (section)
             {
                 case SvgLaserFillSettings s:
                 {
@@ -144,7 +155,7 @@ namespace PCBMiniFactory.Workflow
                 case SvgCutSettings s:
                     return Cut(placed, s, speeds, material, context);
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(step));
+                    throw new ArgumentOutOfRangeException(nameof(section));
             }
         }
 
@@ -204,24 +215,6 @@ namespace PCBMiniFactory.Workflow
                     inside = !inside;
             }
             return inside;
-        }
-
-        /// <summary>
-        /// Teilt die Schritte auf Programme auf: aufeinanderfolgende Schritte mit demselben Werkzeug kommen in eine Datei.
-        /// Bei einem Werkzeugwechsel beginnt eine neue, außer das Profil hat einen Befehl für den Wechsel im Programm.
-        /// </summary>
-        /// <returns>Je Programm die Indizes der Schritte.</returns>
-        public static IReadOnlyList<IReadOnlyList<int>> Programs(IReadOnlyList<Tool> tools, MachineProfile profile)
-        {
-            var programs = new List<List<int>>();
-            bool canChange = !string.IsNullOrWhiteSpace(profile.ToolChangeCommand);
-            for (int i = 0; i < tools.Count; i++)
-            {
-                if (programs.Count == 0 || (!canChange && tools[programs[^1][^1]] != tools[i]))
-                    programs.Add(new List<int>());
-                programs[^1].Add(i);
-            }
-            return programs;
         }
 
         private static StepOutput Cut(VectorDrawing placed, SvgCutSettings s, (int Feed, double Power, int Plunge) speeds, double material, IReadOnlyList<Polyline> context)

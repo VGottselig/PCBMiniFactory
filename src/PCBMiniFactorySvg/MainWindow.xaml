@@ -127,7 +127,7 @@
                         <StackPanel>
                             <WrapPanel Margin="0,0,0,10">
                                 <Button x:Name="AddStepButton" Style="{StaticResource FlatButton}" Click="AddStep_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt hinzufügen" ToolTip="Neuen Schritt am Ende anfügen">
+                                        AutomationProperties.Name="Schritt hinzufügen" ToolTip="Neuen Schritt nach dem gewählten einfügen">
                                     <Button.ContextMenu>
                                         <ContextMenu x:Name="AddStepMenu"/>
                                     </Button.ContextMenu>
@@ -138,11 +138,11 @@
                                     <TextBlock Text="Kopieren"/>
                                 </Button>
                                 <Button x:Name="UpButton" Style="{StaticResource FlatButton}" Click="MoveUp_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt nach oben" ToolTip="Früher ausführen (Alt+Pfeil hoch)">
+                                        AutomationProperties.Name="Schritt nach oben" ToolTip="Weiter nach oben (Alt+Pfeil hoch)">
                                     <TextBlock Text="▲"/>
                                 </Button>
                                 <Button x:Name="DownButton" Style="{StaticResource FlatButton}" Click="MoveDown_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt nach unten" ToolTip="Später ausführen (Alt+Pfeil runter)">
+                                        AutomationProperties.Name="Schritt nach unten" ToolTip="Weiter nach unten (Alt+Pfeil runter)">
                                     <TextBlock Text="▼"/>
                                 </Button>
                                 <Button x:Name="RemoveStepButton" Style="{StaticResource FlatButton}" Click="RemoveStep_Click" Padding="10,4" Margin="0,0,4,4"
@@ -151,25 +151,25 @@
                                 </Button>
                             </WrapPanel>
                             <TextBlock x:Name="TotalText" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                            <Button x:Name="SaveAllButton" Style="{StaticResource PrimaryButton}" Click="SaveAll_Click" IsEnabled="False" Padding="14,8"
-                                    AutomationProperties.Name="G-Code speichern …" ToolTip="Alle angehakten Schritte in ihrer Reihenfolge in eine Datei, bei Werkzeugwechsel eine je Werkzeug">
+                            <Button x:Name="SaveStepButton" Style="{StaticResource PrimaryButton}" Click="SaveStep_Click" IsEnabled="False" Padding="14,8"
+                                    AutomationProperties.Name="Schritt speichern …" ToolTip="G-Code des links gewählten Schritts speichern">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{x:Static local:Icons.SaveLight}" Width="18" Height="18" Margin="0,0,8,0"/>
-                                    <TextBlock Text="G-Code speichern …" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Schritt speichern …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="OctoPrintButton" Style="{StaticResource FlatButton}" Click="SendToOctoPrint_Click" Padding="14,6" Margin="0,6,0,0"
-                                    Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveAllButton}"
-                                    AutomationProperties.Name="An OctoPrint senden …" ToolTip="Alle angehakten Schritte an OctoPrint hochladen und auf Wunsch starten (Adresse und Schlüssel im Maschinenprofil)">
+                                    Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveStepButton}"
+                                    AutomationProperties.Name="An OctoPrint senden …" ToolTip="Den links gewählten Schritt hochladen (Adresse und Schlüssel im Maschinenprofil)">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{x:Static local:Icons.Send}" Width="18" Height="18" Margin="0,0,8,0"/>
                                     <TextBlock x:Name="SendText" Text="An OctoPrint senden …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="StartLaserButton" Style="{StaticResource FlatButton}" Click="StartLaser_Click" Padding="14,6" Margin="0,6,0,0"
-                                    Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveAllButton}"
+                                    Visibility="Collapsed" IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                                     AutomationProperties.Name="Laser starten …"
-                                    ToolTip="Bei bekannter Materialstärke ohne Messung direkt starten. Vorher kommt eine Abfrage, auch für einen Probelauf mit kleiner Leistung.">
+                                    ToolTip="Startet den links gewählten Laserschritt, bei bekannter Materialstärke ohne Messung. Vorher kommt eine Abfrage, auch für einen Probelauf mit kleiner Leistung. Frässchritte startest du am Gerät.">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{x:Static local:Icons.Start}" Width="18" Height="18" Margin="0,0,8,0"/>
                                     <TextBlock Text="Laser starten …" VerticalAlignment="Center"/>
@@ -184,32 +184,32 @@
                                 <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="22"/>
-                                            <ColumnDefinition Width="4"/>
                                             <ColumnDefinition Width="28"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Column="0" VerticalAlignment="Center" IsChecked="{Binding Enabled}"
-                                                  Visibility="{Binding CanBeDisabled, Converter={StaticResource BoolToVisibility}}"
-                                                  AutomationProperties.Name="{Binding AutomationName}" ToolTip="Schritt beim Speichern berücksichtigen"/>
-                                        
-                                        <Image Source="{Binding Icon}" Grid.Column="2" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                        <Image Source="{Binding Icon}" Grid.Column="0" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="{Binding NumberText}" Foreground="{StaticResource MutedBrush}" Margin="0,0,4,0"/>
                                                 <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Visibility="{Binding CanBeDisabled, Converter={StaticResource BoolToVisibility}}">
-                                                <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" BorderBrush="#9AA1AB" BorderThickness="1"
-                                                        Margin="0,0,5,0" VerticalAlignment="Center" Visibility="{Binding SwatchVisibility}"/>
-                                                <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="11.5" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Details}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel>
+                                                            <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" BorderBrush="#9AA1AB" BorderThickness="1"
+                                                                    Margin="0,0,5,0" VerticalAlignment="Center" Visibility="{Binding SwatchVisibility}"/>
+                                                            <TextBlock Text="{Binding Text}" ToolTip="{Binding Text}" FontSize="11.5" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                             <TextBlock Text="{Binding Summary}" ToolTip="{Binding Summary}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Text="{Binding Error}" FontSize="11.5" Foreground="#C42B1C" TextWrapping="Wrap"
                                                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"/>
                                         </StackPanel>
-                                        <Grid Grid.Column="4" VerticalAlignment="Center" Margin="6,0,0,0">
+                                        <Grid Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
                                             <ProgressBar Width="28" Height="3" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
                                             <Image Source="{x:Static local:Icons.Warning}" Width="18" Height="18" Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Error}"/>
                                             <Image Source="{x:Static local:Icons.Check}" Width="18" Height="18" Visibility="{Binding IsSaved, Converter={StaticResource BoolToVisibility}}" ToolTip="Gespeichert"/>
