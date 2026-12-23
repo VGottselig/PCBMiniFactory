@@ -34,7 +34,7 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 |---|---|
 | Verbinden, Status, Position, Trennen beim Schließen | geprüft (SVG-App) |
 | Fokus lesen und anfahren, Foto | geprüft (über `tools/snapmaker-live.cs`) |
-| Direktes Senden | **nicht geprüft** |
+| Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog in der App noch nicht |
 | Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
 | Start, Pause, Stopp, Dickenmessung | **nicht geprüft**, keine Knöpfe in der Oberfläche |
 | Verbindungsleiste in der Platinen-App | nur gebaut, nicht geöffnet |
@@ -46,7 +46,7 @@ Zuletzt gelesen: Laserkopf 10 W, Fokus 40,0 mm, Kopf bei X 232 / Y 178 / Maschin
 
 Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung direkt aus der App starten.
 
-1. Direktes Senden mit einer kleinen Datei prüfen (bewegt nichts).
+1. Erledigt: Direktes Senden mit einer kleinen Datei geprüft.
 2. Start aus der App: Fokus-Z in Maschinenkoordinaten anfahren, hochladen, starten (TODO, Stufe 1). Bewegt die Maschine, vorher absprechen.
 3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
 4. Fokus-Korrektur und wählbarer Messpunkt.

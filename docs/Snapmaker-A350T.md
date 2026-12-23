@@ -117,7 +117,7 @@ curl -s -X POST "$H/api/v1/disconnect" --data-urlencode "token=$T"
 
 Ändern den Zustand oder bewegen die Maschine, deshalb nicht aufgerufen:
 
-- Auftrag: `POST /api/v1/upload` (nur Datei), `POST /api/v1/prepare_print` (Datei als Auftrag, Feld `type`
+- Auftrag: `POST /api/v1/upload` (nur Datei; am 23.12. getestet: bewegt nichts, die Datei erscheint am Touchscreen), `POST /api/v1/prepare_print` (Datei als Auftrag, Feld `type`
   3DP / Laser / CNC), `/api/v1/start_print`, `pause_print`, `resume_print`, `stop_print`.
 - Während des Auftrags: `override_work_speed`, `override_laser_power`, `override_nozzle_temperature`,
   `override_bed_temperature`, `override_z_offset`.
