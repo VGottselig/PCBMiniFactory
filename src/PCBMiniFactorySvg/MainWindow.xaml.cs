@@ -60,6 +60,9 @@ namespace PCBMiniFactorySvg
                 System.Windows.Input.Keyboard.ClearFocus();
                 SaveWindow();
             };
+            // Erst wenn wirklich geschlossen wird, sonst bliebe der Drucker für andere belegt.
+            Closed += (s, e) => Connection.Shutdown();
+            Connection.HeadMoved += position => Preview.HeadPosition = position;
             OpenMachines();
             CreateItems();
             ShowDetail(null);
@@ -200,7 +203,7 @@ namespace PCBMiniFactorySvg
         }
 
         private void MaterialTest_Click(object sender, RoutedEventArgs e) =>
-            new MaterialTestWindow(Profile) { Owner = this }.ShowDialog();
+            new MaterialTestWindow(Profile, Connection) { Owner = this }.ShowDialog();
 
         private void Presets_Click(object sender, RoutedEventArgs e)
         {
@@ -929,7 +932,9 @@ namespace PCBMiniFactorySvg
         private void UpdateOctoPrintButton()
         {
             if (OctoPrintButton == null) return;
-            OctoPrintButton.Visibility = OctoPrintSender.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            SendText.Text = OctoPrintSender.Caption(Profile) + " …";
+            Connection.SetProfile(Profile);
         }
 
         /// <summary>
@@ -938,7 +943,7 @@ namespace PCBMiniFactorySvg
         /// </summary>
         private async void SendToOctoPrint_Click(object sender, RoutedEventArgs e)
         {
-            var work = ActiveWork(OctoPrintSender.Caption);
+            var work = ActiveWork(OctoPrintSender.Caption(Profile));
             if (work == null) return;
             var profile = Profile;
             var groups = SvgPlanner.Programs(work.Select(i => i.Tool).ToList(), profile);
@@ -950,7 +955,7 @@ namespace PCBMiniFactorySvg
                 string file = groups.Count == 1 ? name : name + "_" + (k + 1) + "_" + (items[0].Tool == Tool.Laser ? "Laser" : "Fraesen");
                 return new OctoPrintProgram(file + profile.FileExtensionFor(items[0].Tool), items[0].Tool, () => StepOutput.BuildGCode(outputs, profile));
             }).ToList();
-            string result = await OctoPrintSender.SendAsync(this, profile, programs, SetStatus, SetBusy);
+            string result = await OctoPrintSender.SendAsync(this, profile, programs, SetStatus, SetBusy, Connection.Connection);
             if (result != null) SetStatus(result);
         }
 

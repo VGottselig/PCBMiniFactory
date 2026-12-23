@@ -53,6 +53,9 @@ namespace PCBMiniFactoryGUI
                 System.Windows.Input.Keyboard.ClearFocus();
                 SaveWindow();
             };
+            // Erst wenn wirklich geschlossen wird, sonst bliebe der Drucker für andere belegt.
+            Closed += (s, e) => Connection.Shutdown();
+            Connection.HeadMoved += position => Preview.HeadPosition = position;
             OpenMachines();
             UpdatePins();
             ShowDetail(null);
@@ -109,13 +112,17 @@ namespace PCBMiniFactoryGUI
         }
 
         private void MaterialTest_Click(object sender, RoutedEventArgs e) =>
-            new MaterialTestWindow(Profile) { Owner = this }.ShowDialog();
+            new MaterialTestWindow(Profile, Connection) { Owner = this }.ShowDialog();
 
         private void UpdateMachineText()
         {
             MachineText.Text = Profile.Name;
             if (OctoPrintButton != null)
-                OctoPrintButton.Visibility = OctoPrintSender.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
+            {
+                OctoPrintButton.Visibility = MachineConnections.IsConfigured(Profile) ? Visibility.Visible : Visibility.Collapsed;
+                SendText.Text = OctoPrintSender.Caption(Profile) + " …";
+                Connection.SetProfile(Profile);
+            }
             Title = (_board != null && _board.Name.Length > 0 ? _board.Name + " – " : "") + "PCBMiniFactory";
         }
 
@@ -805,7 +812,7 @@ namespace PCBMiniFactoryGUI
         {
             if (_items.Any(i => i.IsBusy))
             {
-                MessageBox.Show(this, "Die Werkzeugwege werden noch berechnet. Bitte kurz warten.", OctoPrintSender.Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Die Werkzeugwege werden noch berechnet. Bitte kurz warten.", OctoPrintSender.Caption(Profile), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             var active = _items.Where(i => !i.IsOverview && i.Enabled).ToList();
@@ -813,7 +820,7 @@ namespace PCBMiniFactoryGUI
             if (failed.Count > 0)
             {
                 MessageBox.Show(this, "Diese Schritte haben Fehler:\n" + string.Join("\n", failed.Select(i => i.Step + ": " + i.Error)),
-                    OctoPrintSender.Caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    OctoPrintSender.Caption(Profile), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             var programs = active.Where(i => i.GCode != null).Select(i =>
@@ -823,10 +830,10 @@ namespace PCBMiniFactoryGUI
             }).ToList();
             if (programs.Count == 0)
             {
-                MessageBox.Show(this, "Kein aktiver Schritt hat G-Code.", OctoPrintSender.Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Kein aktiver Schritt hat G-Code.", OctoPrintSender.Caption(Profile), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            string result = await OctoPrintSender.SendAsync(this, Profile, programs, SetStatus, SetBusy);
+            string result = await OctoPrintSender.SendAsync(this, Profile, programs, SetStatus, SetBusy, Connection.Connection);
             if (result != null) SetStatus(result);
         }
 

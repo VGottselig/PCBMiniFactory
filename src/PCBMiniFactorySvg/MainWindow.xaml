@@ -141,6 +141,7 @@
                         <TextBlock Text="Ordner öffnen" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <local:ConnectionBar x:Name="Connection" DockPanel.Dock="Right"/>
                 <ProgressBar x:Name="BusyBar" DockPanel.Dock="Right" Width="120" Height="4" IsIndeterminate="True" Margin="12,0" Visibility="Collapsed"/>
                 <TextBlock x:Name="StatusText" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
@@ -198,7 +199,7 @@
                             <Button x:Name="OctoPrintButton" Style="{StaticResource FlatButton}" Click="SendToOctoPrint_Click" Padding="14,6" Margin="0,6,0,0"
                                     Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveAllButton}"
                                     AutomationProperties.Name="An OctoPrint senden …" ToolTip="Alle angehakten Schritte an OctoPrint hochladen und auf Wunsch starten (Adresse und Schlüssel im Maschinenprofil)">
-                                <TextBlock Text="An OctoPrint senden …"/>
+                                <TextBlock x:Name="SendText" Text="An OctoPrint senden …"/>
                             </Button>
                         </StackPanel>
                     </Border>

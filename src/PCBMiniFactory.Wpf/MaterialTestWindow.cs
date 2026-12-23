@@ -38,8 +38,12 @@ namespace PCBMiniFactory.Wpf
         private MaterialTestPlan _plan;
         private GCodeFile _gcode;
 
-        public MaterialTestWindow(MachineProfile profile, string settingsPath = null)
+        private readonly ConnectionBar _link;
+
+        /// <param name="link">Verbindung des Hauptfensters; steht sie, wird darüber gesendet.</param>
+        public MaterialTestWindow(MachineProfile profile, ConnectionBar link = null, string settingsPath = null)
         {
+            _link = link;
             _profile = profile ?? MachineProfile.Default;
             _settingsPath = settingsPath ?? DefaultSettingsPath;
             _store = LaserMaterialTestStore.LoadOrDefault(_settingsPath);
@@ -61,9 +65,9 @@ namespace PCBMiniFactory.Wpf
 
             _save = new Button { Content = "G-Code speichern …", Style = (Style)Application.Current.Resources["PrimaryButton"], Padding = new Thickness(14, 6, 14, 6) };
             _save.Click += (s, e) => Save();
-            _send = new Button { Content = "An OctoPrint senden …", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(8, 0, 0, 0) };
+            _send = new Button { Content = OctoPrintSender.Caption(_profile) + " …", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(8, 0, 0, 0) };
             _send.Click += async (s, e) => await Send();
-            _send.Visibility = OctoPrintSender.IsConfigured(_profile) ? Visibility.Visible : Visibility.Collapsed;
+            _send.Visibility = MachineConnections.IsConfigured(_profile) ? Visibility.Visible : Visibility.Collapsed;
             var close = new Button { Content = "Schließen", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), IsCancel = true };
             close.Click += (s, e) => Close();
             var buttons = new DockPanel();
@@ -289,7 +293,7 @@ namespace PCBMiniFactory.Wpf
             if (_gcode == null) return;
             var file = _gcode;
             var programs = new[] { new OctoPrintProgram(FileName, Tool.Laser, () => file) };
-            string result = await OctoPrintSender.SendAsync(this, _profile, programs, t => _info.Text = t, busy => IsEnabled = !busy);
+            string result = await OctoPrintSender.SendAsync(this, _profile, programs, t => _info.Text = t, busy => IsEnabled = !busy, _link?.Connection);
             if (result != null) _info.Text = result;
         }
     }

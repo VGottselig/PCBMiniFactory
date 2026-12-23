@@ -293,6 +293,85 @@ namespace PCBMiniFactory.Tests
             Assert.Throws<ArgumentException>(() => new BedMapping(line, line));
         }
 
+        private static async Task<MonitorState> WaitFor(MachineMonitor monitor, Func<MonitorState, bool> condition)
+        {
+            for (int i = 0; i < 500; i++)
+            {
+                var state = monitor.State;
+                if (condition(state)) return state;
+                await Task.Delay(10, Cancel);
+            }
+            throw new TimeoutException("Zuletzt: " + monitor.State);
+        }
+
+        private static MachineMonitor FastMonitor() => new(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
+
+        [Fact]
+        public async Task Monitor_WaitsWhileBusy_StaysConnected_AndFreesOnStop()
+        {
+            var server = new FakeSnapmaker { Busy = true };
+            var monitor = FastMonitor();
+            Assert.False(monitor.IsActive);
+
+            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, server));
+            var waiting = await WaitFor(monitor, s => s.Phase == MonitorPhase.Waiting);
+            Assert.Contains("belegt", waiting.Message);
+            Assert.Null(monitor.Connection);
+
+            server.Busy = false;
+            var connected = await WaitFor(monitor, s => s.Phase == MonitorPhase.Connected);
+            Assert.Equal(129.5, connected.Status.Position.Value.X);
+            Assert.NotNull(monitor.Connection);
+
+            await monitor.StopAsync();
+            Assert.Equal(MonitorPhase.Disconnected, monitor.State.Phase);
+            Assert.False(server.Session);
+        }
+
+        [Fact]
+        public async Task Monitor_LostToAnotherProgram_WaitsAndComesBack()
+        {
+            var server = new FakeSnapmaker();
+            var monitor = FastMonitor();
+            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, server));
+            await WaitFor(monitor, s => s.Phase == MonitorPhase.Connected);
+
+            server.Busy = true;
+            server.Session = false;
+            await WaitFor(monitor, s => s.Phase == MonitorPhase.Waiting);
+            server.Busy = false;
+            await WaitFor(monitor, s => s.Phase == MonitorPhase.Connected);
+
+            await monitor.StopAsync();
+        }
+
+        [Fact]
+        public async Task Monitor_WrongToken_GivesUp_AndCanStartAgain()
+        {
+            var monitor = FastMonitor();
+            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "neu" }));
+            var failed = await WaitFor(monitor, s => s.Phase == MonitorPhase.Failed);
+            Assert.Contains("Token", failed.Message);
+            Assert.False(monitor.IsActive);
+            await monitor.StopAsync();
+
+            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker()));
+            await WaitFor(monitor, s => s.Phase == MonitorPhase.Connected);
+            await monitor.StopAsync();
+        }
+
+        [Fact]
+        public async Task Profile_DirectSnapmaker_GoesBeforeOctoPrint()
+        {
+            var profile = new MachineProfile { OctoPrintUrl = "octopi.test" };
+            await using var octoPrint = MachineConnections.Create(profile);
+            await using var direct = MachineConnections.Create(profile with { SnapmakerUrl = "snapmaker.test", SnapmakerToken = Token });
+
+            Assert.IsType<OctoPrintConnection>(octoPrint);
+            Assert.IsType<SnapmakerConnection>(direct);
+            Assert.False(MachineConnections.IsConfigured(new MachineProfile()));
+        }
+
         private sealed class FakeOctoPrint : HttpMessageHandler
         {
             public readonly List<string> Log = new();

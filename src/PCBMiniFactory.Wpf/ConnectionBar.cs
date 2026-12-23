@@ -1,0 +1,139 @@
+using PCBMiniFactory.Core;
+using PCBMiniFactory.Machine;
+using System;
+using System.Globalization;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace PCBMiniFactory.Wpf
+{
+    /// <summary>
+    /// Verbindung zum Gerät in der Statuszeile: Zustand, Position und „Verbinden / Trennen“. Unsichtbar, wenn im
+    /// Maschinenprofil keine Adresse steht.
+    /// </summary>
+    public sealed class ConnectionBar : UserControl
+    {
+        private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
+        private readonly MachineMonitor _monitor = new MachineMonitor();
+        private readonly Ellipse _dot = new Ellipse { Width = 9, Height = 9, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 460, TextTrimming = TextTrimming.CharacterEllipsis };
+        private readonly TextBlock _caption = new TextBlock();
+        private readonly Button _button;
+        private MachineProfile _profile;
+
+        public ConnectionBar()
+        {
+            _button = new Button { Content = _caption, Margin = new Thickness(8, 0, 0, 0) };
+            _button.SetResourceReference(StyleProperty, "ToolButton");
+            _button.Click += async (s, e) => await Toggle();
+            _text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) };
+            panel.Children.Add(_dot);
+            panel.Children.Add(_text);
+            panel.Children.Add(_button);
+            Content = panel;
+            Visibility = Visibility.Collapsed;
+            _monitor.Changed += _ => Dispatcher.BeginInvoke(new Action(Refresh));
+            Refresh();
+        }
+
+        /// <summary>Position des Kopfes in Werkstückkoordinaten; null, wenn sie nicht bekannt ist.</summary>
+        public event Action<Point2D?> HeadMoved;
+
+        /// <summary>Die offene Verbindung; null, solange keine steht.</summary>
+        public IMachineConnection Connection => _monitor.Connection;
+
+        /// <summary>Neues oder geändertes Profil. Ändert sich die Adresse oder der Token, wird getrennt.</summary>
+        public async void SetProfile(MachineProfile profile)
+        {
+            var old = _profile;
+            _profile = profile;
+            Visibility = MachineConnections.IsConfigured(profile) ? Visibility.Visible : Visibility.Collapsed;
+            if (old == null || !_monitor.IsActive) return;
+            if (old.SnapmakerUrl != profile.SnapmakerUrl || old.SnapmakerToken != profile.SnapmakerToken
+                || old.OctoPrintUrl != profile.OctoPrintUrl || old.OctoPrintApiKey != profile.OctoPrintApiKey)
+                await _monitor.StopAsync();
+        }
+
+        /// <summary>Beim Schließen der App: trennt, damit das Gerät für andere frei ist. Wartet höchstens 4 s.</summary>
+        public void Shutdown() => _monitor.StopAsync().Wait(TimeSpan.FromSeconds(4));
+
+        private async Task Toggle()
+        {
+            if (_monitor.IsActive)
+            {
+                _button.IsEnabled = false;
+                try { await _monitor.StopAsync(); }
+                finally { _button.IsEnabled = true; }
+                return;
+            }
+            try
+            {
+                _monitor.Start(MachineConnections.Create(_profile));
+            }
+            catch (MachineConnectionException ex)
+            {
+                MessageBox.Show(Window.GetWindow(this), ex.Message + "\n\nEinstellungen → Maschine bearbeiten.", "Verbinden", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void Refresh()
+        {
+            var state = _monitor.State;
+            _text.Text = Describe(state);
+            _text.ToolTip = _text.Text;
+            _caption.Text = state.Phase switch
+            {
+                MonitorPhase.Connected => "Trennen",
+                MonitorPhase.Connecting or MonitorPhase.Waiting => "Abbrechen",
+                _ => "Verbinden",
+            };
+            System.Windows.Automation.AutomationProperties.SetName(_button, _caption.Text);
+            _button.ToolTip = state.Phase == MonitorPhase.Connected
+                ? "Gibt das Gerät für andere Programme frei"
+                : "Verbindet und bleibt verbunden. Beim Snapmaker sind Luban, sm2uploader und n8n so lange ausgesperrt.";
+            _dot.Fill = new SolidColorBrush(state.Phase switch
+            {
+                MonitorPhase.Connected => Color.FromRgb(0x2E, 0x9E, 0x44),
+                MonitorPhase.Connecting or MonitorPhase.Waiting => Color.FromRgb(0xE0, 0x9A, 0x1A),
+                MonitorPhase.Failed => Color.FromRgb(0xC4, 0x2B, 0x1C),
+                _ => Color.FromRgb(0xB0, 0xB6, 0xBF),
+            });
+            HeadMoved?.Invoke(state.Status is { Homed: not false, Position: MachinePosition p } ? new Point2D(p.X, p.Y) : null);
+        }
+
+        private static string Describe(MonitorState state)
+        {
+            switch (state.Phase)
+            {
+                case MonitorPhase.Disconnected: return "Nicht verbunden";
+                case MonitorPhase.Connecting: return "Verbinde …";
+                case MonitorPhase.Waiting: return "Warte: " + state.Message;
+                case MonitorPhase.Failed: return state.Message;
+            }
+            var status = state.Status;
+            string text = state.Info.Name + " · " + status.State switch
+            {
+                MachineState.Idle => "bereit",
+                MachineState.Running => "läuft",
+                MachineState.Paused => "Pause",
+                MachineState.Unknown => "Status unbekannt",
+                _ => status.Text.Length > 0 ? status.Text : "nicht bereit",
+            };
+            if (status.State is MachineState.Running or MachineState.Paused)
+            {
+                if (status.CurrentLine is int line && status.TotalLines is int total && total > 0)
+                    text += " " + Math.Clamp(100 * (long)line / total, 0, 100) + " %";
+                if (status.Remaining is TimeSpan rest && rest > TimeSpan.Zero)
+                    text += ", noch " + (rest.TotalMinutes >= 1 ? Math.Ceiling(rest.TotalMinutes) + " min" : "unter 1 min");
+            }
+            if (status.Homed == false) return text + " · nicht referenziert";
+            if (status.Position is MachinePosition p)
+                text += string.Format(De, " · X {0:0.0}  Y {1:0.0}  Z {2:0.0}", p.X, p.Y, p.Z);
+            return text;
+        }
+    }
+}

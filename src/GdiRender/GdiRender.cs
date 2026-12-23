@@ -118,6 +118,37 @@ namespace GdiRender
             Invalidate();
         }
 
+        private static readonly Color HeadColor = Color.FromArgb(255, 176, 32);
+        private Point2D? _head;
+
+        /// <summary>Wo der Kopf der Maschine gerade steht, in mm. null: nicht bekannt. Bleibt bei <see cref="ClearLayers"/>.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Point2D? HeadPosition
+        {
+            get => _head;
+            set { if (_head == value) return; _head = value; Invalidate(); }
+        }
+
+        /// <summary>Fadenkreuz am Kopf; außerhalb der Ansicht ein Punkt am Rand in seiner Richtung.</summary>
+        private void DrawHead(Graphics g)
+        {
+            if (_head is not Point2D head) return;
+            PointF at = ToScreen(head);
+            var visible = new PointF(Math.Clamp(at.X, 8, Math.Max(8, Width - 8)), Math.Clamp(at.Y, 8, Math.Max(8, Height - 8)));
+            using (var pen = new Pen(HeadColor, 2f))
+            using (var fill = new SolidBrush(HeadColor))
+            {
+                if (visible != at)
+                {
+                    g.FillEllipse(fill, visible.X - 6, visible.Y - 6, 12, 12);
+                    return;
+                }
+                g.DrawEllipse(pen, at.X - 8, at.Y - 8, 16, 16);
+                g.DrawLine(pen, at.X - 14, at.Y, at.X + 14, at.Y);
+                g.DrawLine(pen, at.X, at.Y - 14, at.X, at.Y + 14);
+            }
+        }
+
         private EditMouseEventArgs EditArgs(Point location) => new EditMouseEventArgs(ToWorld(location), ModifierKeys, 1.0 / _scale);
 
         private readonly List<Layer> _layers = new List<Layer>();
@@ -332,6 +363,7 @@ namespace GdiRender
                 DrawPlayback(g);
 
             DrawOverlay(g);
+            DrawHead(g);
 
             if (!_movableBounds.IsEmpty)
                 DrawGrabArea(g);

@@ -149,6 +149,14 @@ namespace PCBMiniFactory.Machine
         [Description("An: Beim Senden lässt sich der Job gleich starten. Aus: nur hochladen, gestartet wird am Gerät. Beim Snapmaker aus, weil ein Start über sm2uploader die Einrichtung und die Messung der Materialdicke am Touchscreen überspringt.")]
         public bool OctoPrintRemoteStart { get; init; } = true;
 
+        [Category("Snapmaker direkt"), DisplayName("Adresse")]
+        [Description("z. B. http://snapmaker.local:8080. Damit verbindet sich die App direkt, zeigt die Position und lädt ohne sm2uploader hoch; geht vor OctoPrint. Leer: keine direkte Verbindung.")]
+        public string SnapmakerUrl { get; init; } = "";
+
+        [Category("Snapmaker direkt"), DisplayName("Token")]
+        [Description("Der feste, am Touchscreen schon bestätigte Token. Wird unverschlüsselt im Maschinenprofil gespeichert. Ohne ihn verbindet sich die App nicht, denn der Drucker würde einen neuen anlegen und einen bestehenden verdrängen.")]
+        public string SnapmakerToken { get; init; } = "";
+
         [Category("Gehäuse"), DisplayName("Licht an")]
         [Description("Befehl für die Beleuchtung im Gehäuse, z. B. \"M1010 S3 P100\" beim Snapmaker. Leer: Die Maschine kann es nicht.")]
         public string LightOnCommand { get; init; } = "";
