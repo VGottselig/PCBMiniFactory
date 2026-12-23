@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>Fehler bei der Verbindung zu OctoPrint, mit einer Meldung für den Anwender.</summary>
-    public sealed class OctoPrintException : Exception
+    public sealed class OctoPrintException : MachineConnectionException
     {
         public OctoPrintException(string message, Exception inner = null) : base(message, inner) { }
 
@@ -149,6 +149,13 @@ namespace PCBMiniFactory.Machine
             }
         }
 
+        /// <summary>Steuert den ausgewählten Auftrag: start, cancel oder pause mit action pause/resume.</summary>
+        public async Task SendJobCommandAsync(string command, string action = null, CancellationToken cancel = default)
+        {
+            string json = action == null ? JsonSerializer.Serialize(new { command }) : JsonSerializer.Serialize(new { command, action });
+            (await Send(() => _http.PostAsync("api/job", new StringContent(json, Encoding.UTF8, "application/json"), cancel))).Dispose();
+        }
+
         private static string Quote(string value) => "\"" + value.Replace("\"", "") + "\"";
 
         private static StringContent Field(string name, string value)
@@ -168,11 +175,11 @@ namespace PCBMiniFactory.Machine
             }
             catch (HttpRequestException ex)
             {
-                throw new OctoPrintException("OctoPrint unter " + BaseUri + " ist nicht erreichbar: " + ex.Message, ex);
+                throw new OctoPrintException("OctoPrint unter " + BaseUri + " ist nicht erreichbar: " + ex.Message, ex) { Problem = ConnectionProblem.Unreachable };
             }
             catch (TaskCanceledException ex)
             {
-                throw new OctoPrintException("OctoPrint unter " + BaseUri + " antwortet nicht.", ex);
+                throw new OctoPrintException("OctoPrint unter " + BaseUri + " antwortet nicht.", ex) { Problem = ConnectionProblem.Unreachable };
             }
             await Check(response);
             return response;
@@ -187,13 +194,22 @@ namespace PCBMiniFactory.Machine
             string message = response.StatusCode switch
             {
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "OctoPrint lehnt den API-Schlüssel ab. Bitte im Maschinenprofil prüfen.",
-                HttpStatusCode.Conflict => "OctoPrint kann die Datei nicht starten: Der Drucker ist nicht verbunden oder arbeitet gerade.",
+                HttpStatusCode.Conflict => "OctoPrint kann das gerade nicht ausführen: Der Drucker ist nicht verbunden oder arbeitet gerade.",
                 HttpStatusCode.UnsupportedMediaType => "OctoPrint nimmt diesen Dateityp nicht an.",
                 HttpStatusCode.NotFound => "Unter dieser Adresse läuft kein OctoPrint (404).",
                 _ => "OctoPrint meldet Fehler " + (int)response.StatusCode + ".",
             };
             response.Dispose();
-            throw new OctoPrintException(detail.Length > 0 ? message + " (" + detail + ")" : message) { StatusCode = response.StatusCode };
+            throw new OctoPrintException(detail.Length > 0 ? message + " (" + detail + ")" : message)
+            {
+                StatusCode = response.StatusCode,
+                Problem = response.StatusCode switch
+                {
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => ConnectionProblem.AccessDenied,
+                    HttpStatusCode.Conflict => ConnectionProblem.NotReady,
+                    _ => ConnectionProblem.Failed,
+                },
+            };
         }
 
         private static string ErrorText(string body)

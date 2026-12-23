@@ -1,0 +1,331 @@
+using PCBMiniFactory.Core;
+using PCBMiniFactory.Machine;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace PCBMiniFactory.Tests
+{
+    /// <summary>Prüft die Geräteverbindungen gegen nachgebildete Server, ohne Netzwerk und ohne Maschine.</summary>
+    public class MachineConnectionTests
+    {
+        private const string Token = "test-token";
+
+        /// <summary>Bildet den Snapmaker nach: eine Sitzung, 401 ohne sie. Protokolliert „Pfad“ bzw. „code:G-Code“.</summary>
+        private sealed class FakeSnapmaker : HttpMessageHandler
+        {
+            public readonly List<string> Log = new();
+            public string LastBody = "", LastQuery = "";
+            public bool Session, Busy, PhotoFails;
+            public string ReturnedToken = Token, Status = "IDLE", Head = "TOOLHEAD_LASER_2", Homed = "true", Focus = "40";
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+            {
+                string body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(cancel);
+                string path = request.RequestUri.AbsolutePath.Split('/').Last();
+                Assert.Contains(Token, body + request.RequestUri.Query);
+                if (path == "connect")
+                {
+                    Log.Add(path);
+                    if (Busy) return Reply(HttpStatusCode.Forbidden, "Failed to connect");
+                    Session = true;
+                    return Reply(HttpStatusCode.OK, "{\"token\":\"" + ReturnedToken + "\",\"series\":\"Snapmaker 2.0 A350\",\"headType\":4}");
+                }
+                if (!Session)
+                {
+                    Log.Add(path + ":401");
+                    return Reply(HttpStatusCode.Unauthorized, "Machine is not connected yet.");
+                }
+                Log.Add(path == "execute_code" ? "code:" + WebUtility.UrlDecode(body.Split("code=")[1]) : path);
+                if (path != "status") (LastBody, LastQuery) = (body, request.RequestUri.Query);
+                switch (path)
+                {
+                    case "disconnect":
+                        Session = false;
+                        return Reply(HttpStatusCode.OK, "");
+                    case "status":
+                        return Reply(HttpStatusCode.OK, "{\"status\":\"" + Status + "\",\"x\":129.5,\"y\":54.5,\"z\":-13.728,\"homed\":" + Homed
+                            + ",\"offsetX\":-102.5,\"offsetY\":-123.5,\"offsetZ\":-41.728,\"toolHead\":\"" + Head + "\",\"laserFocalLength\":" + Focus
+                            + ",\"currentLine\":10,\"totalLines\":200,\"remainingTime\":90}");
+                    case "request_capture_photo":
+                        // Wie das Gerät: Nach der Aufnahme ist die Sitzung weg.
+                        Session = false;
+                        return Reply(HttpStatusCode.OK, PhotoFails ? "{\"status\":false}" : "{\"status\":true}");
+                    case "get_camera_image":
+                        return Reply(HttpStatusCode.OK, "JPEG");
+                    case "request_10w_laser_camera_calibration":
+                        return Reply(HttpStatusCode.OK, "{\"points\":[{\"x\":363,\"y\":508},{\"x\":657,\"y\":501},{\"x\":665,\"y\":777},{\"x\":370,\"y\":782}],"
+                            + "\"corners\":[{\"x\":122,\"y\":228},{\"x\":222,\"y\":228},{\"x\":222,\"y\":128},{\"x\":122,\"y\":128}]}");
+                    case "request_Laser_Material_Thickness":
+                        return Reply(HttpStatusCode.OK, "{\"status\":true,\"thickness\":3.05}");
+                    default:
+                        return Reply(HttpStatusCode.OK, "ok");
+                }
+            }
+
+            public IEnumerable<string> Moves => Log.Where(l => l.StartsWith("code:") || l.StartsWith("request_capture") || l.StartsWith("request_Laser"));
+        }
+
+        private static HttpResponseMessage Reply(HttpStatusCode status, string text) => new(status) { Content = new StringContent(text, Encoding.UTF8) };
+
+        private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+        private static async Task<SnapmakerConnection> Connected(FakeSnapmaker server)
+        {
+            var connection = new SnapmakerConnection("snapmaker.test", Token, server);
+            await connection.ConnectAsync(Cancel);
+            server.Log.Clear();
+            return connection;
+        }
+
+        [Fact]
+        public void Devices_OfferOnlyWhatTheyCan()
+        {
+            object snapmaker = new SnapmakerConnection("snapmaker.test", Token);
+            object octoPrint = new OctoPrintConnection("octopi.test", "");
+
+            Assert.True(snapmaker is IMachineConnection and IJobControl and IFocusSource and IThicknessProbe and IBedCamera);
+            Assert.True(octoPrint is IMachineConnection and IJobControl);
+            Assert.False(octoPrint is IFocusSource or IThicknessProbe or IBedCamera);
+        }
+
+        [Theory]
+        [InlineData("snapmaker.local", "http://snapmaker.local:8080/")]
+        [InlineData("http://192.168.1.5:9000/", "http://192.168.1.5:9000/")]
+        public void Snapmaker_AddressGetsThePort(string input, string expected) =>
+            Assert.Equal(expected, SnapmakerConnection.NormalizeAddress(input).ToString());
+
+        [Fact]
+        public void Snapmaker_WithoutToken_IsRefused()
+        {
+            var ex = Assert.Throws<MachineConnectionException>(() => new SnapmakerConnection("snapmaker.test", " "));
+            Assert.Equal(ConnectionProblem.AccessDenied, ex.Problem);
+        }
+
+        [Fact]
+        public async Task Snapmaker_ConnectsAndFreesTheDeviceOnDispose()
+        {
+            var server = new FakeSnapmaker();
+            var connection = new SnapmakerConnection("snapmaker.test", Token, server);
+
+            var info = await connection.ConnectAsync(Cancel);
+
+            Assert.Equal("Snapmaker 2.0 A350", info.Name);
+            Assert.True(connection.IsConnected);
+            await connection.DisposeAsync();
+            Assert.False(server.Session);
+            Assert.Equal(new[] { "connect", "disconnect" }, server.Log);
+        }
+
+        [Fact]
+        public async Task Snapmaker_Busy_IsReported_WithoutRetry()
+        {
+            var server = new FakeSnapmaker { Busy = true };
+            await using var connection = new SnapmakerConnection("snapmaker.test", Token, server);
+
+            var ex = await Assert.ThrowsAsync<MachineConnectionException>(() => connection.ConnectAsync(Cancel));
+
+            Assert.Equal(ConnectionProblem.Busy, ex.Problem);
+            Assert.False(connection.IsConnected);
+            Assert.Single(server.Log);
+        }
+
+        [Fact]
+        public async Task Snapmaker_OtherTokenInAnswer_IsRejected()
+        {
+            await using var connection = new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "neu" });
+
+            var ex = await Assert.ThrowsAsync<MachineConnectionException>(() => connection.ConnectAsync(Cancel));
+
+            Assert.Equal(ConnectionProblem.AccessDenied, ex.Problem);
+        }
+
+        [Fact]
+        public async Task Snapmaker_LostSession_ReconnectsWithTheSameToken()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+            server.Session = false;
+
+            await connection.GetStatusAsync(Cancel);
+
+            Assert.Equal(new[] { "status:401", "connect", "status" }, server.Log);
+        }
+
+        [Fact]
+        public async Task Snapmaker_Status_HasWorkAndMachinePosition()
+        {
+            await using var connection = await Connected(new FakeSnapmaker { Status = "RUNNING" });
+
+            var status = await connection.GetStatusAsync(Cancel);
+
+            Assert.Equal(MachineState.Running, status.State);
+            Assert.Equal(new MachinePosition(129.5, 54.5, -13.728), status.Position);
+            Assert.Equal(232, status.MachinePosition.Value.X, 6);
+            Assert.Equal(178, status.MachinePosition.Value.Y, 6);
+            Assert.Equal(28, status.MachinePosition.Value.Z, 6);
+            Assert.Equal((10, 200, TimeSpan.FromSeconds(90)), (status.CurrentLine, status.TotalLines, status.Remaining));
+        }
+
+        [Fact]
+        public async Task Snapmaker_MoveToFocus_UsesTheCurrentFocusInMachineCoordinates()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            double z = await connection.MoveToFocusAsync(3, -0.5, Cancel);
+
+            Assert.Equal(42.5, z, 6);
+            Assert.Equal(new[] { "code:G53", "code:G0 Z42.5 F1500", "code:G54" }, server.Moves);
+        }
+
+        [Theory]
+        [InlineData("RUNNING", "TOOLHEAD_LASER_2", "true", "40")]
+        [InlineData("IDLE", "TOOLHEAD_3DPRINTING_1", "true", "40")]
+        [InlineData("IDLE", "TOOLHEAD_LASER_2", "false", "40")]
+        [InlineData("IDLE", "TOOLHEAD_LASER_2", "true", "0")]
+        public async Task Snapmaker_NotReady_NeverMoves(string state, string head, string homed, string focus)
+        {
+            var server = new FakeSnapmaker { Status = state, Head = head, Homed = homed, Focus = focus };
+            await using var connection = await Connected(server);
+
+            var ex = await Assert.ThrowsAsync<MachineConnectionException>(() => connection.MoveToFocusAsync(3, 0, Cancel));
+
+            Assert.Equal(ConnectionProblem.NotReady, ex.Problem);
+            Assert.Empty(server.Moves);
+        }
+
+        [Theory]
+        [InlineData(-1, 0)]
+        [InlineData(double.NaN, 0)]
+        [InlineData(3, -30)]
+        [InlineData(3, double.NaN)]
+        public async Task Snapmaker_BadHeight_NeverMoves(double thickness, double correction)
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MoveToFocusAsync(thickness, correction, Cancel));
+
+            Assert.Empty(server.Moves);
+        }
+
+        [Fact]
+        public async Task Snapmaker_Probe_MovesTheHeadBesideThePoint()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            Assert.Equal(3.05, await connection.MeasureThicknessAsync(new Point2D(100, 50), Cancel));
+
+            Assert.Contains("&x=175.34&y=55&", server.LastQuery);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MeasureThicknessAsync(new Point2D(260, 50), Cancel));
+        }
+
+        [Fact]
+        public async Task Snapmaker_Photo_ComesWithMapping_AndRestoresTheOrigin()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            var photo = await connection.TakePhotoAsync(Cancel);
+
+            Assert.Equal("JPEG", Encoding.UTF8.GetString(photo.Jpeg));
+            var corner = photo.Mapping.ToBed(new Point2D(363, 508));
+            Assert.Equal(122, corner.X, 6);
+            Assert.Equal(228, corner.Y, 6);
+            Assert.Equal(new[] { "code:G53", "request_capture_photo", "code:G54" }, server.Moves);
+        }
+
+        [Fact]
+        public async Task Snapmaker_FailedPhoto_StillRestoresTheOrigin()
+        {
+            var server = new FakeSnapmaker { PhotoFails = true };
+            await using var connection = await Connected(server);
+
+            await Assert.ThrowsAsync<MachineConnectionException>(() => connection.TakePhotoAsync(Cancel));
+
+            Assert.Equal("code:G54", server.Moves.Last());
+        }
+
+        [Theory]
+        [InlineData(UploadMode.Store, new[] { "upload" })]
+        [InlineData(UploadMode.Select, new[] { "prepare_print" })]
+        [InlineData(UploadMode.Start, new[] { "prepare_print", "start_print" })]
+        public async Task Snapmaker_Upload_StartsOnlyWhenAsked(UploadMode mode, string[] expected)
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            await connection.UploadAsync(new JobFile("teil.nc", "G0 X1\n", Tool.Laser), mode, Cancel);
+
+            Assert.Equal(expected, server.Log);
+            if (mode == UploadMode.Select)
+            {
+                Assert.Matches(@"name=""type""\s+Laser", server.LastBody);
+                Assert.Contains("name=\"file\"; filename=\"teil.nc\"", server.LastBody);
+            }
+        }
+
+        [Fact]
+        public void BedMapping_GoesBothWays()
+        {
+            var mapping = new BedMapping(
+                new[] { new Point2D(363, 508), new Point2D(657, 501), new Point2D(665, 777), new Point2D(370, 782) },
+                new[] { new Point2D(122, 228), new Point2D(222, 228), new Point2D(222, 128), new Point2D(122, 128) });
+
+            var pixel = mapping.ToPixel(mapping.ToBed(new Point2D(512, 640)));
+
+            Assert.Equal(512, pixel.X, 6);
+            Assert.Equal(640, pixel.Y, 6);
+        }
+
+        [Fact]
+        public void BedMapping_PointsOnALine_AreRefused()
+        {
+            var line = new[] { new Point2D(0, 0), new Point2D(1, 1), new Point2D(2, 2), new Point2D(3, 3) };
+            Assert.Throws<ArgumentException>(() => new BedMapping(line, line));
+        }
+
+        private sealed class FakeOctoPrint : HttpMessageHandler
+        {
+            public readonly List<string> Log = new();
+            public string State = "{\"state\":{\"text\":\"Printing\",\"flags\":{\"ready\":false}}}";
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+            {
+                Log.Add(request.RequestUri.AbsolutePath + " " + (request.Content == null ? "" : await request.Content.ReadAsStringAsync(cancel)));
+                return Reply(HttpStatusCode.OK, request.RequestUri.AbsolutePath == "/api/version" ? "{\"text\":\"OctoPrint 1.10.2\"}" : State);
+            }
+        }
+
+        [Fact]
+        public async Task OctoPrint_ConnectsControlsAndReportsState()
+        {
+            var server = new FakeOctoPrint();
+            await using var connection = new OctoPrintConnection("octopi.test", "", server);
+
+            Assert.Equal("OctoPrint 1.10.2", (await connection.ConnectAsync(Cancel)).Name);
+            Assert.Equal(MachineState.Running, (await connection.GetStatusAsync(Cancel)).State);
+            server.Log.Clear();
+            await connection.StartAsync(Cancel);
+            await connection.PauseAsync(Cancel);
+            await connection.ResumeAsync(Cancel);
+            await connection.StopAsync(Cancel);
+
+            Assert.Equal(new[]
+            {
+                "/api/job {\"command\":\"start\"}",
+                "/api/job {\"command\":\"pause\",\"action\":\"pause\"}",
+                "/api/job {\"command\":\"pause\",\"action\":\"resume\"}",
+                "/api/job {\"command\":\"cancel\"}",
+            }, server.Log);
+        }
+    }
+}

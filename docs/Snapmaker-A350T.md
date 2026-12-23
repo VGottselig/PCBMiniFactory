@@ -60,8 +60,8 @@ Bettkarte“. Ob beim Laserkopf eine Bettkarte gilt und welche Fokushöhe gespei
 
 ## 2. HTTP-Schnittstelle (Port 8080)
 
-Hinweis: Die App selbst soll nur über sm2uploader mit dem Drucker reden (siehe TODO.md). Der direkte Zugang hier
-dient zum Untersuchen der Maschine.
+Hinweis: Die App spricht über `SnapmakerConnection` (Projekt `PCBMiniFactory.Machine`) direkt mit dem Drucker. Solange sie
+verbunden ist, sind Luban, sm2uploader und n8n ausgesperrt.
 
 Adresse: `http://snapmaker.local:8080` (so steht es auch bei sm2uploader unter `-host`).
 
@@ -486,6 +486,10 @@ Aufnahme auf (beim 1,6-W-Laser heißt es `request_camera_calibration`). Antwort,
   [   0.000026    0.000011    1.000000 ]
   ```
 
+- Genauigkeit, geprüft am A4-Blatt auf einem Foto (Ecken von Hand abgelesen, ±0,4 mm): Breite 209,1 … 210,3 mm
+  (Soll 210), Länge 296,4 … 299,2 mm (Soll 297). Am Bildrand also bis etwa 2 mm Fehler, ohne Linsenkorrektur.
+- `G53` / `G0 Z43` / `G54` fährt richtig auf Maschinen-Z 43. Der Status braucht danach bis zu 3 s: Direkt nach `G54`
+  zeigte er `z` 43 mit altem `offsetZ` −41,728 (ergäbe Maschinen-Z 84,7), danach richtig `z` 1,271.
 - Rohdaten: [kamera-kalibrierung-2026-12-23.json](snapmaker/kamera-kalibrierung-2026-12-23.json),
   Foto [kamera-kalibrierung-2026-12-23.jpg](snapmaker/kamera-kalibrierung-2026-12-23.jpg).
 

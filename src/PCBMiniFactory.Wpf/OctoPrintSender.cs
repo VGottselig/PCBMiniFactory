@@ -32,12 +32,12 @@ namespace PCBMiniFactory.Wpf
             status("Verbinde mit OctoPrint …");
             try
             {
-                using var client = new OctoPrintClient(profile.OctoPrintUrl, profile.OctoPrintApiKey);
-                string version = await client.GetVersionAsync();
-                var (ready, state) = await client.GetPrinterStateAsync();
+                await using var connection = new OctoPrintConnection(profile.OctoPrintUrl, profile.OctoPrintApiKey);
+                var server = await connection.ConnectAsync();
+                var state = await connection.GetStatusAsync();
                 busy(false);
 
-                bool? start = Ask(owner, named, version + " unter " + client.BaseUri, state, ready, profile.OctoPrintRemoteStart);
+                bool? start = Ask(owner, named, server.Name + " unter " + server.Address, state, profile.OctoPrintRemoteStart);
                 if (start == null)
                 {
                     status("Senden an OctoPrint abgebrochen.");
@@ -45,13 +45,14 @@ namespace PCBMiniFactory.Wpf
                 }
 
                 busy(true);
-                var sent = new List<OctoPrintClient.UploadResult>();
+                var sent = new List<JobUpload>();
                 for (int k = 0; k < named.Count; k++)
                 {
                     var program = named[k];
                     status("Lade " + program.FileName + " zu OctoPrint (" + (k + 1) + " von " + named.Count + ") …");
                     var file = await Task.Run(program.Build);
-                    sent.Add(await client.UploadAsync(program.FileName, file.ToText(), select: k == 0, print: start == true && k == 0));
+                    var mode = k > 0 ? UploadMode.Store : start == true ? UploadMode.Start : UploadMode.Select;
+                    sent.Add(await connection.UploadAsync(new JobFile(program.FileName, file.ToText(), program.Tool), mode));
                 }
 
                 // sm2uploader nimmt die Datei auch dann an, wenn er sie nicht an den Drucker weitergeben kann.
@@ -61,15 +62,15 @@ namespace PCBMiniFactory.Wpf
                     string message = (parked.Count == sent.Count ? "Die Datei" + (sent.Count > 1 ? "en sind" : " ist") : string.Join(", ", parked.Select(p => p.Name)) + (parked.Count > 1 ? " sind" : " ist"))
                         + " nur beim Server angekommen, nicht auf dem Drucker" + (start == true ? ", gestartet wurde nichts" : "") + ".\n\n"
                         + "Mögliche Gründe: Eine andere Verbindung hält den Drucker (z. B. der Monitor in Home Assistant), er arbeitet noch, "
-                        + "ist aus oder hat ein anderes Modul montiert. Den Grund und „Start“ findest du in der Weboberfläche unter " + client.BaseUri;
+                        + "ist aus oder hat ein anderes Modul montiert. Den Grund und „Start“ findest du in der Weboberfläche unter " + server.Address;
                     MessageBox.Show(owner, message, Caption, MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return "Nicht auf dem Drucker, nur beim Server: " + string.Join(" · ", parked.Select(p => p.Name)) + " – siehe " + client.BaseUri;
+                    return "Nicht auf dem Drucker, nur beim Server: " + string.Join(" · ", parked.Select(p => p.Name)) + " – siehe " + server.Address;
                 }
                 return start == true
                     ? "Gestartet: " + sent[0].Name + (sent.Count > 1 ? " · hochgeladen: " + string.Join(" · ", sent.Skip(1).Select(s => s.Name)) : "")
                     : "Hochgeladen: " + string.Join(" · ", sent.Select(s => s.Name));
             }
-            catch (OctoPrintException ex)
+            catch (MachineConnectionException ex)
             {
                 status("OctoPrint: " + ex.Message);
                 MessageBox.Show(owner, ex.Message, Caption, MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -89,9 +90,9 @@ namespace PCBMiniFactory.Wpf
 
         /// <param name="remoteStart">Aus dem Profil: ob „sofort starten“ angeboten wird. Sonst nur hochladen.</param>
         /// <returns>true: hochladen und starten, false: nur hochladen, null: abbrechen.</returns>
-        private static bool? Ask(Window owner, IReadOnlyList<OctoPrintProgram> programs, string server, string state, bool? ready, bool remoteStart)
+        private static bool? Ask(Window owner, IReadOnlyList<OctoPrintProgram> programs, string server, MachineStatus status, bool remoteStart)
         {
-            string stateText = ready == null ? "Status unbekannt (der Server meldet keinen, z. B. sm2uploader)" : state.Length > 0 ? state : "unbekannt";
+            string stateText = status.State == MachineState.Unknown ? "Status unbekannt (der Server meldet keinen, z. B. sm2uploader)" : status.Text.Length > 0 ? status.Text : "unbekannt";
             string text = server + "\nDrucker: " + stateText + "\n\n"
                 + (programs.Count == 1 ? "Datei: " + programs[0].FileName
                     : programs.Count + " Dateien in dieser Reihenfolge:\n" + string.Join("\n", programs.Select(p => "  " + p.FileName)))
@@ -103,7 +104,7 @@ namespace PCBMiniFactory.Wpf
                     + "Gestartet wird am Gerät, dort laufen Einrichtung und Messung der Materialdicke.";
                 return MessageBox.Show(owner, text, Caption, MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK ? false : null;
             }
-            if (ready == false)
+            if (status.State != MachineState.Unknown && status.State != MachineState.Idle)
             {
                 text += "Der Drucker ist nicht bereit, deshalb wird nur hochgeladen.";
                 return MessageBox.Show(owner, text, Caption, MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK ? false : null;
