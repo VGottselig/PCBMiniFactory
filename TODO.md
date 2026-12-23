@@ -20,6 +20,7 @@
     - Nicht starten, wenn Fokus oder Materialstärke fehlt. Nie `G0 Z0` nach Home: Das kann Maschinen-Z 0 sein und liegt unter dem Gitter (siehe `docs/Snapmaker-A350T.md`).
     - Dann hochladen und starten (Luban: `prepare_print`, `start_print`); der Ablauf am Touchscreen entfällt.
   - Stufe 2, erster Teil gebaut: Das Foto liegt mastäblich unter dem Motiv und folgt dem Nullpunkt vom Touchscreen. Offen: ohne Nullpunktsetzen am Touchscreen auskommen, Materialdicke und Linsenverzeichnung einrechnen.
+  - „Detailfoto“ in der SVG-App ist gebaut (Z 120, liegt über dem Bettfoto). Am A350T geprüft (23.12.). Offen: Kameralage für A150/A250 ist nicht vermessen.
   - Stufe 2: Kamerafoto des Betts holen und als Hintergrund nutzen, Pfade direkt darauf platzieren; dann entfällt auch das Nullpunktsetzen am Touchscreen. Foto: `request_capture_photo` (Kopf fährt hin, Bild je `index`; 10-W-Laser ein Bild, 1,6-W-Laser neun zum Zusammensetzen), `get_camera_image`; Kalibrierung über `request_10w_laser_camera_calibration` / `set_10w_laser_camera_calibration_matrix`. G-Code in Maschinenkoordinaten; vor dem Start wie Luban `G53` / `G0 X Y` / `G54` / `G92 X Y`, damit Werkstück = Maschine.
 
 ## Beim Fork von GerberTools

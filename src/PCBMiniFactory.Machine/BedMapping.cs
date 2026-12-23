@@ -13,6 +13,8 @@ namespace PCBMiniFactory.Machine
         private readonly double[] _toBed;
         private readonly double[] _toPixel;
         private readonly BedCorrection _correction;
+        // Punkte auf dem Bett so verschoben und gestreckt, wie sie von der Aufnahmeposition der Kalibrierung aus im selben Bildpunkt lägen.
+        private readonly double _scale = 1, _shiftX, _shiftY;
 
         /// <param name="pixels">Vier Bildpunkte.</param>
         /// <param name="bed">Die zugehörigen Punkte auf dem Bett in mm, gleiche Reihenfolge.</param>
@@ -25,19 +27,53 @@ namespace PCBMiniFactory.Machine
             Pixels = pixels;
         }
 
-        private BedMapping(BedMapping source, BedCorrection correction)
+        private BedMapping(BedMapping source, BedCorrection correction, double scale, double shiftX, double shiftY)
         {
             (_toBed, _toPixel, Pixels) = (source._toBed, source._toPixel, source.Pixels);
             _correction = correction;
+            (_scale, _shiftX, _shiftY) = (scale, shiftX, shiftY);
         }
 
         /// <summary>Die vier Bildpunkte der Kalibrierung im Gerät.</summary>
         public IReadOnlyList<Point2D> Pixels { get; }
 
         /// <summary>Dieselbe Umrechnung mit der Korrektur aus dem Kalibriergitter.</summary>
-        public BedMapping With(BedCorrection correction) => new BedMapping(this, correction);
+        public BedMapping With(BedCorrection correction) => new BedMapping(this, correction, _scale, _shiftX, _shiftY);
+
+        /// <summary>
+        /// Umrechnung für ein Foto von einer anderen Stelle aus. Die Kamera schaut dabei in dieselbe Richtung, also sieht
+        /// jeder Bildpunkt denselben Strahl; mit dem Abstand ändert sich nur der Maßstab um den Punkt unter der Kamera.
+        /// </summary>
+        /// <param name="calibratedCamera">Punkt senkrecht unter der Kamera bei der Kalibrierung.</param>
+        /// <param name="calibratedDistance">Ihr Abstand zur Oberfläche dabei, mm.</param>
+        /// <param name="camera">Punkt senkrecht unter der Kamera bei diesem Foto.</param>
+        /// <param name="distance">Ihr Abstand zur Oberfläche dabei, mm.</param>
+        public BedMapping From(Point2D calibratedCamera, double calibratedDistance, Point2D camera, double distance)
+        {
+            if (!(calibratedDistance > 0 && distance > 0)) throw new ArgumentOutOfRangeException(nameof(distance), "Der Abstand der Kamera muss größer als 0 sein.");
+            double scale = calibratedDistance / distance;
+            return new BedMapping(this, _correction, scale, calibratedCamera.X - camera.X * scale, calibratedCamera.Y - camera.Y * scale);
+        }
+
+        /// <summary>Kleinster Bereich auf dem Bett, der das ganze Foto enthält.</summary>
+        public Bounds2D Visible(int width, int height)
+        {
+            var points = new List<Point2D>();
+            for (int i = 0; i <= 8; i++)
+            {
+                double x = (width - 1) * i / 8.0, y = (height - 1) * i / 8.0;
+                points.AddRange(new[] { ToBed(new Point2D(x, 0)), ToBed(new Point2D(x, height - 1)), ToBed(new Point2D(0, y)), ToBed(new Point2D(width - 1, y)) });
+            }
+            return Bounds2D.Of(points);
+        }
 
         public Point2D ToBed(Point2D pixel)
+        {
+            var p = ToCalibrated(pixel);
+            return new Point2D((p.X - _shiftX) / _scale, (p.Y - _shiftY) / _scale);
+        }
+
+        private Point2D ToCalibrated(Point2D pixel)
         {
             var seen = Apply(_toBed, pixel);
             if (_correction == null) return seen;
@@ -53,6 +89,7 @@ namespace PCBMiniFactory.Machine
 
         public Point2D ToPixel(Point2D bed)
         {
+            bed = new Point2D(bed.X * _scale + _shiftX, bed.Y * _scale + _shiftY);
             if (_correction == null) return Apply(_toPixel, bed);
             var d = _correction.At(bed);
             return Apply(_toPixel, new Point2D(bed.X + d.X, bed.Y + d.Y));

@@ -72,6 +72,9 @@ namespace PCBMiniFactory.Wpf
         /// <summary>Der X/Y-Nullpunkt des Werkstücks liegt jetzt hier auf dem Bett (Maschinenkoordinaten).</summary>
         public event Action<Point2D> OriginChanged;
 
+        /// <summary>Der zuletzt verlässlich gemeldete Nullpunkt in Maschinenkoordinaten; null, solange er nicht bekannt ist.</summary>
+        public Point2D? Origin => _origin.Origin;
+
         /// <summary>Liest den Nullpunkt neu und wartet, bis das Gerät ihn verlässlich meldet, höchstens 15 s.</summary>
         public async Task<Point2D> ReadOriginAsync()
         {

@@ -138,6 +138,9 @@ namespace PCBMiniFactory.Machine
         /// <summary>Misst an diesem Punkt (Maschinenkoordinaten). Bewegt die Maschine.</summary>
         /// <returns>Materialstärke in mm.</returns>
         Task<double> MeasureThicknessAsync(Point2D point, CancellationToken cancel = default);
+
+        /// <summary>Hier kann gemessen werden, in Maschinenkoordinaten; null, solange das nicht bekannt ist.</summary>
+        Bounds2D? ProbeArea { get; }
     }
 
     public sealed record EnclosureStatus(bool Light, bool Fan);
@@ -164,5 +167,17 @@ namespace PCBMiniFactory.Machine
         /// mm. Um so viel höher steht die Kamera, damit die Umrechnung an der Oberfläche des Materials stimmt statt am Bett.
         /// </param>
         Task<BedPhoto> TakePhotoAsync(double materialThickness = 0, CancellationToken cancel = default);
+    }
+
+    /// <summary>Gerät, dessen Kamera für mehr Details näher an eine Stelle heranfahren kann.</summary>
+    public interface IDetailCamera
+    {
+        /// <summary>Fährt mit der Kamera dicht über den Punkt und macht ein Foto. Bewegt die Maschine.</summary>
+        /// <param name="point">Bildmitte in Maschinenkoordinaten; am Rand des Betts rückt sie so weit wie nötig nach innen.</param>
+        /// <param name="materialThickness">mm; gleicher Abstand zur Oberfläche bei jedem Material.</param>
+        Task<BedPhoto> TakeDetailPhotoAsync(Point2D point, double materialThickness = 0, CancellationToken cancel = default);
+
+        /// <summary>Wählbarer Bereich und Ausschnitt der Fotos. Liest nur, bewegt nichts.</summary>
+        Task<DetailView> GetDetailViewAsync(CancellationToken cancel = default);
     }
 }

@@ -21,6 +21,9 @@ namespace PCBMiniFactory.Wpf
         public double? Height { get; set; }
         public bool Maximized { get; set; }
 
+        /// <summary>Helligkeit der Fotos unter dem Motiv in %.</summary>
+        public double? PhotoBrightness { get; set; }
+
         public static UiState Load(string path, string legacyRecentPath)
         {
             UiState state = null;

@@ -13,7 +13,9 @@ namespace PCBMiniFactorySvg
     {
         // Etwas feiner als das Foto (rund 2,9 Punkte je mm).
         private const double PixelsPerMm = 4;
-        private const double Brightness = 0.55;
+
+        // Nahaufnahme: rund 7,5 Punkte je mm.
+        private const double DetailPixelsPerMm = 8;
 
         /// <exception cref="System.ArgumentException">Die Daten sind kein Bild.</exception>
         public static (byte[] Pixels, int Width, int Height) Decode(byte[] jpeg)
@@ -30,11 +32,27 @@ namespace PCBMiniFactorySvg
             }
         }
 
+        /// <summary>Foto des ganzen Betts, aufbereitet.</summary>
         /// <exception cref="System.ArgumentException">Die Daten sind kein Bild.</exception>
         public static BedImage From(byte[] jpeg, BedMapping mapping, Bounds2D area)
         {
             var (pixels, width, height) = Decode(jpeg);
-            var flat = mapping.Rectify(pixels, width, height, area, PixelsPerMm, Brightness);
+            return From(mapping.Rectify(PhotoEnhancer.Enhance(pixels, width, height), width, height, area, PixelsPerMm), area);
+        }
+
+        /// <summary>Nahaufnahme, aufbereitet und so weit sie auf dem Bett liegt.</summary>
+        /// <exception cref="System.ArgumentException">Die Daten sind kein Bild.</exception>
+        public static BedImage Detail(byte[] jpeg, BedMapping mapping, Bounds2D bed)
+        {
+            var (pixels, width, height) = Decode(jpeg);
+            var seen = mapping.Visible(width, height);
+            var area = new Bounds2D(System.Math.Max(seen.MinX, bed.MinX), System.Math.Max(seen.MinY, bed.MinY),
+                System.Math.Min(seen.MaxX, bed.MaxX), System.Math.Min(seen.MaxY, bed.MaxY));
+            return From(mapping.Rectify(PhotoEnhancer.Enhance(pixels, width, height), width, height, area, DetailPixelsPerMm), area);
+        }
+
+        private static BedImage From((byte[] Pixels, int Width, int Height) flat, Bounds2D area)
+        {
             var image = new Bitmap(flat.Width, flat.Height, PixelFormat.Format32bppArgb);
             var target = image.LockBits(new Rectangle(0, 0, flat.Width, flat.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
             Marshal.Copy(flat.Pixels, 0, target.Scan0, flat.Pixels.Length);

@@ -33,6 +33,8 @@ namespace PCBMiniFactory.Core
         public Point2D Center => new Point2D((MinX + MaxX) / 2, (MinY + MaxY) / 2);
         public bool IsEmpty => !(MaxX >= MinX && MaxY >= MinY);
 
+        public bool Contains(Point2D p) => p.X >= MinX && p.Y >= MinY && p.X <= MaxX && p.Y <= MaxY;
+
         public static Bounds2D Empty => new Bounds2D(double.PositiveInfinity, double.PositiveInfinity, double.NegativeInfinity, double.NegativeInfinity);
 
         public static Bounds2D Of(IEnumerable<Point2D> points)

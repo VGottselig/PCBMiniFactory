@@ -103,6 +103,38 @@ namespace GdiRender
         public event EventHandler<EditMouseEventArgs> EditDrag;
         public event EventHandler<EditMouseEventArgs> EditUp;
 
+        /// <summary>Im Zeichenmodus: Die Maus bewegt sich ohne gedrückte Taste.</summary>
+        public event EventHandler<EditMouseEventArgs> EditHover;
+
+        private static readonly Color LimitColor = Color.FromArgb(255, 150, 40);
+        private Bounds2D? _limits;
+
+        /// <summary>Erlaubter Bereich in mm: Außerhalb wird abgedunkelt. null: keine Grenze. Bleibt bei <see cref="ClearLayers"/>.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Bounds2D? Limits
+        {
+            get => _limits;
+            set { if (_limits == value) return; _limits = value; Invalidate(); }
+        }
+
+        private void DrawLimits(Graphics g)
+        {
+            if (_limits is not Bounds2D b) return;
+            PointF a = ToScreen(new Point2D(b.MinX, b.MaxY)), c = ToScreen(new Point2D(b.MaxX, b.MinY));
+            // Stark vergrößert lägen die Ecken weit außerhalb dessen, was GDI+ zeichnen kann.
+            float x0 = Math.Clamp(a.X, -10, Width + 10), y0 = Math.Clamp(a.Y, -10, Height + 10);
+            float x1 = Math.Clamp(c.X, -10, Width + 10), y1 = Math.Clamp(c.Y, -10, Height + 10);
+            var inside = new RectangleF(x0, y0, x1 - x0, y1 - y0);
+            using (var outside = new Region(ClientRectangle))
+            using (var shade = new SolidBrush(Color.FromArgb(120, 0, 0, 0)))
+            using (var pen = new Pen(LimitColor, 2f))
+            {
+                outside.Exclude(inside);
+                g.FillRegion(shade, outside);
+                g.DrawRectangle(pen, inside.X, inside.Y, inside.Width, inside.Height);
+            }
+        }
+
         private bool _editMode;
         private bool _editing;
         private IReadOnlyList<Polyline> _overlayLines = Array.Empty<Polyline>();
@@ -129,31 +161,54 @@ namespace GdiRender
             set { if (_head == value) return; _head = value; Invalidate(); }
         }
 
-        private Bitmap _background;
-        private Bounds2D _backgroundBounds = Bounds2D.Empty;
+        private readonly List<(Bitmap Image, Bounds2D Bounds)> _backgrounds = new List<(Bitmap, Bounds2D)>();
 
         /// <summary>Bild unter allem anderen, z. B. ein Foto des Betts. Bleibt bei <see cref="ClearLayers"/>; null nimmt es weg.</summary>
         /// <param name="bounds">Wo das Bild liegt, in mm.</param>
         public void SetBackground(Bitmap image, Bounds2D bounds)
         {
-            _background = image;
-            _backgroundBounds = bounds;
+            _backgrounds.Clear();
+            if (image != null) _backgrounds.Add((image, bounds));
+            Invalidate();
+        }
+
+        /// <summary>Legt ein weiteres Bild über die bisherigen Hintergründe, z. B. eine Nahaufnahme.</summary>
+        public void AddBackground(Bitmap image, Bounds2D bounds)
+        {
+            _backgrounds.Add((image, bounds));
             Invalidate();
         }
 
         /// <summary>Zeichnet nur den sichtbaren Ausschnitt; das ganze Bild wäre stark vergrößert viel zu langsam.</summary>
         private void DrawBackground(Graphics g)
         {
-            if (_background == null) return;
+            if (_backgrounds.Count == 0) return;
+            foreach (var (image, bounds) in _backgrounds) DrawBackground(g, image, bounds);
+            if (_backgroundBrightness >= 1) return;
+            using (var veil = new SolidBrush(Color.FromArgb((int)Math.Round(255 * (1 - _backgroundBrightness)), BackColor)))
+                g.FillRectangle(veil, ClientRectangle);
+        }
+
+        private double _backgroundBrightness = 1;
+
+        /// <summary>0 bis 1. Kleiner als 1 dunkelt die Hintergrundbilder ab, damit Bahnen auf hellem Material sichtbar bleiben.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public double BackgroundBrightness
+        {
+            get => _backgroundBrightness;
+            set { _backgroundBrightness = Math.Clamp(value, 0, 1); Invalidate(); }
+        }
+
+        private void DrawBackground(Graphics g, Bitmap image, Bounds2D b)
+        {
             Point2D min = ToWorld(new Point(0, Height)), max = ToWorld(new Point(Width, 0));
-            var b = _backgroundBounds;
             double x0 = Math.Max(min.X, b.MinX), x1 = Math.Min(max.X, b.MaxX), y0 = Math.Max(min.Y, b.MinY), y1 = Math.Min(max.Y, b.MaxY);
             if (x0 >= x1 || y0 >= y1) return;
-            double sx = _background.Width / b.Width, sy = _background.Height / b.Height;
+            double sx = image.Width / b.Width, sy = image.Height / b.Height;
             PointF a = ToScreen(new Point2D(x0, y1)), c = ToScreen(new Point2D(x1, y0));
             g.InterpolationMode = InterpolationMode.Bilinear;
             g.PixelOffsetMode = PixelOffsetMode.Half;
-            g.DrawImage(_background, new RectangleF(a.X, a.Y, c.X - a.X, c.Y - a.Y),
+            g.DrawImage(image, new RectangleF(a.X, a.Y, c.X - a.X, c.Y - a.Y),
                 new RectangleF((float)((x0 - b.MinX) * sx), (float)((b.MaxY - y1) * sy), (float)((x1 - x0) * sx), (float)((y1 - y0) * sy)), GraphicsUnit.Pixel);
             g.PixelOffsetMode = PixelOffsetMode.Default;
         }
@@ -352,6 +407,10 @@ namespace GdiRender
             {
                 Cursor = OverBoard(_mouse) ? Cursors.Hand : Cursors.Default;
             }
+            else
+            {
+                EditHover?.Invoke(this, EditArgs(e.Location));
+            }
             Invalidate();
         }
 
@@ -392,13 +451,14 @@ namespace GdiRender
             if (PlaybackActive)
                 DrawPlayback(g);
 
+            DrawLimits(g);
             DrawOverlay(g);
             DrawHead(g);
 
             if (!_movableBounds.IsEmpty)
                 DrawGrabArea(g);
 
-            if (_layers.Count == 0 && EmptyText.Length > 0 && _background == null)
+            if (_layers.Count == 0 && EmptyText.Length > 0 && _backgrounds.Count == 0)
             {
                 using (var font = new Font(Font.FontFamily, 13f))
                 using (var brush = new SolidBrush(Color.FromArgb(150, 155, 165)))
@@ -426,8 +486,13 @@ namespace GdiRender
                     g.FillPath(brush, path);
                 }
             }
+            using (var shadow = new Pen(Color.FromArgb(130, 0, 0, 0), 3.5f))
             using (var pen = new Pen(_overlayColor, 1.5f) { DashStyle = DashStyle.Dash })
             {
+                // Dunkler Saum, damit die Linien auch auf einem hellen Foto zu sehen sind.
+                if (_backgrounds.Count > 0)
+                    foreach (var line in _overlayLines)
+                        if (line.Points.Count >= 2) g.DrawLines(shadow, line.Points.Select(ToScreen).ToArray());
                 foreach (var line in _overlayLines)
                     if (line.Points.Count >= 2) g.DrawLines(pen, line.Points.Select(ToScreen).ToArray());
             }
@@ -539,7 +604,7 @@ namespace GdiRender
                 if (candidate * _scale >= 25) break;
             }
             Point2D min = ToWorld(new Point(0, Height)), max = ToWorld(new Point(Width, 0));
-            using (var pen = new Pen(Color.FromArgb(_background == null ? 255 : 90, 36, 39, 45)))
+            using (var pen = new Pen(Color.FromArgb(_backgrounds.Count == 0 ? 255 : 90, 36, 39, 45)))
             {
                 for (double x = Math.Floor(min.X / step) * step; x <= max.X; x += step)
                 {

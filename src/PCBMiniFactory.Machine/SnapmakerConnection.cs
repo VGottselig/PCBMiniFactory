@@ -18,10 +18,13 @@ namespace PCBMiniFactory.Machine
     /// docs/Snapmaker-A350T.md. Der Drucker erlaubt nur eine Sitzung: Solange sie besteht, sind Luban, sm2uploader und
     /// n8n ausgesperrt. Fokus, Messung und Kamera gibt es nur mit dem 10-W-Laser.
     /// </summary>
-    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, IThicknessProbe, IBedCamera, IEnclosure
+    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, IThicknessProbe, IBedCamera, IDetailCamera, IEnclosure
     {
         /// <summary>JPEG-Stufe: 0 ist am besten (14 s), 5 sieht gleich aus und braucht rund 4 s.</summary>
         private const int PhotoQuality = 5;
+
+        // Feste Bildgröße der Kamera.
+        private const int PhotoWidth = 1024, PhotoHeight = 1280;
 
         /// <summary>Größter Betrag der Fokus-Korrektur in mm; schützt vor Tippfehlern.</summary>
         public const double MaxCorrection = 10;
@@ -41,13 +44,21 @@ namespace PCBMiniFactory.Machine
         /// <param name="PhotoHeadroom">
         /// So viele mm darf die Kamera höher stehen. A350: Der Kopf stand am 23.12.2026 schon auf Z 334; andere sind nicht geprüft.
         /// </param>
-        private sealed record Model(string Series, MachinePosition Photo, double SizeX, double SizeY, double PhotoHeadroom = 0);
+        /// <param name="Camera">Lage der Kamera, für Nahaufnahmen; null, wenn sie nicht vermessen ist.</param>
+        private sealed record Model(string Series, MachinePosition Photo, double SizeX, double SizeY, double PhotoHeadroom = 0, CameraGeometry Camera = null);
+
+        /// <param name="OffsetX">Kamera gegenüber der Kopfposition, mm.</param>
+        /// <param name="ZeroHeight">Maschinen-Z, bei dem die Kamera rechnerisch auf dem Bett läge.</param>
+        /// <param name="DetailZ">Maschinen-Z für Nahaufnahmen auf dem Bett ohne Material.</param>
+        private sealed record CameraGeometry(double OffsetX, double OffsetY, double ZeroHeight, double DetailZ);
 
         private static readonly Model[] Models =
         {
             new Model("A150", new MachinePosition(155, 82, 150), 160, 160),
             new Model("A250", new MachinePosition(186, 130, 230), 230, 250),
-            new Model("A350", new MachinePosition(232, 178, 290), 320, 350, 40),
+            new Model("A350", new MachinePosition(232, 178, 290), 320, 350, 40,
+                // Aus fünf Fotos zwischen Z 90 und Z 290 bestimmt (23.12.2026), siehe docs/Snapmaker-A350T.md.
+                new CameraGeometry(-60.0, -0.85, 13.2, 120)),
         };
 
         private readonly HttpClient _http;
@@ -218,13 +229,21 @@ namespace PCBMiniFactory.Machine
 
         // ---- IThicknessProbe
 
+        public Bounds2D? ProbeArea => _info is { } info && Models.FirstOrDefault(m => info.Name.Contains(m.Series, StringComparison.OrdinalIgnoreCase)) is Model model
+            ? ProbeAreaOf(model)
+            : null;
+
+        /// <summary>Der Kopf steht beim Messen neben dem Punkt und muss selbst auf dem Bett bleiben.</summary>
+        private static Bounds2D ProbeAreaOf(Model model) => new Bounds2D(0, 0, model.SizeX - ProbeOffset.X, model.SizeY - ProbeOffset.Y);
+
         public async Task<double> MeasureThicknessAsync(Point2D point, CancellationToken cancel = default)
         {
             var model = CurrentModel();
             double x = point.X + ProbeOffset.X, y = point.Y + ProbeOffset.Y;
-            if (!(point.X >= 0 && point.Y >= 0 && x <= model.SizeX && y <= model.SizeY))
+            var area = ProbeAreaOf(model);
+            if (!area.Contains(point))
                 throw new ArgumentOutOfRangeException(nameof(point), "An dieser Stelle kann der Snapmaker nicht messen. Möglich sind X 0 bis "
-                    + Math.Floor(model.SizeX - ProbeOffset.X) + " und Y 0 bis " + Math.Floor(model.SizeY - ProbeOffset.Y) + " mm.");
+                    + Math.Floor(area.MaxX) + " und Y 0 bis " + Math.Floor(area.MaxY) + " mm.");
             await RequireReadyLaser(cancel);
             if (ToStatus(await ReadStatus(cancel)).MachinePosition is not MachinePosition at)
                 throw NotReady("Der Snapmaker meldet seine Position nicht.");
@@ -273,23 +292,83 @@ namespace PCBMiniFactory.Machine
         {
             var model = CurrentModel();
             var at = model.Photo;
-            if (!(materialThickness >= 0 && materialThickness <= Math.Max(model.PhotoHeadroom, 1)))
-                throw new ArgumentOutOfRangeException(nameof(materialThickness), "Bei " + materialThickness.ToString("0.##", CultureInfo.GetCultureInfo("de-DE"))
-                    + " mm Materialstärke kann die Kamera nicht hoch genug fahren. Möglich sind bis " + Math.Max(model.PhotoHeadroom, 1) + " mm.");
+            RequirePhotoHeight(model, materialThickness);
             // Abstand zur Oberfläche wie bei der Kalibrierung, dann gilt deren Umrechnung dort unverändert.
             double height = at.Z + Math.Min(materialThickness, model.PhotoHeadroom);
             await RequireReadyLaser(cancel);
             var mapping = await ReadMapping(cancel);
+            return new BedPhoto(await Capture(at.X, at.Y, height, null, cancel), mapping);
+        }
+
+        // ---- IDetailCamera
+
+        public async Task<BedPhoto> TakeDetailPhotoAsync(Point2D point, double materialThickness = 0, CancellationToken cancel = default)
+        {
+            var model = CurrentModel();
+            var camera = RequireCamera(model);
+            if (!new Bounds2D(0, 0, model.SizeX, model.SizeY).Contains(point))
+                throw new ArgumentOutOfRangeException(nameof(point), "Die Stelle liegt nicht auf dem Bett.");
+            RequirePhotoHeight(model, materialThickness);
+            var (x, y) = DetailHead(model, camera, point);
+            double height = camera.DetailZ + materialThickness;
+            await RequireReadyLaser(cancel);
+            if (ToStatus(await ReadStatus(cancel)).MachinePosition is not MachinePosition at)
+                throw NotReady("Der Snapmaker meldet seine Position nicht.");
+            var mapping = DetailMapping(await ReadMapping(cancel), model, camera, x, y);
+            var jpeg = await Capture(x, y, height, async () =>
+            {
+                // Erst hoch, dann zur Seite, zuletzt senkrecht hinunter: Der Kopf streift nichts, was neben der Stelle liegt.
+                if (at.Z < height) await Execute("G0 Z" + Format(height) + " F3000", cancel);
+                await Execute("G0 X" + Format(x) + " Y" + Format(y) + " F3000", cancel);
+                await Execute("M400", cancel);
+            }, cancel);
+            return new BedPhoto(jpeg, mapping);
+        }
+
+        public async Task<DetailView> GetDetailViewAsync(CancellationToken cancel = default)
+        {
+            var model = CurrentModel();
+            var camera = RequireCamera(model);
+            var calibrated = await ReadMapping(cancel);
+            return new DetailView(new Bounds2D(0, 0, model.SizeX, model.SizeY), PhotoWidth, PhotoHeight, calibrated, point =>
+            {
+                var (x, y) = DetailHead(model, camera, point);
+                return DetailMapping(calibrated, model, camera, x, y);
+            });
+        }
+
+        private CameraGeometry RequireCamera(Model model) =>
+            model.Camera ?? throw NotReady("Für „" + _info.Name + "“ ist die Lage der Kamera nicht vermessen, Detailfotos gehen deshalb nicht.");
+
+        /// <summary>Kopfposition, bei der die Kamera über der Stelle steht, so weit der Kopf auf dem Bett bleibt.</summary>
+        private static (double X, double Y) DetailHead(Model model, CameraGeometry camera, Point2D point) =>
+            (Math.Clamp(point.X - camera.OffsetX, 0, model.SizeX), Math.Clamp(point.Y - camera.OffsetY, 0, model.SizeY));
+
+        private static BedMapping DetailMapping(BedMapping calibrated, Model model, CameraGeometry camera, double x, double y) => calibrated.From(
+            new Point2D(model.Photo.X + camera.OffsetX, model.Photo.Y + camera.OffsetY), model.Photo.Z - camera.ZeroHeight,
+            new Point2D(x + camera.OffsetX, y + camera.OffsetY), camera.DetailZ - camera.ZeroHeight);
+
+        private static void RequirePhotoHeight(Model model, double materialThickness)
+        {
+            if (!(materialThickness >= 0 && materialThickness <= Math.Max(model.PhotoHeadroom, 1)))
+                throw new ArgumentOutOfRangeException(nameof(materialThickness), "Bei " + materialThickness.ToString("0.##", CultureInfo.GetCultureInfo("de-DE"))
+                    + " mm Materialstärke kann die Kamera nicht hoch genug fahren. Möglich sind bis " + Math.Max(model.PhotoHeadroom, 1) + " mm.");
+        }
+
+        /// <summary>Fährt in Maschinenkoordinaten hin, macht das Foto und holt es ab.</summary>
+        private async Task<byte[]> Capture(double x, double y, double height, Func<Task> approach, CancellationToken cancel)
+        {
             await InMachineCoordinates(async () =>
             {
+                if (approach != null) await approach();
                 using var response = await Request(() => new HttpRequestMessage(HttpMethod.Get, "api/request_capture_photo?index=0&x="
-                    + Format(at.X) + "&y=" + Format(at.Y) + "&z=" + Format(height) + "&feedRate=3000&photoQuality=" + PhotoQuality
+                    + Format(x) + "&y=" + Format(y) + "&z=" + Format(height) + "&feedRate=3000&photoQuality=" + PhotoQuality
                     + "&token=" + Uri.EscapeDataString(_token)), cancel);
                 if (Flag(await Json(response, cancel), "status") != true)
                     throw new MachineConnectionException("Der Snapmaker konnte kein Foto aufnehmen.");
             }, cancel);
             using var image = await Request(() => Get("api/get_camera_image", "index=0&"), cancel);
-            return new BedPhoto(await image.Content.ReadAsByteArrayAsync(cancel), mapping);
+            return await image.Content.ReadAsByteArrayAsync(cancel);
         }
 
         private async Task<BedMapping> ReadMapping(CancellationToken cancel)

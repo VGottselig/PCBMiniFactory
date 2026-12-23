@@ -286,6 +286,81 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(new[] { "code:G53", "request_capture_photo", "code:G54" }, server.Moves);
         }
 
+        [Fact]
+        public async Task Snapmaker_DetailPhoto_GoesUpThenAsideThenDown_AndRestoresTheOrigin()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            var photo = await connection.TakeDetailPhotoAsync(new Point2D(200, 100), 3, Cancel);
+
+            Assert.Equal(new[] { "code:G53", "code:G0 Z123 F3000", "code:G0 X260 Y100.85 F3000", "code:M400", "request_capture_photo", "code:G54" }, server.Moves);
+            Assert.Contains("&x=260&y=100.85&z=123&", server.PhotoQuery);
+            var area = photo.Mapping.Visible(1024, 1280);
+            Assert.InRange((area.MinX + area.MaxX) / 2, 190, 210);
+            Assert.InRange((area.MinY + area.MaxY) / 2, 85, 115);
+        }
+
+        [Fact]
+        public async Task Snapmaker_DetailPhoto_StaysOnTheBed_AndBadPointsNeverMove()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.TakeDetailPhotoAsync(new Point2D(-1, 100), 0, Cancel));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.TakeDetailPhotoAsync(new Point2D(100, 100), 60, Cancel));
+            Assert.Empty(server.Moves);
+
+            var photo = await connection.TakeDetailPhotoAsync(new Point2D(320, 350), 0, Cancel);
+            Assert.Contains("&x=320&y=350&z=120&", server.PhotoQuery);
+            Assert.True(photo.Mapping.Visible(1024, 1280).MaxX >= 320);
+        }
+
+        [Fact]
+        public async Task Snapmaker_DetailView_ShowsWhatThePhotoWillShow_WithoutMoving()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+
+            var view = await connection.GetDetailViewAsync(Cancel);
+            Assert.Empty(server.Moves);
+            Assert.Equal(new Bounds2D(0, 0, 320, 350), view.Area);
+
+            // Auch am Rand, wo der Kopf nicht weiter kann.
+            foreach (var point in new Point2D[] { new(200, 100), new(320, 350), new(0, 0) })
+            {
+                var shown = Bounds2D.Of(view.Outline(point).Points);
+                Assert.True(shown.Contains(point));
+                var photo = (await connection.TakeDetailPhotoAsync(point, 3, Cancel)).Mapping.Visible(1024, 1280);
+                Assert.Equal(photo.MinX, shown.MinX, 3);
+                Assert.Equal(photo.MaxY, shown.MaxY, 3);
+            }
+        }
+
+        [Fact]
+        public async Task Snapmaker_ProbeArea_IsExactlyWhereItMeasures()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = new SnapmakerConnection("snapmaker.test", Token, server);
+            Assert.Null(connection.ProbeArea);
+            await connection.ConnectAsync(Cancel);
+
+            var area = connection.ProbeArea.Value;
+            Assert.Equal(244.66, area.MaxX, 2);
+            Assert.Equal(345, area.MaxY, 2);
+            await connection.MeasureThicknessAsync(new Point2D(area.MaxX, area.MaxY), Cancel);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MeasureThicknessAsync(new Point2D(area.MaxX + 0.1, 100), Cancel));
+        }
+
+        [Fact]
+        public async Task Snapmaker_FailedDetailPhoto_StillRestoresTheOrigin()
+        {
+            var server = new FakeSnapmaker { PhotoFails = true };
+            await using var connection = await Connected(server);
+            await Assert.ThrowsAsync<MachineConnectionException>(() => connection.TakeDetailPhotoAsync(new Point2D(200, 100), 0, Cancel));
+            Assert.Equal("code:G54", server.Moves.Last());
+        }
+
         [Theory]
         [InlineData(0, "&z=290&")]
         [InlineData(20.2, "&z=310.2&")]

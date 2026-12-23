@@ -507,6 +507,29 @@ Aufnahme auf (beim 1,6-W-Laser heißt es `request_camera_calibration`). Antwort,
   (am Gerät noch nicht geprüft). 30 % bei 500 mm/min war stellenweise zu blass. Papier schneidet laut Materialtest gut mit **100 % bei 2000 mm/min**; das ist die Vorgabe für das Kalibriergitter, einstellbar im Kalibrierfenster (`CrossGridSettings`).
 - Status während des Auftrags: `currentLine`/`totalLines` kommen (333/333 am Ende, eilen dem Kopf voraus), `remainingTime`
   startete mit 5 min bei 10 min Laufzeit. Am Ende fährt der Kopf selbst auf Maschinen-Z 334.
+
+## Nahaufnahmen (2026-12-23)
+
+`request_capture_photo` nimmt auch andere Positionen an. Kopf X 299,7 / Y 183, Laser aus, Stufe 5, rund 5 … 10 s je Foto:
+
+| Maschinen-Z | mm/Pixel | Ausschnitt | gelaserte Linie im Bild | Kontrast der Linie |
+|---|---|---|---|---|
+| 90 | 0,094 | 95 × 120 mm | 5,8 px = 0,54 mm | 22 |
+| **120** | 0,133 | 135 × 170 mm | 4,5 px = 0,60 mm | 30 |
+| 150 | 0,172 | 175 × 220 mm | 3,1 px = 0,52 mm | 40 |
+| 200 | 0,237 | 240 × 300 mm | 2,0 px = 0,46 mm | 61 |
+
+- Aus der Nähe wird das Bild größer, aber unschärfer (vermutlich fester Fokus). Der Nutzer hat **Z 120** gewählt.
+- Lage der Kamera, aus Festpunkten auf dem Papier in fünf Fotos bestimmt: **X −60,0 / Y −0,85 mm** gegenüber der Kopfposition,
+  rechnerischer Abstand zum Papier = Maschinen-Z − **13,2 mm**. Restfehler meist unter 1 Pixel, an einer Papierecke 2 Pixel.
+- Damit gilt die Kalibrierung von Z 290 auch für andere Positionen, ohne neue Aufnahmen: `BedMapping.From`. Teile, die höher
+  oder tiefer liegen als die eingetragene Materialstärke, sind im Nahfoto verschoben (Parallaxe, stärker als im Bettfoto).
+- In der App: „Detailfoto“ (`TakeDetailPhotoAsync`), Aufbereitung in `PhotoEnhancer`. Der Kopf fährt erst hoch, dann zur Seite,
+  dann hinunter und bleibt bei Z 120 + Materialstärke stehen.
+- Zielen: Der grüne Rahmen zeigt den Ausschnitt (`DetailView`), die orange Linie die Grenzen. Detailfoto: ganzes Bett (320 × 350 mm),
+  am Rand rückt der Ausschnitt nach innen. Dicke messen: X 0 … 244,66 / Y 0 … 345 mm, weil der Kopf daneben steht (`ProbeArea`).
+- Fotos: [Z 290](snapmaker/kamera-nah-z290-2026-12-23.jpg), [Z 120](snapmaker/kamera-nah-z120-2026-12-23.jpg).
+
 ## Auflagen (gemessen 2026-12-22)
 
 | Auflage | Dicke | Bemerkung |
