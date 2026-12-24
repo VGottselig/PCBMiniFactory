@@ -26,6 +26,8 @@ Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben ge
 - Der Schritt **Laser** füllt erst die Flächen und fährt danach Linien und Konturen ab, in einem Programm. Beide Bereiche haben
   eigene Werte und lassen sich einzeln abschalten; die Werte bleiben dabei erhalten.
 - **+ Schritt** und **Kopieren** legen weitere Schritte an, z. B. für andere Farben. Jeder wird einzeln gestartet.
+- **Materialtest …** leert die Zeichnung und legt die Testmatrix hinein. Dort lässt sie sich auf dem Bettfoto platzieren, die
+  Materialstärke messen und der Test starten. Die eigenen Schritte sind so lange ausgeblendet; „Neu“ oder „SVG öffnen …“ holt sie zurück.
 - Einstellungen liegen in `svg.json`. Die Form mit zwei Laserschritten wird beim ersten Start übernommen,
   die alte Datei bleibt als `svg.vor-laserschritt.json` liegen.
 

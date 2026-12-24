@@ -22,10 +22,13 @@ namespace PCBMiniFactorySvg
         private bool _isSaved;
         private int _number;
 
-        private StepItem(SvgStep step)
+        private StepItem(SvgStep step, LaserMaterialTestSettings test = null)
         {
             Step = step;
+            Test = test;
         }
+
+        public static StepItem ForTest(LaserMaterialTestSettings test) => new StepItem(null, test);
 
         public static StepItem Overview() => new StepItem(null);
 
@@ -33,11 +36,19 @@ namespace PCBMiniFactorySvg
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        /// <summary>Null bei der Übersicht.</summary>
+        /// <summary>Werte des Materialtests, wenn dieser Schritt einer ist; sonst null.</summary>
+        public LaserMaterialTestSettings Test { get; }
+
+        public bool IsTest => Test != null;
+
+        /// <summary>Felder des berechneten Materialtests.</summary>
+        public MaterialTestPlan TestPlan { get; set; }
+
+        /// <summary>Null bei der Übersicht und beim Materialtest.</summary>
         public SvgStep Step { get; }
 
         public SvgOperation? Operation => Step?.Operation;
-        public bool IsOverview => Step == null;
+        public bool IsOverview => Step == null && Test == null;
 
         public static string NameOf(SvgOperation operation) => operation switch
         {
@@ -51,9 +62,9 @@ namespace PCBMiniFactorySvg
 
         public static string NameOf(ISvgLaserSection section) => section is SvgLaserFillSettings ? "Flächen füllen" : "Linien und Konturen";
 
-        public string Title => Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
+        public string Title => IsTest ? "Materialtest" : Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
 
-        public ImageSource Icon => Operation switch
+        public ImageSource Icon => IsTest ? Icons.MaterialTest : Operation switch
         {
             null => Icons.Vector,
             SvgOperation.Laser => Icons.LaserFill,
@@ -63,7 +74,7 @@ namespace PCBMiniFactorySvg
         };
 
         /// <summary>Farbe der Bahnen in der Vorschau.</summary>
-        public Color Color => Operation switch
+        public Color Color => IsTest ? FillColor : Operation switch
         {
             null => Color.FromRgb(0x5B, 0x63, 0x70),
             SvgOperation.Laser => FillColor,
@@ -107,6 +118,8 @@ namespace PCBMiniFactorySvg
             get
             {
                 if (IsOverview) return System.Array.Empty<StepDetail>();
+                if (IsTest)
+                    return new[] { new StepDetail(Test.Kind == MaterialTestKind.Cut ? "Schneiden: Vorschub × Durchgänge" : "Gravieren: Vorschub × Leistung", Brushes.Transparent, Visibility.Collapsed) };
                 var active = Step.ActiveSections;
                 if (active.Count == 0) return new[] { new StepDetail("Beide Bereiche sind aus", Brushes.Transparent, Visibility.Collapsed) };
                 return active.Select(s =>
@@ -167,7 +180,11 @@ namespace PCBMiniFactorySvg
         }
 
         /// <summary>Was vor dem Start an der Maschine zu tun ist.</summary>
-        public string Instructions => Operation switch
+        public string Instructions => IsTest
+            ? "Laser montieren und das Material auflegen. Lage und Materialstärke stellst du in „Motiv und Lage“ ein, dort auch auf dem Bettfoto. "
+                + "Jedes Feld hat eigene Werte: Zeilen sind Vorschübe, Spalten " + (Test.Kind == MaterialTestKind.Cut ? "Durchgänge mit 100 %." : "Leistungen in %.")
+                + " Mit „Neu“ oder „SVG öffnen …“ kommen deine eigenen Schritte wieder."
+            : Operation switch
         {
             null => "SVG öffnen (Knopf oben oder Ziehen und Ablegen) oder mit „Neu“ selbst zeichnen. Werkzeuge über der Vorschau: "
                 + "Verschieben bewegt das ganze Motiv, Auswählen greift einzelne Formen, Linie bis Oval zeichnen neue. "

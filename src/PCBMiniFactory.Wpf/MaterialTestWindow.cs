@@ -39,10 +39,16 @@ namespace PCBMiniFactory.Wpf
         private GCodeFile _gcode;
 
         private readonly ConnectionBar _link;
+        private readonly Func<LaserMaterialTestSettings, bool> _place;
 
         /// <param name="link">Verbindung des Hauptfensters; steht sie, wird darüber gesendet.</param>
-        public MaterialTestWindow(MachineProfile profile, ConnectionBar link = null, string settingsPath = null)
+        /// <param name="place">
+        /// Legt den Test in die Zeichnung; false, wenn der Nutzer es sich anders überlegt. Lage und Materialstärke kommen dann
+        /// von dort, und gespeichert, gesendet und gestartet wird im Hauptfenster. Ohne: Speichern und Senden gleich hier.
+        /// </param>
+        public MaterialTestWindow(MachineProfile profile, ConnectionBar link = null, string settingsPath = null, Func<LaserMaterialTestSettings, bool> place = null)
         {
+            _place = place;
             _link = link;
             _profile = profile ?? MachineProfile.Default;
             _settingsPath = settingsPath ?? DefaultSettingsPath;
@@ -63,11 +69,12 @@ namespace PCBMiniFactory.Wpf
                 Background = (Brush)Application.Current.Resources["PanelBrush"],
             };
 
-            _save = new Button { Content = "G-Code speichern …", Style = (Style)Application.Current.Resources["PrimaryButton"], Padding = new Thickness(14, 6, 14, 6) };
-            _save.Click += (s, e) => Save();
+            _save = new Button { Content = _place != null ? "In die Zeichnung legen" : "G-Code speichern …", Style = (Style)Application.Current.Resources["PrimaryButton"], Padding = new Thickness(14, 6, 14, 6) };
+            _save.Click += (s, e) => { if (_place != null) Place(); else Save(); };
+            if (_place != null) _save.ToolTip = "Ersetzt die Zeichnung durch den Test. Dort lässt er sich wie jedes Motiv auf dem Foto verschieben, messen und starten.";
             _send = new Button { Content = OctoPrintSender.Caption(_profile) + " …", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(8, 0, 0, 0) };
             _send.Click += async (s, e) => await Send();
-            _send.Visibility = MachineConnections.IsConfigured(_profile) ? Visibility.Visible : Visibility.Collapsed;
+            _send.Visibility = _place == null && MachineConnections.IsConfigured(_profile) ? Visibility.Visible : Visibility.Collapsed;
             var close = new Button { Content = "Schließen", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), IsCancel = true };
             close.Click += (s, e) => Close();
             var buttons = new DockPanel();
@@ -140,7 +147,12 @@ namespace PCBMiniFactory.Wpf
                 hidden.Add(nameof(LaserMaterialTestSettings.ConstantPower));
                 hidden.Add(nameof(LaserMaterialTestSettings.CutConstantPower));
             }
-            if (_profile.LaserFocusHeight == null) hidden.Add(nameof(LaserMaterialTestSettings.MaterialHeight));
+            if (_place != null || _profile.LaserFocusHeight == null) hidden.Add(nameof(LaserMaterialTestSettings.MaterialHeight));
+            if (_place != null)
+            {
+                hidden.Add(nameof(LaserMaterialTestSettings.OffsetX));
+                hidden.Add(nameof(LaserMaterialTestSettings.OffsetY));
+            }
             // Das Energieband steht als Regler unter der Vorschau.
             hidden.Add(nameof(LaserMaterialTestSettings.EnergyMin));
             hidden.Add(nameof(LaserMaterialTestSettings.EnergyMax));
@@ -196,7 +208,7 @@ namespace PCBMiniFactory.Wpf
             bool cut = _settings.Kind == MaterialTestKind.Cut;
             int active = _plan.Cells.Count(c => c.Enabled);
             _info.Text = (active == _plan.Cells.Count ? active + " Felder" : active + " von " + _plan.Cells.Count + " Feldern") + " · " + (b.MaxX - b.MinX).ToString("0.#", De) + " × " + (b.MaxY - b.MinY).ToString("0.#", De) + " mm"
-                + " · X " + Mm(b.MinX) + " … " + Mm(b.MaxX) + ", Y " + Mm(b.MinY) + " … " + Mm(b.MaxY)
+                + (_place != null ? "" : " · X " + Mm(b.MinX) + " … " + Mm(b.MaxX) + ", Y " + Mm(b.MinY) + " … " + Mm(b.MaxY))
                 + " · " + _gcode.Lines.Count.ToString("N0", De) + " Zeilen · etwa " + Duration(_gcode.Statistics.EstimatedSeconds) + "\n"
                 + (cut ? "Zeilen: Vorschub in mm/min (oben der kleinste) · Spalten: Durchgänge mit 100 % Leistung."
                        : "Zeilen: Vorschub in mm/min (oben der kleinste) · Spalten: Leistung in % (links die kleinste).")
@@ -266,6 +278,13 @@ namespace PCBMiniFactory.Wpf
         }
 
         private string FileName => (_settings.Kind == MaterialTestKind.Cut ? "Materialtest_Schneiden" : "Materialtest_Gravieren") + _gcode.Extension;
+
+        private void Place()
+        {
+            // Ein Feld, das gerade bearbeitet wird, übernimmt seinen Wert erst beim Verlassen.
+            System.Windows.Input.Keyboard.ClearFocus();
+            if (_plan != null && _place(_settings.Clone())) Close();
+        }
 
         private void Save()
         {

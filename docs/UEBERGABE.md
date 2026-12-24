@@ -13,7 +13,7 @@ Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehe
    Pfade zu zuletzt geöffneten Dateien passen nur, wenn die Dateien dort am selben Ort liegen.
    Ohne Kopie: in der App das Profil „Snapmaker A350T“ wählen und unter „Snapmaker direkt“ Adresse und Token eintragen
    (beides in `Snapmaker-A350T.md`).
-5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (354 Tests grün).
+5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (357 Tests grün).
 6. SVG-App: `src\PCBMiniFactorySvg\bin\Debug\net10.0-windows\PCBMiniFactorySvg.exe`, Platinen-App: `PCBMiniFactoryGUI` entsprechend.
 
 Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die persönliche `%USERPROFILE%\.claude\CLAUDE.md`
@@ -43,6 +43,7 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Ein Laserschritt aus Flächen und Linien (SVG-App) | Übernahme der alten Werte, Vorschau und Abschalten in der App angesehen; damit gelasert noch **nicht** |
 | Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | vom Nutzer am Gerät geprüft (24.12.) |
 | „Kamera kalibrieren“ | vom Nutzer am Gerät geprüft (24.12.) |
+| Materialtest in der Zeichnung der SVG-App (Foto, Messen, Laserstart; `LaserMaterialTest.ToDrawing`/`PlanAt`) | gebaut, in der App angesehen; am Gerät **nicht geprüft** |
 | „CNC starten …“ für Bohren und Fräsen, mit Luftlauf (beide Apps, `CncStart.cs`, `CncStarter.cs`) | gebaut und mit Tests geprüft, Dialog angesehen; am Gerät **nicht geprüft** |
 | Bohren: ein Schritt je Bohrer | mit der ESP32-Platine in der App angesehen; damit gebohrt noch **nicht** |
 | „Bettfoto“ in der Platinen-App | aufgenommen und angezeigt (23.12.); Detailfoto und Messen dort nur bis zum Zielen |
@@ -63,4 +64,4 @@ Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung d
 3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
 4. Erledigt: „Dicke messen“ am Gerät geprüft.
 5. „CNC starten“ am Gerät prüfen, zuerst als Luftlauf mit kleinem Auftrag. Bewegt die Maschine, vorher absprechen. Dabei ansehen: Meldet sich das Modul als `TOOLHEAD_CNC_1`? Stimmt der angezeigte Nullpunkt mit dem Touchscreen überein? Bleibt die Spindel aus? Gespeicherte Dateien zählen Z ab der Unterlage; beim Start aus der App wählt der Nutzer im Dialog, ob er auf die Unterlage oder die Oberfläche eingemessen hat.
-6. Bettfoto als Hintergrund: gebaut („Bettfoto“ in „Motiv und Lage“, `BedImage.cs`, `BedMapping.Rectify`, `OriginTracker.cs`), in der App am Gerät geprüft (23.12.). „Kamera kalibrieren“ (`CrossGrid.cs`, `BedCorrection.cs`) gleicht die Linse aus, am Gerät geprüft (24.12.). Es fehlt: Nullpunkt aus der App setzen.
+6. Bettfoto als Hintergrund: gebaut („Bettfoto“ in „Motiv und Lage“, `BedImage.cs`, `BedMapping.Rectify`, `OriginTracker.cs`), in der App am Gerät geprüft (23.12.). „Kamera kalibrieren“ (`CrossGrid.cs`, `BedCorrection.cs`) gleicht die Linse aus, am Gerät geprüft (24.12.). Der Nullpunkt muss dafür nicht aus der App gesetzt werden: Das Foto wird auf den aktuellen Nullpunkt umgerechnet.

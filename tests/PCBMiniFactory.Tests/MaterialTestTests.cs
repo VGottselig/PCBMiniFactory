@@ -30,6 +30,34 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(12, plan.Outputs.Count);
         }
 
+        [Theory]
+        [InlineData(MaterialTestKind.Engrave, SvgOrigin.BottomLeft)]
+        [InlineData(MaterialTestKind.Engrave, SvgOrigin.Center)]
+        [InlineData(MaterialTestKind.Cut, SvgOrigin.BottomLeft)]
+        public void InTheDrawing_RunsExactlyWhereItLies_WithTheMaterialOfTheDrawing(MaterialTestKind kind, SvgOrigin origin)
+        {
+            // Eigene Lage und Stärke des Tests zählen in der Zeichnung nicht; ein Teil der Felder ist abgeschaltet.
+            var s = new LaserMaterialTestSettings { Kind = kind, OffsetX = 77, OffsetY = 88, MaterialHeight = 9, EnergyMin = 30, FillInterval = 0.5 };
+            var drawing = LaserMaterialTest.ToDrawing(s, Snapmaker);
+            var placed = SvgPlanner.Place(drawing, new SvgPlacementSettings { Origin = origin, OffsetX = 120, OffsetY = 40 });
+
+            var plan = LaserMaterialTest.PlanAt(s, placed, 3, Snapmaker);
+
+            var squares = placed.Paths.Where(p => p.Color == LaserMaterialTest.CellColor).Select(p => Core.Bounds2D.Of(p.Subpaths[0].Points)).ToList();
+            var cells = plan.Cells.Where(c => c.Enabled).ToList();
+            Assert.True(cells.Count < plan.Cells.Count);
+            Assert.Equal(cells.Count, squares.Count);
+            for (int i = 0; i < cells.Count; i++)
+            {
+                Assert.Equal(squares[i].MinX, cells[i].Bounds.MinX, 6);
+                Assert.Equal(squares[i].MaxY, cells[i].Bounds.MaxY, 6);
+            }
+            // Dieselben Bahnen und Werte wie ein Test, der von vornherein dort liegt, mit der Stärke der Zeichnung.
+            var direct = s.Clone();
+            (direct.OffsetX, direct.OffsetY, direct.MaterialHeight) = (placed.Bounds.MinX - drawing.Bounds.MinX, placed.Bounds.MinY - drawing.Bounds.MinY, 3);
+            Assert.Equal(LaserMaterialTest.Plan(direct, Snapmaker).BuildGCode(Snapmaker).Lines, plan.BuildGCode(Snapmaker).Lines);
+        }
+
         [Fact]
         public void Engrave_GCode_HasOwnFeedAndPowerPerCell()
         {

@@ -349,6 +349,39 @@ namespace PCBMiniFactory.Workflow
             return new MaterialTestPlan(cells, outputs, labels, bounds);
         }
 
+        /// <summary>Farbe der Beschriftung und der Felder in der Zeichnung.</summary>
+        public const string LabelColor = "#E8C56A", CellColor = "#F08A24";
+
+        /// <summary>
+        /// Der Test als Zeichnung, zum Platzieren wie jedes andere Motiv: Ziffern als Linien, Felder gefüllt (Gravieren) oder
+        /// als Umriss (Schneiden). Leistung und Vorschub je Feld stehen nicht darin, die liefert <see cref="PlanAt"/>.
+        /// </summary>
+        public static VectorDrawing ToDrawing(LaserMaterialTestSettings settings, MachineProfile profile)
+        {
+            var plan = PlanWith(settings, profile, 0, 0, settings.MaterialHeight);
+            bool cut = settings.Kind == MaterialTestKind.Cut;
+            var paths = new List<DrawingPath>();
+            if (plan.Labels.Count > 0) paths.Add(new DrawingPath(false, LabelColor, plan.Labels));
+            paths.AddRange(plan.Cells.Where(c => c.Enabled).Select(c => new DrawingPath(!cut, CellColor, new[] { Square(c.Bounds) })));
+            return new VectorDrawing(cut ? "Materialtest_Schneiden" : "Materialtest_Gravieren", paths);
+        }
+
+        /// <summary>Der Test dort, wo seine Zeichnung liegt.</summary>
+        /// <param name="placed">Ergebnis von <see cref="ToDrawing"/>, verschoben, aber nicht skaliert.</param>
+        /// <param name="material">Materialstärke der Zeichnung in mm; die aus den Testeinstellungen gilt hier nicht.</param>
+        public static MaterialTestPlan PlanAt(LaserMaterialTestSettings settings, VectorDrawing placed, double material, MachineProfile profile)
+        {
+            var original = ToDrawing(settings, profile).Bounds;
+            return PlanWith(settings, profile, placed.Bounds.MinX - original.MinX, placed.Bounds.MinY - original.MinY, material);
+        }
+
+        private static MaterialTestPlan PlanWith(LaserMaterialTestSettings settings, MachineProfile profile, double x, double y, double material)
+        {
+            var s = settings.Clone();
+            (s.OffsetX, s.OffsetY, s.MaterialHeight) = (x, y, material);
+            return Plan(s, profile);
+        }
+
         /// <summary>Gefülltes Quadrat: waagerechte Linien im Zickzack, die erste eine halbe Zeile über dem Rand.</summary>
         public static IReadOnlyList<Polyline> Hatch(Bounds2D b, double interval)
         {
