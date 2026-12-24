@@ -414,7 +414,9 @@ namespace PCBMiniFactoryGUI
             bool Ready(StepItem i) => i?.IsOverview == false && i.GCode != null && !i.IsBusy && !i.HasError;
             var item = StepList.SelectedItem as StepItem;
             SaveStepButton.IsEnabled = Ready(item);
-            StartLaserButton.IsEnabled = Ready(item) && item.Output.Tool == Tool.Laser;
+            StartLaserButton.IsEnabled = Ready(item);
+            StartText.Text = Ready(item) && item.Output.Tool == Tool.Spindle ? "CNC starten …" : "Laser starten …";
+            System.Windows.Automation.AutomationProperties.SetName(StartLaserButton, StartText.Text);
             if (item?.IsOverview == false)
             {
                 TotalText.Text = "Gewählt: " + item.Title + (Ready(item) ? " · " + Duration(item.GCode.Statistics.EstimatedSeconds) : "");
@@ -842,12 +844,23 @@ namespace PCBMiniFactoryGUI
             if (result != null) SetStatus(result);
         }
 
-        /// <summary>Den gewählten Laserschritt bei bekannter Materialstärke direkt starten.</summary>
+        /// <summary>Den gewählten Schritt direkt starten, mit Laser oder Spindel.</summary>
         private async void StartLaser_Click(object sender, RoutedEventArgs e)
         {
             // Eine eben geänderte Einstellung rechnet noch: nicht mit den alten Bahnen starten.
-            if (!(StepList.SelectedItem is StepItem item) || item.IsOverview || item.IsBusy || item.GCode == null || item.Output.Tool != Tool.Laser) return;
+            if (!(StepList.SelectedItem is StepItem item) || item.IsOverview || item.IsBusy || item.GCode == null) return;
             var (step, output) = (item.Step, item.Output);
+            if (output.Tool == Tool.Spindle)
+            {
+                string place = step.Kind switch
+                {
+                    StepKind.TableHoles => "Auf dem Bett muss die Opferplatte liegen, ohne Rohling und ohne Stifte.",
+                    StepKind.BlankHoles => "Der Rohling muss an der Vorbohr-Stelle festgeklemmt sein.",
+                    _ => "Auf den Passstiften muss der Rohling liegen, die " + (step.Side == BoardSide.Bottom ? "Unterseite" : "Oberseite") + " der Platine nach oben.",
+                };
+                await CncStarter.RunAsync(this, Connection, Photos, Profile, step.FileStem, item.Bit(_settings), step.MaterialHeightFor(_settings), output.BuildGCode, SetStatus, place);
+                return;
+            }
             string note = step.Kind == StepKind.PasteStencil ? "Auf dem Bett muss die Folie für die Schablone liegen."
                 : "Auf den Passstiften muss der Rohling liegen, die " + (step.Side == BoardSide.Bottom ? "Unterseite" : "Oberseite") + " der Platine nach oben.";
             await LaserStarter.RunAsync(this, Connection, Photos, Profile, step.FileStem, step.MaterialHeightFor(_settings), output.BuildGCode, SetStatus, note);

@@ -181,6 +181,16 @@ samt Controller). Das letzte, `V1.21.0` (2026), ändert laut Changelog nur den T
 Snapmaker Orca, „Repeat Job“); der Controller bleibt `4.7.2`. Die Tags bis `v5.2.1` im GitHub-Repository des
 Controllers und die Beta `V2.4.0` mit Schwingungsausgleich (FT-Motion) sind keine offiziellen Versionen.
 
+## CNC-Kopf (aus dem Quellcode, nicht am Gerät geprüft)
+
+Aus Luban (`copy.ts`, `SstpHttpChannel.ts`) und der Firmware (`system.cpp`, `toolhead_cnc.cpp`), gelesen am 24.12.2026:
+
+- `toolHead` im Status: `TOOLHEAD_CNC_1`; `headType` beim Verbinden: 2 (200-W-Spindel: 8).
+- Hochladen wie beim Laser mit `prepare_print`, `type=CNC`, dann `start_print`.
+- Der Start stellt die Leistung auf 100 %, schaltet die Spindel aber nicht ein; das macht erst `M3` in der Datei.
+- Bei offener Gehäusetür oder ohne Home startet die Firmware nicht.
+- **Nach Pause schaltet „Weiter“ die Spindel immer ein**, auch wenn sie vorher aus war. Beim Luftlauf also nur „Stopp“.
+
 ## Anhang: Rohdaten vom 2026-12-22 (Druckkopf, gehomt)
 
 `GET /api/v1/status`:

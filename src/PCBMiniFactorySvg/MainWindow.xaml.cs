@@ -491,7 +491,9 @@ namespace PCBMiniFactorySvg
         {
             var item = StepList.SelectedItem as StepItem;
             SaveStepButton.IsEnabled = Ready(item);
-            StartLaserButton.IsEnabled = Ready(item) && item.Tool == Tool.Laser;
+            StartLaserButton.IsEnabled = Ready(item);
+            StartText.Text = Ready(item) && item.Tool == Tool.Spindle ? "CNC starten …" : "Laser starten …";
+            System.Windows.Automation.AutomationProperties.SetName(StartLaserButton, StartText.Text);
             int steps = _items.Count(i => !i.IsOverview);
             TotalText.Text = item?.IsOverview == false
                 ? "Gewählt: " + item.NumberText + " " + item.Title + (Ready(item) ? " · " + Duration(item.GCode.Statistics.EstimatedSeconds) : "")
@@ -956,12 +958,19 @@ namespace PCBMiniFactorySvg
             }
         }
 
-        /// <summary>Den gewählten Laserschritt bei bekannter Materialstärke direkt starten.</summary>
+        /// <summary>Den gewählten Schritt direkt starten, mit Laser oder Spindel.</summary>
         private async void StartLaser_Click(object sender, RoutedEventArgs e)
         {
             // Eine eben geänderte Einstellung rechnet noch: nicht mit den alten Bahnen starten.
-            if (Photos.IsBusy || !(StepList.SelectedItem is StepItem item) || !Ready(item) || item.Tool != Tool.Laser) return;
+            if (Photos.IsBusy || !(StepList.SelectedItem is StepItem item) || !Ready(item)) return;
             var outputs = item.Outputs.Select(o => o.Output).ToList();
+            if (item.Tool == Tool.Spindle)
+            {
+                string bit = "Fräser " + outputs[0].LineWidth.ToString("0.0#", De) + " mm (" + item.Title + ")";
+                await CncStarter.RunAsync(this, Connection, Photos, Profile, _drawing?.Name ?? "svg", bit, _settings.Placement.MaterialHeight,
+                    profile => StepOutput.BuildGCode(outputs, profile), SetStatus);
+                return;
+            }
             await LaserStarter.RunAsync(this, Connection, Photos, Profile, _drawing?.Name ?? "svg", _settings.Placement.MaterialHeight,
                 profile => StepOutput.BuildGCode(outputs, profile), SetStatus);
         }

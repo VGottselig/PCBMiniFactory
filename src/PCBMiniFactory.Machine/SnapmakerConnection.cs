@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Machine
     /// docs/Snapmaker-A350T.md. Der Drucker erlaubt nur eine Sitzung: Solange sie besteht, sind Luban, sm2uploader und
     /// n8n ausgesperrt. Fokus, Messung und Kamera gibt es nur mit dem 10-W-Laser.
     /// </summary>
-    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, IThicknessProbe, IBedCamera, IDetailCamera, IEnclosure
+    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, ISpindleHead, IThicknessProbe, IBedCamera, IDetailCamera, IEnclosure
     {
         /// <summary>JPEG-Stufe: 0 ist am besten (14 s), 5 sieht gleich aus und braucht rund 4 s.</summary>
         private const int PhotoQuality = 5;
@@ -225,6 +225,37 @@ namespace PCBMiniFactory.Machine
             return Number(status, "laserFocalLength") is double focus && focus > 0
                 ? focus
                 : throw NotReady("Der Snapmaker meldet keinen Fokus. Bitte den Laser kalibrieren.");
+        }
+
+        // ---- ISpindleHead
+
+        /// <summary>So lange passen Position und Nullpunkt im Status nach G53/G54 womöglich nicht zusammen (gemessen: bis 3 s).</summary>
+        public TimeSpan SettleTime { get; init; } = TimeSpan.FromSeconds(4);
+
+        public async Task<MachineStatus> ReadSpindleOriginAsync(CancellationToken cancel = default)
+        {
+            var status = await ReadStatus(cancel);
+            // Luban kennt „TOOLHEAD_CNC_1“; die stärkere Spindel heißt vermutlich ähnlich.
+            if (Text(status, "toolHead") is not string head || !head.StartsWith("TOOLHEAD_CNC", StringComparison.Ordinal))
+                throw NotReady("Am Snapmaker ist kein CNC-Modul montiert.");
+            RequireReady(status);
+            // Nach Home gilt der gesetzte Nullpunkt nicht mehr, ohne dass das Gerät es zeigt. G53 und G54 laden ihn neu.
+            await InMachineCoordinates(() => Task.CompletedTask, cancel);
+            await Task.Delay(SettleTime, cancel);
+            MachinePosition? last = null;
+            for (int i = 0; i < 20; i++)
+            {
+                var now = ToStatus(await ReadStatus(cancel));
+                if (now.Position is MachinePosition w && now.MachinePosition is MachinePosition m)
+                {
+                    var origin = new MachinePosition(m.X - w.X, m.Y - w.Y, m.Z - w.Z);
+                    if (last is MachinePosition l && Math.Abs(l.X - origin.X) < 0.02 && Math.Abs(l.Y - origin.Y) < 0.02 && Math.Abs(l.Z - origin.Z) < 0.02)
+                        return now;
+                    last = origin;
+                }
+                await Task.Delay(SettleTime / 8, cancel);
+            }
+            throw NotReady("Der Snapmaker meldet seinen Nullpunkt nicht verlässlich.");
         }
 
         // ---- IThicknessProbe

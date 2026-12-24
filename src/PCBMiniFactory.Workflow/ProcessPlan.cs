@@ -66,7 +66,12 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>Stärke dessen, was unter dem Werkzeug liegt, in mm: bei der Schablone die Folie, sonst die Platine.</summary>
         public double MaterialHeightFor(ProcessSettings settings) =>
-            Kind == StepKind.PasteStencil ? settings.Paste.FoilThickness : settings.Job.MaterialHeight;
+            Kind switch
+            {
+                StepKind.PasteStencil => settings.Paste.FoilThickness,
+                StepKind.TableHoles => settings.TableHoles.MaterialHeight,
+                _ => settings.Job.MaterialHeight,
+            };
 
         public string Title => Kind switch
         {

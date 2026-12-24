@@ -298,10 +298,12 @@ namespace PCBMiniFactory.Machine
                     return;
                 }
                 EmitPendingFeed(rapid: false);
-                _machine.Emit(_machine.Profile.MoveZCommand, ("z", z.ToString(CultureInfo.InvariantCulture)));
+                double shift = _machine.ActiveTool == Tool.Spindle ? _machine.Profile.SpindleZShift : 0;
+                double output = shift == 0 ? z : Math.Round(z + shift, 4);
+                _machine.Emit(_machine.Profile.MoveZCommand, ("z", output.ToString(CultureInfo.InvariantCulture)));
                 WaitForMoves();
                 if (_feed > 0) _machine.Statistics.EstimatedSeconds += Math.Abs(z - Z) / _feed * 60.0;
-                _machine.Statistics.AddZ(z);
+                _machine.Statistics.AddZ(output);
                 Z = z;
             }
 
@@ -412,7 +414,7 @@ namespace PCBMiniFactory.Machine
 
             public void Start()
             {
-                if (string.IsNullOrWhiteSpace(_machine.Profile.SpindleOnCommand)) return;
+                if (_machine.Profile.SpindleDisabled || string.IsNullOrWhiteSpace(_machine.Profile.SpindleOnCommand)) return;
                 _machine.Motion.WaitForMoves();
                 _machine.Emit(_machine.Profile.SpindleOnCommand);
                 if (_machine.Profile.SpindleSpinUpMs > 0)

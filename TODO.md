@@ -10,6 +10,7 @@
   - Vom Nutzer am Gerät geprüft (24.12.2026): Laser starten mit Probelauf, Pause und Stopp, Dicke messen, Kamera kalibrieren, An Snapmaker senden.
   - Live-Vorschau zeigt bisher nur die Kopfposition. Erledigte Pfade einfärben: `currentLine` aus dem Status auf die Bahnen abbilden, sobald ein Auftrag aus der App startet. Direkt nach `G53`/`G54` passen Position und Nullpunkt im Status kurz nicht zusammen (Sprung um den Nullpunkt), das abfangen.
   - Es fehlt: Start aus dem Materialtest-Fenster.
+  - „CNC starten“ (Bohren und Fräsen) ist gebaut, am Gerät noch nicht geprüft; zuerst als Luftlauf. Später: Z aus der App einmessen (in kleinen Schritten absenken, „hier ist die Oberfläche“ setzen).
   - Stufe 1: Nullpunkt X/Y wird vorher am Touchscreen gesetzt. **Normalfall: Die Materialstärke ist bekannt** (steht schon in den Einstellungen), dann ohne Messung direkt loslegen. Die automatische Messung (`request_Laser_Material_Thickness?x&y&feedRate`) nur auf Wunsch.
     - Vor dem Start Fokus-Z in Maschinenkoordinaten anfahren: `G53` / `G0 Z<Fokus + Materialstärke + Korrektur> F1500` / `G54` (heute `G1 Z…` im Werkstück-System). Damit ist der Z-Nullpunkt am Touchscreen egal. Auch die tieferen Durchgänge auf dieses Z beziehen.
     - Fokus vor jedem Auftrag aus dem Status lesen (`laserFocalLength`), nicht fest eintragen: Eine Kalibrierung ändert ihn (37,8 → 40,0). Ohne Verbindung gilt die „Fokushöhe über Unterlage“ im Profil.

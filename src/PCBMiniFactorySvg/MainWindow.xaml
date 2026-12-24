@@ -169,10 +169,10 @@
                             <Button x:Name="StartLaserButton" Style="{StaticResource FlatButton}" Click="StartLaser_Click" Padding="14,6" Margin="0,6,0,0"
                                     Visibility="Collapsed" IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                                     AutomationProperties.Name="Laser starten …"
-                                    ToolTip="Startet den links gewählten Laserschritt, bei bekannter Materialstärke ohne Messung. Vorher kommt eine Abfrage, auch für einen Probelauf mit kleiner Leistung. Frässchritte startest du am Gerät.">
+                                    ToolTip="Startet den links gewählten Schritt. Laser: bei bekannter Materialstärke ohne Messung, wahlweise als Probelauf mit kleiner Leistung. Bohren und Fräsen: Z vorher am Touchscreen einmessen, wahlweise zuerst als Luftlauf. Vorher kommt immer eine Abfrage.">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{x:Static local:Icons.Start}" Width="18" Height="18" Margin="0,0,8,0"/>
-                                    <TextBlock Text="Laser starten …" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="StartText" Text="Laser starten …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>

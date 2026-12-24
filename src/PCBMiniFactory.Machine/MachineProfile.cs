@@ -228,6 +228,17 @@ namespace PCBMiniFactory.Machine
         [Description("ms vor dem ersten Eintauchen.")]
         public int SpindleSpinUpMs { get; init; } = 2000;
 
+        /// <summary>
+        /// Nur für den Start aus der App, wird nicht gespeichert: Alle Höhen der Spindel um so viel mm versetzt, weil auf die
+        /// Oberfläche eingemessen wurde oder der Auftrag in der Luft laufen soll.
+        /// </summary>
+        [Browsable(false), System.Text.Json.Serialization.JsonIgnore]
+        public double SpindleZShift { get; init; }
+
+        /// <summary>Nur für den Luftlauf, wird nicht gespeichert: Die Spindel bleibt aus.</summary>
+        [Browsable(false), System.Text.Json.Serialization.JsonIgnore]
+        public bool SpindleDisabled { get; init; }
+
         [Category("Spindel"), DisplayName("Versatz")]
         [Description("Versatz der Spindel gegenüber den Werkstückkoordinaten in mm.")]
         public Point2D SpindleOffset { get; init; }

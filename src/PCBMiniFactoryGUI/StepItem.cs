@@ -3,6 +3,7 @@ using PCBMiniFactory.Machine;
 using PCBMiniFactory.Workflow;
 using PCBMiniFactory.Wpf;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 
@@ -123,6 +124,18 @@ namespace PCBMiniFactoryGUI
             _ => Colors.Gray,
         };
 
+        /// <summary>Das zu montierende Werkzeug mit Durchmesser, z. B. „Bohrer 0,8 mm“.</summary>
+        public string Bit(ProcessSettings settings)
+        {
+            double diameter = Step.Kind switch
+            {
+                StepKind.Drill => Step.DrillDiameter,
+                StepKind.TableHoles or StepKind.BlankHoles => Output.Holes.Select(h => h.Diameter).FirstOrDefault(),
+                _ => Output.LineWidth,
+            };
+            return ToolText(settings) + " " + diameter.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " mm";
+        }
+
         /// <summary>Was vor dem Start an der Maschine zu tun ist.</summary>
         public string Instructions(ProcessSettings settings)
         {
@@ -139,7 +152,7 @@ namespace PCBMiniFactoryGUI
                 StepKind.Copper when Step.Side == BoardSide.Bottom => "Laser montieren. Platine links-rechts wenden" + place,
                 StepKind.Copper => "Laser montieren. Platine mit der Oberseite nach oben" + place,
                 StepKind.SolderMask when settings.Mask.Mode == MaskMode.ScrapeOpenings =>
-                    "Lötstopplack vollflächig auftragen und mit der UV-Lampe aushärten. Gravier- oder Kratzfräser montieren und die Höhe auf die Oberfläche einmessen. Platine "
+                    "Lötstopplack vollflächig auftragen und mit der UV-Lampe aushärten. Gravier- oder Kratzfräser montieren und die Höhe einmessen (gespeicherte Dateien: auf die Unterlage; Start aus der App: auch auf die Oberfläche). Platine "
                     + (Step.Side == BoardSide.Bottom ? "links-rechts gewendet" : "mit der Oberseite nach oben") + place,
                 StepKind.PasteStencil =>
                     "Laser montieren. Folie für die Schablone (z. B. Kapton) auf Rohlingsgröße zuschneiden, auf die Stifte legen und flach fixieren. "
@@ -150,8 +163,8 @@ namespace PCBMiniFactoryGUI
                 StepKind.Silk when Step.Side == BoardSide.Bottom => "Platine links-rechts wenden" + place,
                 StepKind.Silk => "Platine mit der Oberseite nach oben" + place,
                 StepKind.Drill => (Step.DrillDiameter > 0 ? "Bohrer " + Step.DrillDiameter.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " mm" : "Bohrer")
-                    + " montieren und die Höhe neu einmessen, nach jedem Bohrerwechsel. Platine mit der Oberseite nach oben" + place,
-                StepKind.Outline => "Fräser montieren. Platine mit der Oberseite nach oben" + place + " Die Platine wird zuletzt ausgeschnitten.",
+                    + " montieren und nach jedem Wechsel die Höhe neu einmessen (gespeicherte Dateien: auf die Unterlage; Start aus der App: auch auf die Oberfläche). Platine mit der Oberseite nach oben" + place,
+                StepKind.Outline => "Fräser montieren und die Höhe neu einmessen, wie beim Bohren. Platine mit der Oberseite nach oben" + place + " Die Platine wird zuletzt ausgeschnitten.",
                 _ => "",
             };
         }

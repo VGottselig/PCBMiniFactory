@@ -77,10 +77,10 @@ namespace PCBMiniFactory.Wpf
         /// <summary>Nur abfahren, mit der kleinen Leistung für den Probelauf.</summary>
         public bool DryRun { get; private set; }
 
-        private static TextBlock Text(string text, double top) =>
+        internal static TextBlock Text(string text, double top) =>
             new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0) };
 
-        private static Button Button(string text, string style, string tip) => new Button
+        internal static Button Button(string text, string style, string tip) => new Button
         {
             Content = text,
             Style = (Style)Application.Current.Resources[style],
@@ -89,6 +89,6 @@ namespace PCBMiniFactory.Wpf
             ToolTip = tip,
         };
 
-        private static string Mm(double value) => value.ToString("0.0#", De);
+        internal static string Mm(double value) => value.ToString("0.0#", De);
     }
 }

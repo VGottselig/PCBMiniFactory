@@ -97,6 +97,34 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public async Task Snapmaker_SpindleOrigin_IsReloaded_WithoutMoving()
+        {
+            var server = new FakeSnapmaker { Head = "TOOLHEAD_CNC_1" };
+            await using var connection = new SnapmakerConnection("snapmaker.test", Token, server) { SettleTime = TimeSpan.FromMilliseconds(8) };
+            await connection.ConnectAsync(Cancel);
+
+            var status = await connection.ReadSpindleOriginAsync(Cancel);
+
+            Assert.Equal(41.728, status.MachinePosition.Value.Z - status.Position.Value.Z, 3);
+            Assert.Equal(new[] { "code:G53", "code:G54" }, server.Moves);
+        }
+
+        [Theory]
+        [InlineData("TOOLHEAD_LASER_2", "IDLE", "true")]
+        [InlineData("TOOLHEAD_CNC_1", "RUNNING", "true")]
+        [InlineData("TOOLHEAD_CNC_1", "IDLE", "false")]
+        public async Task Snapmaker_SpindleOrigin_WrongHeadOrNotReady_SendsNothing(string head, string state, string homed)
+        {
+            var server = new FakeSnapmaker { Head = head, Status = state, Homed = homed };
+            await using var connection = await Connected(server);
+
+            var ex = await Assert.ThrowsAsync<MachineConnectionException>(() => connection.ReadSpindleOriginAsync(Cancel));
+
+            Assert.Equal(ConnectionProblem.NotReady, ex.Problem);
+            Assert.Empty(server.Moves);
+        }
+
+        [Fact]
         public void Devices_OfferOnlyWhatTheyCan()
         {
             object snapmaker = new SnapmakerConnection("snapmaker.test", Token);

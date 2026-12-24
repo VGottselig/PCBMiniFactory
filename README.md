@@ -13,7 +13,7 @@ Erzeugt aus Gerber- und SVG-Dateien G-Code für Laser und Bohr-/Fräsmotor, z. B
    Darüber die Vorbereitung: Stiftlöcher in den Tisch (einmalig) und Rohling vorbohren.
 3. Ein Schritt zeigt in der Mitte die Bahnen in echter Linienbreite und rechts seine Einstellungen samt Hinweis, was an der Maschine zu tun ist.
    Änderungen werden sofort neu berechnet.
-4. **Schritt speichern …**, **senden** und **Laser starten …** gelten für den links gewählten Schritt, weil dazwischen gewendet, geätzt oder das Werkzeug gewechselt wird.
+4. **Schritt speichern …**, **senden** und **Laser starten …** bzw. **CNC starten …** gelten für den links gewählten Schritt, weil dazwischen gewendet, geätzt oder das Werkzeug gewechselt wird.
    **Alle Schritte speichern …** schreibt je Schritt eine Datei, z. B. `01_Kupfer_oben.gcode`. Die Endung kommt aus dem Maschinenprofil.
 
 Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben gespeichert, unter `%APPDATA%\PCBMiniFactory`:
@@ -22,7 +22,7 @@ Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben ge
 
 ### SVG-App
 
-- Links einen Schritt wählen: **Schritt speichern …**, **senden** und **Laser starten …** gelten für ihn. Fräsen läuft getrennt vom Laser.
+- Links einen Schritt wählen: **Schritt speichern …**, **senden** und **Laser starten …** bzw. **CNC starten …** gelten für ihn. Fräsen läuft getrennt vom Laser.
 - Der Schritt **Laser** füllt erst die Flächen und fährt danach Linien und Konturen ab, in einem Programm. Beide Bereiche haben
   eigene Werte und lassen sich einzeln abschalten; die Werte bleiben dabei erhalten.
 - **+ Schritt** und **Kopieren** legen weitere Schritte an, z. B. für andere Farben. Jeder wird einzeln gestartet.

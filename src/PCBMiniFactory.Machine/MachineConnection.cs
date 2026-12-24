@@ -132,6 +132,16 @@ namespace PCBMiniFactory.Machine
         Task<double> MoveToFocusAsync(double materialThickness, double correction = 0, CancellationToken cancel = default);
     }
 
+    /// <summary>Gerät, das mit montierter Spindel Aufträge aus der App ausführt.</summary>
+    public interface ISpindleHead
+    {
+        /// <summary>
+        /// Prüft, dass die Spindel montiert und das Gerät bereit ist, lädt den am Gerät gesetzten Nullpunkt und wartet, bis
+        /// er verlässlich gemeldet wird. Bewegt nichts.
+        /// </summary>
+        Task<MachineStatus> ReadSpindleOriginAsync(CancellationToken cancel = default);
+    }
+
     /// <summary>Gerät, das die Materialstärke selbst misst.</summary>
     public interface IThicknessProbe
     {

@@ -134,7 +134,7 @@ namespace PCBMiniFactory.Machine
                 + (status.MachinePosition is MachinePosition p ? p.Z.ToString("0.0#", de) + " mm" : "nichts") + ". Es wurde nichts gestartet.");
         }
 
-        private static void RequireReady(MachineStatus status)
+        internal static void RequireReady(MachineStatus status)
         {
             if (status.State != MachineState.Idle) throw NotReady("Das Gerät ist nicht bereit (" + status.Text + ").");
             if (status.Homed != true) throw NotReady("Das Gerät ist nicht referenziert. Bitte zuerst Home ausführen.");
@@ -151,6 +151,6 @@ namespace PCBMiniFactory.Machine
                 ? focus
                 : throw NotReady("Dieses Gerät lässt sich nicht direkt aus der App starten.");
 
-        private static MachineConnectionException NotReady(string message) => new MachineConnectionException(message) { Problem = ConnectionProblem.NotReady };
+        internal static MachineConnectionException NotReady(string message) => new MachineConnectionException(message) { Problem = ConnectionProblem.NotReady };
     }
 }
