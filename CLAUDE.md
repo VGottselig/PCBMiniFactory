@@ -16,7 +16,7 @@ Zuerst lesen: `docs/UEBERGABE.md` (Stand, nächste Schritte), `TODO.md` (offene 
 - Hardware nur hinter den Schnittstellen in `src/PCBMiniFactory.Machine/MachineConnection.cs` ansprechen.
 - Die Vorschau (`GdiRenderControl`) ist WinForms und liegt immer über WPF. Hinweise darin zeichnet sie selbst.
 - Doppelseitige Platinen werden über Passstifte gewendet, nicht über Kamera oder Anschlag.
-- GerberTools bleibt die Gerber-Bibliothek (Submodule); Änderungen daran erst im geplanten Fork.
+- GerberTools bleibt die Gerber-Bibliothek (Submodule, eigener öffentlicher Fork unter VGottselig). Änderungen dort committen und pushen, bevor der Verweis hier committet wird.
 
 ## Drucker (Snapmaker A350T)
 

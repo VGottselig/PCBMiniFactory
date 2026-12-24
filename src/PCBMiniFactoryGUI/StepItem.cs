@@ -149,7 +149,8 @@ namespace PCBMiniFactoryGUI
                 StepKind.SolderMask => "Nach dem Ätzen: Lötstopplack auftragen. Platine mit der Oberseite nach oben" + place,
                 StepKind.Silk when Step.Side == BoardSide.Bottom => "Platine links-rechts wenden" + place,
                 StepKind.Silk => "Platine mit der Oberseite nach oben" + place,
-                StepKind.Drill => "Bohrer montieren. Platine mit der Oberseite nach oben" + place,
+                StepKind.Drill => (Step.DrillDiameter > 0 ? "Bohrer " + Step.DrillDiameter.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " mm" : "Bohrer")
+                    + " montieren und die Höhe neu einmessen, nach jedem Bohrerwechsel. Platine mit der Oberseite nach oben" + place,
                 StepKind.Outline => "Fräser montieren. Platine mit der Oberseite nach oben" + place + " Die Platine wird zuletzt ausgeschnitten.",
                 _ => "",
             };

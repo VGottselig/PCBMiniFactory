@@ -324,7 +324,7 @@ namespace PCBMiniFactoryGUI
                     item.Summary = "wird beim Anklicken berechnet";
                     continue;
                 }
-                var step = plan.Steps.Single(s => s.Kind == item.Step.Kind && s.Side == item.Step.Side);
+                var step = plan.Steps.Single(s => s.Key == item.Step.Key);
                 _ = ComputeAsync(item, plan, step, profile);
             }
             UpdateBusy();
@@ -486,7 +486,7 @@ namespace PCBMiniFactoryGUI
                 string file = step.FileStem + (item.GCode?.Extension ?? Profile.FileExtensionFor(step.ToolFor(_settings)));
                 DetailSubtitle.Text = item.ToolText(_settings) + " · " + file;
                 bool shared = _plan.Steps.Count(s => s.Kind == step.Kind) > 1;
-                SharedHint.Text = "Diese Einstellungen gelten für Ober- und Unterseite.";
+                SharedHint.Text = step.Kind == StepKind.Drill ? "Diese Einstellungen gelten für alle Bohrer." : "Diese Einstellungen gelten für Ober- und Unterseite.";
                 SharedHint.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
                 DetailStats.Text = Stats(item);
             }

@@ -202,7 +202,7 @@ namespace PCBMiniFactory.Workflow
                 }
                 case StepKind.Drill:
                 {
-                    var holes = SortByNearest(board.Drills.Select(d => d with { Center = placement.Map(d.Center, BoardSide.Top) }).ToList());
+                    var holes = SortByNearest(board.Drills.Where(d => ProcessStep.BitFor(d) == step.DrillDiameter).Select(d => d with { Center = placement.Map(d.Center, BoardSide.Top) }).ToList());
                     var s = settings.Drill;
                     return Drilling(step, holes, context, settings.Job.MaterialHeight, s.TravelHeight, s.DrillDepth, s.PlungeFeed, s.TravelFeed);
                 }

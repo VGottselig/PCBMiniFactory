@@ -1,4 +1,4 @@
-# Übergabe, Stand 23.12.2026
+# Übergabe, Stand 24.12.2026
 
 Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehen in `../TODO.md`.
 
@@ -7,13 +7,13 @@ Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehe
 1. Auf dem alten Rechner die App schließen oder „Trennen“ drücken, sonst ist der Drucker belegt.
 2. .NET SDK 10 und Git installieren.
 3. `git clone --recurse-submodules https://github.com/VGottselig/PCBMiniFactory`
-   (bestehender Klon: `git pull`, dann `git submodule update --init`)
+   (bestehender Klon: `git pull`, dann `git submodule sync` und `git submodule update --init`)
 4. Einstellungen übernehmen: Ordner `%APPDATA%\PCBMiniFactory` vom alten Rechner kopieren. Er ist **nicht** im Repo.
    Darin liegen Maschinenprofile (samt OctoPrint-Schlüssel und Snapmaker-Token), Schritte, Materialtest-Werte und Vorlagen.
    Pfade zu zuletzt geöffneten Dateien passen nur, wenn die Dateien dort am selben Ort liegen.
    Ohne Kopie: in der App das Profil „Snapmaker A350T“ wählen und unter „Snapmaker direkt“ Adresse und Token eintragen
    (beides in `Snapmaker-A350T.md`).
-5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (305 Tests grün).
+5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (339 Tests grün).
 6. SVG-App: `src\PCBMiniFactorySvg\bin\Debug\net10.0-windows\PCBMiniFactorySvg.exe`, Platinen-App: `PCBMiniFactoryGUI` entsprechend.
 
 Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die persönliche `%USERPROFILE%\.claude\CLAUDE.md`
@@ -37,11 +37,13 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 |---|---|
 | Verbinden, Status, Position, Trennen beim Schließen | geprüft (SVG-App) |
 | Fokus lesen und anfahren, Foto | geprüft (über `tools/snapmaker-live.cs`) |
-| Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog in der App noch nicht |
+| Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog vom Nutzer geprüft (24.12.) |
 | Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
-| „Laser starten …“ mit Probelauf, Pause, Stopp (beide Apps, `LaserStarter.cs`; es gilt der gewählte Schritt, Häkchen gibt es nicht mehr) | Abfrage in der Platinen-App am Gerät angesehen; Start gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
+| „Laser starten …“ mit Probelauf, Pause, Stopp (beide Apps, `LaserStarter.cs`; es gilt der gewählte Schritt, Häkchen gibt es nicht mehr) | vom Nutzer am Gerät geprüft (24.12.) |
 | Ein Laserschritt aus Flächen und Linien (SVG-App) | Übernahme der alten Werte, Vorschau und Abschalten in der App angesehen; damit gelasert noch **nicht** |
-| Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | gebaut und mit Tests geprüft, am Gerät **nicht geprüft** |
+| Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | vom Nutzer am Gerät geprüft (24.12.) |
+| „Kamera kalibrieren“ | vom Nutzer am Gerät geprüft (24.12.) |
+| Bohren: ein Schritt je Bohrer | mit der ESP32-Platine in der App angesehen; damit gebohrt noch **nicht** |
 | „Bettfoto“ in der Platinen-App | aufgenommen und angezeigt (23.12.); Detailfoto und Messen dort nur bis zum Zielen |
 | Fotos und Messen in der SVG-App nach dem Umzug in `BedPhotoBar` | gebaut, verbunden noch **nicht geprüft** |
 | „Detailfoto“ (Stelle anklicken, Kamera auf Z 120, SVG-App) | geprüft (23.12., Klemme lag 0,2 bis 0,5 mm neben dem Bettfoto) |
@@ -56,7 +58,7 @@ Zuletzt gelesen: Laserkopf 10 W, Fokus 40,0 mm, Kopf bei X 232 / Y 178 / Maschin
 Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung direkt aus der App starten.
 
 1. Erledigt: Direktes Senden mit einer kleinen Datei geprüft.
-2. Start aus der App am Gerät prüfen, zuerst „Probelauf mit 3 %“ (`LaserDryRunPower` im Profil) mit kleinem Motiv. Bewegt die Maschine, vorher absprechen. Ablauf in `LaserStart.cs`: Fokus anfahren, Höhe zweimal bestätigt, hochladen (`prepare_print`), starten. In der Datei stehen nur relative Z-Schritte (G91), der Z-Nullpunkt vom Touchscreen spielt keine Rolle.
+2. Erledigt: Start aus der App am Gerät geprüft, mit „Probelauf mit 3 %“ (`LaserDryRunPower` im Profil). Ablauf in `LaserStart.cs`: Fokus anfahren, Höhe zweimal bestätigt, hochladen (`prepare_print`), starten. In der Datei stehen nur relative Z-Schritte (G91), der Z-Nullpunkt vom Touchscreen spielt keine Rolle.
 3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
-4. „Dicke messen“ am Gerät prüfen: Trifft der Messpunkt (Kopf steht 75 mm daneben), stimmt der Wert? Bewegt die Maschine, vorher absprechen.
-5. Bettfoto als Hintergrund: gebaut („Bettfoto“ in „Motiv und Lage“, `BedImage.cs`, `BedMapping.Rectify`, `OriginTracker.cs`), in der App am Gerät geprüft (23.12.). „Kamera kalibrieren“ (`CrossGrid.cs`, `BedCorrection.cs`) gleicht die Linse aus, Knopf am Gerät noch **nicht geprüft**. Es fehlen: Nullpunkt aus der App setzen, Materialdicke in der Entzerrung.
+4. Erledigt: „Dicke messen“ am Gerät geprüft.
+5. Bettfoto als Hintergrund: gebaut („Bettfoto“ in „Motiv und Lage“, `BedImage.cs`, `BedMapping.Rectify`, `OriginTracker.cs`), in der App am Gerät geprüft (23.12.). „Kamera kalibrieren“ (`CrossGrid.cs`, `BedCorrection.cs`) gleicht die Linse aus, am Gerät geprüft (24.12.). Es fehlt: Nullpunkt aus der App setzen.

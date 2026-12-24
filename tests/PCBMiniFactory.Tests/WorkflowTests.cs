@@ -836,6 +836,24 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void Drill_OneStepPerBit_SmallestFirst_EveryHoleOnce()
+        {
+            var source = FullBoard.Value;
+            // 0,8001 mm ist ein Zollmaß und braucht denselben Bohrer wie 0,8 mm.
+            var drills = new[] { new Drill(new Point2D(5, 5), 3.2), new Drill(new Point2D(6, 5), 0.8), new Drill(new Point2D(7, 5), 0.8001), new Drill(new Point2D(8, 5), 1.0) };
+            var board = new BoardData("bohrer", new System.Collections.Generic.Dictionary<(LayerKind, BoardSide), System.Collections.Generic.IReadOnlyList<Polygon>>(), drills, source.Outline);
+            var settings = new ProcessSettings();
+            ProcessPlan.ChooseBlank(board, settings, Pins);
+            var plan = ProcessPlan.Create(board, settings, Pins);
+
+            var steps = plan.Steps.Where(s => s.Kind == StepKind.Drill).ToList();
+            Assert.Equal(new[] { "Bohren 0,8 mm", "Bohren 1,0 mm", "Bohren 3,2 mm" }, steps.Select(s => s.Title));
+            Assert.Equal(new[] { "01_Bohren_0.8mm", "02_Bohren_1.0mm", "03_Bohren_3.2mm" }, steps.Select(s => s.FileStem));
+            Assert.Equal(3, steps.Select(s => s.Key).Distinct().Count());
+            Assert.Equal(new[] { 2, 1, 1 }, steps.Select(s => StepPlanner.Plan(plan, s).Holes.Count));
+        }
+
+        [Fact]
         public void Outline_CutsOutsideTheBoardByToolRadius()
         {
             var output = Output(Plan(s => s.Outline.ToolDiameter = 1.0), StepKind.Outline);

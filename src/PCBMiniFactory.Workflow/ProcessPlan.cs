@@ -2,6 +2,7 @@ using PCBMiniFactory.Core;
 using PCBMiniFactory.Machine;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace PCBMiniFactory.Workflow
@@ -28,8 +29,9 @@ namespace PCBMiniFactory.Workflow
     /// <summary>Ein Bearbeitungsschritt, der ein eigenes G-Code-Programm ergibt.</summary>
     public sealed class ProcessStep
     {
-        internal ProcessStep(int number, StepKind kind, BoardSide side)
+        internal ProcessStep(int number, StepKind kind, BoardSide side, double drillDiameter = 0)
         {
+            DrillDiameter = drillDiameter;
             Number = number;
             Kind = kind;
             Side = side;
@@ -42,8 +44,16 @@ namespace PCBMiniFactory.Workflow
         /// <summary>Welche Seite oben liegt. Bei <see cref="BoardSide.Bottom"/> wird an der Stiftachse gespiegelt.</summary>
         public BoardSide Side { get; }
 
+        /// <summary>Beim Bohren der Durchmesser des Bohrers in mm, sonst 0.</summary>
+        public double DrillDiameter { get; }
+
+        /// <summary>
+        /// Bohrer für ein Loch: auf 0,01 mm gerundet, damit Umrechnungen aus Zoll keinen eigenen Bohrer ergeben.
+        /// </summary>
+        public static double BitFor(Drill hole) => Math.Round(hole.Diameter, 2, MidpointRounding.AwayFromZero);
+
         /// <summary>Kennung zum Merken von Einstellungen je Schritt, z. B. „Copper_Top“.</summary>
-        public string Key => Kind + "_" + Side;
+        public string Key => Kind + "_" + Side + (DrillDiameter > 0 ? "_" + DrillDiameter.ToString("0.##", CultureInfo.InvariantCulture) : "");
 
         /// <summary>Vorbereitung, die nicht zur einzelnen Platine gehört.</summary>
         public bool IsPreparation => Kind is StepKind.TableHoles or StepKind.BlankHoles;
@@ -65,7 +75,7 @@ namespace PCBMiniFactory.Workflow
             StepKind.Copper => "Kupfer belichten",
             StepKind.SolderMask => "Lötstoppmaske",
             StepKind.Silk => "Beschriftung",
-            StepKind.Drill => "Bohren",
+            StepKind.Drill => "Bohren" + (DrillDiameter > 0 ? " " + DrillDiameter.ToString("0.0#", CultureInfo.GetCultureInfo("de-DE")) + " mm" : ""),
             StepKind.PasteStencil => "Lötpastenschablone",
             StepKind.Outline => "Ausschneiden",
             _ => Kind.ToString(),
@@ -90,7 +100,7 @@ namespace PCBMiniFactory.Workflow
                     StepKind.Copper => "Kupfer",
                     StepKind.SolderMask => "Maske",
                     StepKind.Silk => "Beschriftung",
-                    StepKind.Drill => "Bohren",
+                    StepKind.Drill => "Bohren" + (DrillDiameter > 0 ? "_" + DrillDiameter.ToString("0.0#", CultureInfo.InvariantCulture) + "mm" : ""),
                     StepKind.PasteStencil => "Schablone",
                     StepKind.Outline => "Ausschneiden",
                     _ => Kind.ToString(),
@@ -215,7 +225,7 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>
         /// Legt die Schritte an, für die es Daten gibt: zuerst die Vorbereitung (Stiftlöcher im Tisch, Rohling vorbohren,
-        /// beide abgewählt), dann je Seite Kupfer, Maske und Beschriftung, dann Bohren, Lötpastenschablone je Seite und Ausschneiden (abgewählt).
+        /// beide abgewählt), dann je Seite Kupfer, Maske und Beschriftung, dann Bohren (je Bohrer ein Schritt), Lötpastenschablone je Seite und Ausschneiden (abgewählt).
         /// </summary>
         public static ProcessPlan Create(BoardData board, ProcessSettings settings, PinLayout pins)
         {
@@ -224,9 +234,9 @@ namespace PCBMiniFactory.Workflow
             settings ??= new ProcessSettings();
             var steps = new List<ProcessStep>();
             int number = 0;
-            void Add(StepKind kind, BoardSide side, bool preparation = false)
+            void Add(StepKind kind, BoardSide side, bool preparation = false, double drillDiameter = 0)
             {
-                steps.Add(new ProcessStep(preparation ? 0 : ++number, kind, side));
+                steps.Add(new ProcessStep(preparation ? 0 : ++number, kind, side, drillDiameter));
             }
 
             Add(StepKind.TableHoles, BoardSide.Both, preparation: true);
@@ -239,7 +249,9 @@ namespace PCBMiniFactory.Workflow
                     if (board.HasLayer(layer, side)) Add(kind, side);
                 }
             }
-            if (board.Drills.Count > 0) Add(StepKind.Drill, BoardSide.Both);
+            // Je Bohrer ein Schritt, der kleinste zuerst: Dazwischen wird der Bohrer von Hand gewechselt.
+            foreach (double diameter in board.Drills.Select(ProcessStep.BitFor).Distinct().OrderBy(d => d))
+                Add(StepKind.Drill, BoardSide.Both, drillDiameter: diameter);
             // Die Schablone kommt, solange die Platine noch an den Stegen im Rohling auf den Stiften liegt.
             foreach (var side in new[] { BoardSide.Top, BoardSide.Bottom })
             {

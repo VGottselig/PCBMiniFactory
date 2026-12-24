@@ -88,7 +88,7 @@ namespace PCBMiniFactory.Import
             return ClipperConversion.ToPolygons(result);
         }
 
-        /// <summary>Alle Bohrungen aus den Bohrdateien. Langlöcher werden als Bohrung in ihrer Mitte geliefert.</summary>
+        /// <summary>Alle Bohrungen aus den Bohrdateien. Langlöcher werden als Bohrung in ihrer Mitte geliefert, mit dem Durchmesser des Werkzeugs.</summary>
         public IReadOnlyList<Drill> GetDrills()
         {
             var drills = new List<Drill>();
@@ -104,12 +104,22 @@ namespace PCBMiniFactory.Import
                     for (int i = 0; i < n; i++) { cx += v[i].X; cy += v[i].Y; }
                     cx /= n;
                     cy /= n;
-                    double r = 0;
-                    for (int i = 0; i < n; i++) r = Math.Max(r, Math.Sqrt((v[i].X - cx) * (v[i].X - cx) + (v[i].Y - cy) * (v[i].Y - cy)));
+                    // Die ersten Ecken liegen immer auf einem Bogen, auch beim Langloch. Ihr Umkreis ist das Werkzeug; der
+                    // größte Abstand von der Mitte wäre beim Langloch die halbe Länge.
+                    double r = n >= 6 ? Circumradius(v[0], v[1], v[2]) : 0;
+                    for (int i = 0; r <= 0 && i < n; i++) r = Math.Max(r, Math.Sqrt((v[i].X - cx) * (v[i].X - cx) + (v[i].Y - cy) * (v[i].Y - cy)));
                     drills.Add(new Drill(new Point2D(cx, cy), Math.Round(2 * r, 3)));
                 }
             }
             return drills;
+        }
+
+        /// <summary>Radius des Kreises durch drei Punkte, 0 wenn sie auf einer Geraden liegen.</summary>
+        private static double Circumradius(PointD a, PointD b, PointD c)
+        {
+            double Length(PointD p, PointD q) => Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y));
+            double doubleArea = Math.Abs((b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y));
+            return doubleArea < 1e-12 ? 0 : Length(a, b) * Length(b, c) * Length(c, a) / (2 * doubleArea);
         }
 
         /// <summary>Liest alle Lagen in ein von GerberLibrary unabhängiges Modell.</summary>
@@ -137,14 +147,28 @@ namespace PCBMiniFactory.Import
         private IEnumerable<ParsedGerber> DrillLayers() =>
             _set.PLSs.Where(l => l.Layer == GBoardLayer.Drill && l.Side == GBoardSide.Both);
 
+        /// <summary>
+        /// Vereint die einzelnen Shapes (z. B. Via und Leiterbahn) in der Reihenfolge der Datei. Ausgesparte Shapes (%LPC*%)
+        /// löschen, was bis dahin gezeichnet ist; was danach kommt, bleibt stehen.
+        /// </summary>
         private static ClipperPolygons Union(List<PolyLine> shapes)
         {
-            var clipper = new Clipper();
-            // Die Shapes sind hier noch einzeln (z. B. Via und Leiterbahn) und werden zuerst vereint.
-            clipper.AddPolygons(shapes.Select(s => ToClipper(s, false)).ToList(), PolyType.ptSubject);
-            var union = new ClipperPolygons();
-            clipper.Execute(ClipType.ctUnion, union, PolyFillType.pftPositive, PolyFillType.pftPositive);
-            return union;
+            var result = new ClipperPolygons();
+            for (int start = 0; start < shapes.Count;)
+            {
+                bool clear = shapes[start].ClearanceMode;
+                int end = start;
+                while (end < shapes.Count && shapes[end].ClearanceMode == clear) end++;
+
+                var clipper = new Clipper();
+                clipper.AddPolygons(result, PolyType.ptSubject);
+                clipper.AddPolygons(shapes.GetRange(start, end - start).Select(s => ToClipper(s, false)).ToList(), PolyType.ptClip);
+                var next = new ClipperPolygons();
+                clipper.Execute(clear ? ClipType.ctDifference : ClipType.ctUnion, next, PolyFillType.pftPositive, PolyFillType.pftPositive);
+                result = next;
+                start = end;
+            }
+            return result;
         }
 
         private static List<IntPoint> ToClipper(PolyLine shape, bool hole)

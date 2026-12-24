@@ -7,7 +7,7 @@ Erzeugt aus Gerber- und SVG-Dateien G-Code für Laser und Bohr-/Fräsmotor, z. B
 1. **Gerber öffnen …**: eine ZIP-Datei oder eine beliebige Datei aus dem Gerber-Ordner wählen. Ziehen und Ablegen auf das Fenster geht auch.
    Die zuletzt geöffnete Platine wird beim nächsten Start wieder geladen.
 2. Links stehen die Schritte, die sich aus den vorhandenen Lagen ergeben, in der Reihenfolge der Bearbeitung:
-   Kupfer, Lötstoppmaske und Beschriftung je Seite, Bohren, Lötpastenschablone je Seite, Ausschneiden mit Haltestegen.
+   Kupfer, Lötstoppmaske und Beschriftung je Seite, Bohren (ein Schritt je Bohrer), Lötpastenschablone je Seite, Ausschneiden mit Haltestegen.
    Die Lötstoppmaske wird entweder belichtet (Laser) oder vollflächig ausgehärtet und über den Pads freigekratzt (Fräser).
    Die Schablone schneidet der Laser aus Folie, samt Löchern für die Passstifte.
    Darüber die Vorbereitung: Stiftlöcher in den Tisch (einmalig) und Rohling vorbohren.
@@ -62,7 +62,7 @@ Durchmesser und Rohlingsgrößen stehen im Maschinenprofil (Gruppe „Passstifte
 
 ## Klonen
 
-GerberLibrary kommt als Submodule aus [GerberTools](https://github.com/ThisIsNotRocketScience/GerberTools).
+GerberLibrary kommt als Submodule aus einem [Fork](https://github.com/VGottselig/GerberTools) von [GerberTools](https://github.com/ThisIsNotRocketScience/GerberTools).
 
 ```bash
 git clone --recurse-submodules <repo-url>
@@ -71,6 +71,7 @@ git clone --recurse-submodules <repo-url>
 In einem bestehenden Klon:
 
 ```bash
+git submodule sync
 git submodule update --init
 ```
 
@@ -90,11 +91,12 @@ Die Referenzdateien in `tests/PCBMiniFactory.Tests/Golden` halten die erwartete 
 ## GerberTools aktualisieren
 
 ```bash
-git -C external/GerberTools pull origin master
+git -C external/GerberTools checkout master
+git -C external/GerberTools pull https://github.com/ThisIsNotRocketScience/GerberTools master
 ```
 
 ```bash
 dotnet test --solution PCBMiniFactory.sln
 ```
 
-Bestehen die Tests, den neuen Stand mit `git add external/GerberTools` übernehmen und committen.
+Bestehen die Tests, den Fork mit `git -C external/GerberTools push origin master` hochladen, dann den neuen Stand mit `git add external/GerberTools` übernehmen und committen.
