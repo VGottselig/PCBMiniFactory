@@ -75,7 +75,7 @@ namespace PCBMiniFactory.Workflow
                 return;
             }
             double width = copper["IsolationWidth"]?.GetValue<double>() ?? 0.5;
-            double line = copper["LineWidth"]?.GetValue<double>() ?? 0.05;
+            double line = Machine.MachineProfile.Default.LaserSpotWidth;
             copper["Mode"] = "ClearAll";
             copper["ContourPasses"] = Math.Max(1, (int)Math.Ceiling(width / Math.Max(line, 1e-6) - 1e-6));
             copper["HatchRest"] = false;

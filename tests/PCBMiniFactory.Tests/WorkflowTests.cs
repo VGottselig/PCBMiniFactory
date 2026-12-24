@@ -35,10 +35,10 @@ namespace PCBMiniFactory.Tests
             return ProcessPlan.Create(FullBoard.Value, settings, pins);
         }
 
-        private static StepOutput Output(ProcessPlan plan, StepKind kind, BoardSide side = BoardSide.Both)
+        private static StepOutput Output(ProcessPlan plan, StepKind kind, BoardSide side = BoardSide.Both, MachineProfile profile = null)
         {
             var step = plan.Steps.Single(s => s.Kind == kind && (side == BoardSide.Both || s.Side == side));
-            return StepPlanner.Plan(plan, step);
+            return StepPlanner.Plan(plan, step, profile ?? MachineProfile.Default);
         }
 
         // ---------- Direkt starten ----------
@@ -56,7 +56,7 @@ namespace PCBMiniFactory.Tests
             {
                 double thickness = step.MaterialHeightFor(plan.Settings);
                 Assert.Equal(step.Kind == StepKind.PasteStencil ? 0.12 : 1.6, thickness);
-                var file = StepPlanner.Plan(plan, step).BuildGCode(MachineProfile.SnapmakerA350T.ForDirectStart(thickness));
+                var file = StepPlanner.Plan(plan, step, MachineProfile.SnapmakerA350T).BuildGCode(MachineProfile.SnapmakerA350T.ForDirectStart(thickness));
                 Assert.True(double.IsNaN(file.Statistics.MinZ) || Math.Abs(file.Statistics.MinZ) < 0.001, step + ": Z " + file.Statistics.MinZ);
                 Assert.True(double.IsNaN(file.Statistics.MaxZ) || Math.Abs(file.Statistics.MaxZ) < 0.001, step + ": Z " + file.Statistics.MaxZ);
             }
@@ -145,7 +145,7 @@ namespace PCBMiniFactory.Tests
                 Assert.Equal(new[] { BoardSide.Top, BoardSide.Bottom }, paste);
 
                 // Die Beschriftung unten liegt gespiegelt: Linie von x = 2 bis 8 wird zu x = 12 bis 18.
-                var bottom = StepPlanner.Plan(plan, plan.Steps.Single(s => s.Kind == StepKind.Silk && s.Side == BoardSide.Bottom));
+                var bottom = StepPlanner.Plan(plan, plan.Steps.Single(s => s.Kind == StepKind.Silk && s.Side == BoardSide.Bottom), MachineProfile.Default);
                 var xs = bottom.Paths.SelectMany(p => p.Points).Select(p => p.X).ToList();
                 Assert.InRange(xs.Min(), 175 - 10 + 12 - 0.2, 175 - 10 + 12 + 0.2);
                 Assert.InRange(xs.Max(), 175 - 10 + 18 - 0.2, 175 - 10 + 18 + 0.2);
@@ -317,7 +317,7 @@ namespace PCBMiniFactory.Tests
 
             foreach (var step in plan.Steps.Where(s => !s.IsPreparation))
             {
-                var output = StepPlanner.Plan(plan, step);
+                var output = StepPlanner.Plan(plan, step, MachineProfile.Default);
                 var points = output.Paths.SelectMany(p => p.Points).Concat(output.Holes.Select(h => h.Center)).ToList();
                 Assert.All(points, p =>
                 {
@@ -356,7 +356,7 @@ namespace PCBMiniFactory.Tests
             var plan = Plan(s => s.BlankHoles.OffsetX = 0);
             var step = plan.Steps.Single(s => s.Kind == StepKind.BlankHoles);
 
-            var ex = Assert.Throws<InvalidOperationException>(() => StepPlanner.Plan(plan, step));
+            var ex = Assert.Throws<InvalidOperationException>(() => StepPlanner.Plan(plan, step, MachineProfile.Default));
             Assert.Contains("Passstift", ex.Message);
         }
 
@@ -374,7 +374,7 @@ namespace PCBMiniFactory.Tests
             var board = FullBoard.Value;
             var area = PolygonOperations.Difference(board.HasOutline ? board.Outline : new[] { PolygonOperations.Rectangle(board.Bounds) },
                 board.Layer(LayerKind.Copper, BoardSide.Bottom));
-            var unmirrored = StepPlanner.FillArea(area, s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, hatchRest: s.HatchRest);
+            var unmirrored = StepPlanner.FillArea(area, MachineProfile.Default.LaserSpotWidth, 0, s.HatchSpacing, s.ContourPasses, hatchRest: s.HatchRest);
             // Gespiegelt an der Stiftachse x = 175.
             var expected = unmirrored.SelectMany(p => p.Points).Select(p => new Point2D(175 - (p.X - 10), p.Y - 7.5 + 175));
             var actual = bottom.Paths.SelectMany(p => p.Points).ToList();
@@ -463,7 +463,8 @@ namespace PCBMiniFactory.Tests
             var settings = ProcessSettings.FromJson(json);
 
             Assert.Equal(CopperMode.ClearAll, settings.Copper.Mode);
-            Assert.Equal(5, settings.Copper.ContourPasses);
+            // 0,25 mm Isolation bei 0,075 mm Laserpunkt.
+            Assert.Equal(4, settings.Copper.ContourPasses);
             Assert.False(settings.Copper.HatchRest);
             Assert.Equal(250, settings.Copper.Feed);
             Assert.Equal(0.12, settings.Mask.OpeningGrow);
@@ -516,8 +517,8 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Mask_AllButOpenings_KeepsPadsFree()
         {
-            var plan = Plan(s => { s.Mask.LineWidth = 0.1; s.Mask.OpeningGrow = 0.05; });
-            var output = Output(plan, StepKind.SolderMask, BoardSide.Top);
+            var plan = Plan(s => s.Mask.OpeningGrow = 0.05);
+            var output = Output(plan, StepKind.SolderMask, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0.1 });
 
             Assert.NotEmpty(output.Paths);
             var points = output.Paths.SelectMany(p => p.Points).ToList();
@@ -531,8 +532,8 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Mask_OpeningsOnly_ExposesOnlyPads()
         {
-            var plan = Plan(s => { s.Mask.Mode = MaskMode.OpeningsOnly; s.Mask.LineWidth = 0.1; });
-            var points = Output(plan, StepKind.SolderMask, BoardSide.Top).Paths.SelectMany(p => p.Points).ToList();
+            var plan = Plan(s => s.Mask.Mode = MaskMode.OpeningsOnly);
+            var points = Output(plan, StepKind.SolderMask, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0.1 }).Paths.SelectMany(p => p.Points).ToList();
 
             Assert.NotEmpty(points);
             Assert.All(points, p => Assert.True(Pads.Min(c => Distance(p, Top(c))) < 1.1));
@@ -582,7 +583,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Silk_ThinLines_AreFilled()
         {
-            var output = Output(Plan(s => s.Silk.LineWidth = 0.05), StepKind.Silk, BoardSide.Top);
+            var output = Output(Plan(), StepKind.Silk, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0.05 });
 
             Assert.NotEmpty(output.Paths);
             // Linie bei y = 12, Breite 0,2.
@@ -810,6 +811,53 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void Hatch_SpacingAboveLineWidth_LeavesGaps()
+        {
+            var rows = OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 10) }, 0.5, 0, 3).Passes.Skip(1).Select(p => p.Points[0].Y).OrderBy(y => y).ToList();
+
+            Assert.True(rows.Count > 3);
+            Assert.All(rows.Zip(rows.Skip(1)), r => Assert.Equal(1.5, r.Second - r.First, 6));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 10) }, 0.5, 0, 0));
+        }
+
+        [Theory]
+        [InlineData(StepKind.Copper)]
+        [InlineData(StepKind.SolderMask)]
+        [InlineData(StepKind.Silk)]
+        public void LaserSteps_TakeTheSpotWidthFromTheMachine_AndAllowWideSpacing(StepKind kind)
+        {
+            var plan = Plan(s => { s.Copper.HatchRest = true; s.Copper.HatchSpacing = s.Mask.HatchSpacing = s.Silk.HatchSpacing = 250; });
+
+            Assert.Equal(0.075, Output(plan, kind, BoardSide.Top).LineWidth);
+            var wide = Output(plan, kind, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0.15 });
+            Assert.Equal(0.15, wide.LineWidth);
+            Assert.NotEmpty(wide.Paths);
+            Assert.Contains("Laserpunkt", Assert.Throws<InvalidOperationException>(() => Output(plan, kind, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0 })).Message);
+        }
+
+        [Fact]
+        public void HatchAngle_AndPowerMode_ComeFromTheMachine()
+        {
+            var plan = Plan(s => { s.Copper.HatchRest = true; s.Mask.Mode = MaskMode.ScrapeOpenings; });
+            var a350 = MachineProfile.SnapmakerA350T;
+            var turned = a350 with { HatchAngle = 30 };
+            // Beschriftung fehlt hier: Ihre Linien sind so schmal, dass nichts zu schraffieren bleibt.
+            foreach (var kind in new[] { StepKind.Copper, StepKind.SolderMask })
+            {
+                double[] Angles(MachineProfile p) => Output(plan, kind, BoardSide.Top, p).Paths.Where(l => l.Points.Count == 2)
+                    .Select(l => Math.Round(Math.Atan2(l.Points[1].Y - l.Points[0].Y, l.Points[1].X - l.Points[0].X) * 180 / Math.PI + 180, 2) % 180).Distinct().ToArray();
+                Assert.Contains(0.0, Angles(a350));
+                Assert.Contains(30.0, Angles(turned));
+                Assert.DoesNotContain(30.0, Angles(a350));
+            }
+
+            bool Constant(StepKind kind, MachineProfile p) => Output(plan, kind, BoardSide.Top, p).BuildGCode(p).Lines.Contains("M3 S0");
+            Assert.Equal((false, true), (Constant(StepKind.Copper, a350), Constant(StepKind.PasteStencil, a350)));
+            var swapped = a350 with { EngraveConstantPower = true, CutConstantPower = false };
+            Assert.Equal((true, false), (Constant(StepKind.Copper, swapped), Constant(StepKind.PasteStencil, swapped)));
+        }
+
+        [Fact]
         public void Hatch_AcuteTriangle_HasNoGapsInCorners()
         {
             var triangle = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(5, 3) });
@@ -850,7 +898,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(new[] { "Bohren 0,8 mm", "Bohren 1,0 mm", "Bohren 3,2 mm" }, steps.Select(s => s.Title));
             Assert.Equal(new[] { "01_Bohren_0.8mm", "02_Bohren_1.0mm", "03_Bohren_3.2mm" }, steps.Select(s => s.FileStem));
             Assert.Equal(3, steps.Select(s => s.Key).Distinct().Count());
-            Assert.Equal(new[] { 2, 1, 1 }, steps.Select(s => StepPlanner.Plan(plan, s).Holes.Count));
+            Assert.Equal(new[] { 2, 1, 1 }, steps.Select(s => StepPlanner.Plan(plan, s, MachineProfile.Default).Holes.Count));
         }
 
         [Fact]
@@ -989,7 +1037,7 @@ namespace PCBMiniFactory.Tests
 
                 var settings = ProcessSettings.LoadOrDefault(path);
 
-                Assert.Equal(new CopperSettings().LineWidth, settings.Copper.LineWidth);
+                Assert.Equal(new CopperSettings().Feed, settings.Copper.Feed);
             }
         }
     }

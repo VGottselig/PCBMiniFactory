@@ -9,7 +9,7 @@ using System.Windows.Controls;
 namespace PCBMiniFactorySvg
 {
     /// <summary>
-    /// Vorlagen für Vorschub und Leistung anlegen, ändern und löschen. Jede Änderung gilt sofort und wird über
+    /// Vorlagen für Frässchritte anlegen, ändern und löschen. Jede Änderung gilt sofort und wird über
     /// <c>changed</c> gespeichert; Schritte, die eine Vorlage verwenden, folgen ihr.
     /// </summary>
     public sealed class PresetWindow : Window
@@ -23,7 +23,7 @@ namespace PCBMiniFactorySvg
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _changed = changed ?? (() => { });
-            Title = "Vorlagen für Vorschub und Leistung";
+            Title = "Vorlagen für Fräser";
             Width = 640;
             Height = 520;
             MinWidth = 520;
@@ -36,8 +36,7 @@ namespace PCBMiniFactorySvg
             _list.SelectionChanged += (s, e) => ShowSelected();
 
             var buttons = new WrapPanel();
-            buttons.Children.Add(MakeButton("Neu: Laser", (s, e) => Add(SvgPresetTool.Laser)));
-            buttons.Children.Add(MakeButton("Neu: Fräser", (s, e) => Add(SvgPresetTool.Mill)));
+            buttons.Children.Add(MakeButton("Neu", (s, e) => Add()));
             buttons.Children.Add(MakeButton("Kopieren", (s, e) => CopySelected()));
             buttons.Children.Add(MakeButton("Löschen", (s, e) => DeleteSelected()));
 
@@ -57,7 +56,7 @@ namespace PCBMiniFactorySvg
             bottom.Children.Add(close);
             bottom.Children.Add(new TextBlock
             {
-                Text = "Schritte wählen eine Vorlage im Feld „Vorlage“. Änderungen hier gelten sofort für alle Schritte, die sie verwenden.",
+                Text = "Frässchritte wählen eine Vorlage im Feld „Vorlage“. Änderungen hier gelten sofort für alle Schritte, die sie verwenden.",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = (System.Windows.Media.Brush)Application.Current.Resources["MutedBrush"],
                 VerticalAlignment = VerticalAlignment.Center,
@@ -90,16 +89,13 @@ namespace PCBMiniFactorySvg
             return button;
         }
 
-        private static string Label(SvgPreset p) =>
-            (p.Tool == SvgPresetTool.Laser ? "Laser" : "Fräser") + " · " + p.Name;
-
         private void Refresh(SvgPreset select)
         {
             _list.Items.Clear();
-            foreach (var p in _settings.Presets.OrderBy(p => p.Tool).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase))
+            foreach (var p in _settings.Presets.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                var item = new ListBoxItem { Content = Label(p), Tag = p };
-                AutomationProperties.SetName(item, Label(p));
+                var item = new ListBoxItem { Content = p.Name, Tag = p };
+                AutomationProperties.SetName(item, p.Name);
                 _list.Items.Add(item);
                 if (p == select) _list.SelectedItem = item;
             }
@@ -113,35 +109,25 @@ namespace PCBMiniFactorySvg
             if (preset == null) { _form.Content = null; return; }
             if (_form.Tag == preset) return;
             string name = preset.Name;
-            var tool = preset.Tool;
             var form = new PropertyForm(preset);
             form.Changed += (s, e) =>
             {
-                if (preset.Tool != tool)
-                {
-                    // Schritte mit dem anderen Werkzeug können die Vorlage nicht mehr nutzen; sie behalten ihre Werte.
-                    var before = preset.Clone();
-                    before.Tool = tool;
-                    _settings.DetachPreset(before, tool, name);
-                    tool = preset.Tool;
-                }
                 if (preset.Name != name)
                 {
                     preset.Name = _settings.UniquePresetName(preset.Name, preset);
-                    _settings.RenamePreset(tool, name, preset.Name);
+                    _settings.RenamePreset(name, preset.Name);
                     name = preset.Name;
                 }
-                ((ListBoxItem)_list.SelectedItem).Content = Label(preset);
+                ((ListBoxItem)_list.SelectedItem).Content = preset.Name;
                 _changed();
             };
             _form.Content = form;
             _form.Tag = preset;
         }
 
-        private void Add(SvgPresetTool tool)
+        private void Add()
         {
-            var preset = new SvgPreset { Tool = tool, Name = _settings.UniquePresetName(tool == SvgPresetTool.Laser ? "Laser" : "Fräser") };
-            if (tool == SvgPresetTool.Mill) preset.Feed = 300;
+            var preset = new SvgPreset { Tool = SvgPresetTool.Mill, Name = _settings.UniquePresetName("Fräser"), Feed = 300 };
             _settings.Presets.Add(preset);
             _changed();
             _form.Tag = null;
@@ -164,11 +150,11 @@ namespace PCBMiniFactorySvg
         {
             var preset = Selected;
             if (preset == null) return;
-            int users = _settings.Steps.Count(s => s.Tool == preset.Tool && s.Sections.Any(x => x.Preset == preset.Name));
+            int users = _settings.UsersOf(preset.Name).Count;
             string text = "Vorlage „" + preset.Name + "“ löschen?"
                 + (users > 0 ? "\n\n" + users + (users == 1 ? " Schritt verwendet" : " Schritte verwenden") + " sie und " + (users == 1 ? "behält" : "behalten") + " ihre Werte als eigene Werte." : "");
             if (MessageBox.Show(this, text, "Vorlage löschen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            _settings.DetachPreset(preset, preset.Tool, preset.Name);
+            _settings.DetachPreset(preset);
             _settings.Presets.Remove(preset);
             _changed();
             _form.Tag = null;

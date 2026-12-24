@@ -15,7 +15,7 @@ namespace PCBMiniFactory.Toolpath
         /// Kontur und Schraffur: <paramref name="contourPasses"/> Bahnen parallel zur Kontur, die erste eine halbe Breite
         /// innen, jede weitere eine Breite weiter innen. Die Fläche innerhalb der letzten Bahn wird mit parallelen Linien im
         /// Abstand <paramref name="spacing"/> × Linienbreite unter <paramref name="angleDegrees"/> schraffiert; jede Linie
-        /// endet genau auf dieser Bahn. Teile schmaler als eine Linie bekommen einen Strang auf ihrer Mittellinie.
+        /// endet genau auf dieser Bahn. Über 1 bleiben Lücken zwischen den Linien. Teile schmaler als eine Linie bekommen einen Strang auf ihrer Mittellinie.
         /// Mit <paramref name="hatchRest"/> = false nur die Konturbahnen und Stränge: Bei der Fläche um das Kupfer ist das
         /// eine Isolation von <paramref name="contourPasses"/> Linienbreiten.
         /// Fläche für Fläche: erst Kontur, Stränge und Schraffur der einen Fläche, dann die nächste.
@@ -25,7 +25,7 @@ namespace PCBMiniFactory.Toolpath
         {
             RequireWidth(width);
             if (contourPasses < 1) throw new ArgumentOutOfRangeException(nameof(contourPasses), "Es muss mindestens eine Konturbahn geben.");
-            if (spacing <= 0 || spacing > 1) throw new ArgumentOutOfRangeException(nameof(spacing), "Der Linienabstand muss zwischen 0 und 100 % der Linienbreite liegen.");
+            if (!(spacing > 0) || double.IsInfinity(spacing)) throw new ArgumentOutOfRangeException(nameof(spacing), "Der Linienabstand muss größer als 0 % sein.");
             double w = Math.Abs(width);
             return PerIsland(ToClipper(polygons), (island, report) => HatchIsland(island, w, contourPasses, angleDegrees, spacing, hatchRest, report), progress);
         }

@@ -75,6 +75,10 @@ namespace PCBMiniFactory.Machine
         [Description("mm/min")]
         public int TravelFeed { get; init; } = 2000;
 
+        [Category("Bewegung"), DisplayName("Schraffurwinkel (°)")]
+        [Description("Richtung der Linien beim Füllen von Flächen, 0 = entlang X. Gilt für alle Laser- und Frässchritte beider Apps.")]
+        public double HatchAngle { get; init; }
+
         [Category("Bewegung"), DisplayName("Sichere Höhe vor Z-Referenz")]
         [Description("mm")]
         public double SafeZ { get; init; } = 14.0;
@@ -107,16 +111,28 @@ namespace PCBMiniFactory.Machine
         public string LaserMoveCommand { get; init; } = "G1 X{x} Y{y} S{s}";
 
         [Category("Laser"), DisplayName("Konstante Leistung einschalten")]
-        [Description("Zu Beginn eines Laserjobs mit konstanter Leistung, z. B. M3 S0. Sind beide Felder leer, gibt es in den Schritten keine Wahl.")]
+        [Description("Zu Beginn eines Laserjobs mit konstanter Leistung, z. B. M3 S0. Sind beide Felder leer, kennt die Maschine den Unterschied nicht.")]
         public string LaserConstantModeCommand { get; init; } = "";
 
         [Category("Laser"), DisplayName("Dynamische Leistung einschalten")]
         [Description("Zu Beginn eines Laserjobs mit dynamischer Leistung: Sie folgt der Geschwindigkeit, Ecken werden nicht dunkler. Z. B. M4 S0.")]
         public string LaserDynamicModeCommand { get; init; } = "";
 
+        [Category("Laser"), DisplayName("Konstante Leistung beim Gravieren")]
+        [Description("An: immer die eingestellte Leistung. Aus: Sie folgt der Geschwindigkeit, Ecken und Zeilenenden werden nicht dunkler. Gilt für alle Schritte, die Flächen füllen oder gravieren, in beiden Apps und im Materialtest.")]
+        public bool EngraveConstantPower { get; init; }
+
+        [Category("Laser"), DisplayName("Konstante Leistung beim Schneiden")]
+        [Description("An: immer die eingestellte Leistung, gleichmäßig tief. Gilt für Linien zum Schneiden, die Lötpastenschablone und den Materialtest.")]
+        public bool CutConstantPower { get; init; } = true;
+
         [Category("Laser"), DisplayName("Leistung")]
         [Description("Wert für {s}, z. B. 255 bei Marlin-Lüfterausgang, 1000 bei GRBL.")]
         public int LaserPower { get; init; } = 255;
+
+        [Category("Laser"), DisplayName("Breite des Laserpunkts")]
+        [Description("mm. So breit ist eine Laserlinie. Gilt für alle Laserschritte beider Apps und bestimmt den Abstand der Bahnen.")]
+        public double LaserSpotWidth { get; init; } = 0.075;
 
         [Category("Laser"), DisplayName("Leistung beim Probelauf (%)")]
         [Description("Beim Start aus der App (Snapmaker direkt): So hell ist der Laserpunkt beim Probelauf, 0 bis 10. Gilt für alle Schritte. Empfindliches Material kann Spuren bekommen.")]
@@ -285,10 +301,6 @@ namespace PCBMiniFactory.Machine
             LaserZFromStart = true,
             LaserPowerLimit = dryRun ? (int)Math.Round(LaserPower * DryRunPercent() / 100.0, MidpointRounding.AwayFromZero) : null,
         };
-
-        /// <summary>Ob die Maschine zwischen konstanter und dynamischer Laserleistung wählen kann.</summary>
-        public bool CanChooseLaserPowerMode() =>
-            !string.IsNullOrWhiteSpace(LaserConstantModeCommand) || !string.IsNullOrWhiteSpace(LaserDynamicModeCommand);
 
         public string FileHeaderFor(Tool tool) => tool switch
         {

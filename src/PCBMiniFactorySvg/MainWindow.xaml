@@ -66,11 +66,11 @@
                         </StackPanel>
                     </Button>
                     <Border Width="1" Background="{StaticResource LineBrush}" Margin="8,4,8,4"/>
-                    <Button x:Name="PresetsButton" Style="{StaticResource ToolButton}" Click="Presets_Click" ToolTip="Vorlagen für Vorschub und Leistung bearbeiten"
-                            AutomationProperties.Name="Vorlagen …">
+                    <Button x:Name="MaterialsButton" Style="{StaticResource ToolButton}" Click="Materials_Click" ToolTip="Materialien und ihre Laserwerte zum Gravieren und Schneiden bearbeiten"
+                            AutomationProperties.Name="Materialien …">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="{x:Static local:Icons.Presets}" Width="20" Height="20" Margin="0,0,6,0"/>
-                            <TextBlock Text="Vorlagen …" VerticalAlignment="Center"/>
+                            <TextBlock Text="Materialien …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource ToolButton}" Click="MaterialTest_Click" ToolTip="Testmatrix für ein neues Material: Vorschub × Leistung (Gravieren) oder Vorschub × Durchgänge (Schneiden)"

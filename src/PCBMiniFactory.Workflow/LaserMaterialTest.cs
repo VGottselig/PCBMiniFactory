@@ -76,15 +76,6 @@ namespace PCBMiniFactory.Workflow
         [DisplayName("Energieband: bis (%)")]
         public double EnergyMax { get; set; } = 100;
 
-        [DisplayName("Konstante Leistung")]
-        [Description("An: immer die eingestellte Leistung (M3), sonst folgt sie der Geschwindigkeit (M4). Nur bei Maschinen, die das unterscheiden.")]
-        public bool ConstantPower { get; set; }
-
-        [DisplayName("Konstante Leistung beim Schneiden")]
-        [Description("Beim Schneiden üblich: An (M3).")]
-        [ShowWhen(nameof(Kind), MaterialTestKind.Cut)]
-        public bool CutConstantPower { get; set; } = true;
-
         [DisplayName("Beschriften")]
         [Description("Werte als Ziffern an Zeilen und Spalten gravieren: links der Vorschub, oben die Leistung bzw. die Durchgänge.")]
         public bool Labels { get; set; } = true;
@@ -321,7 +312,7 @@ namespace PCBMiniFactory.Workflow
             {
                 var labelPaths = labels.ToList();
                 outputs.Add(SvgPlanner.Laser(labelPaths, squares, 0.1, s.LabelFeed, s.LabelPower,
-                    m => LaserJob.Run(m, labelPaths, s.LabelFeed, material, s.ConstantPower)));
+                    m => LaserJob.Run(m, labelPaths, s.LabelFeed, material, (profile ?? MachineProfile.Default).EngraveConstantPower)));
             }
             foreach (var cell in cells.Where(c => c.Enabled))
             {
@@ -331,13 +322,13 @@ namespace PCBMiniFactory.Workflow
                     double thickness = profile?.LaserFocusHeight != null ? Math.Max(0, material) : 0;
                     var focus = SvgPlanner.FocusPasses(outline, cell.Passes, cell.Passes > 1 ? thickness : 0, material);
                     var all = Enumerable.Repeat((IReadOnlyList<Polyline>)outline, cell.Passes).SelectMany(p => p).ToList();
-                    outputs.Add(SvgPlanner.Laser(all, squares, 0.1, cell.Feed, 100, m => LaserJob.Run(m, focus, cell.Feed, s.CutConstantPower)));
+                    outputs.Add(SvgPlanner.Laser(all, squares, 0.1, cell.Feed, 100, m => LaserJob.Run(m, focus, cell.Feed, (profile ?? MachineProfile.Default).CutConstantPower)));
                 }
                 else
                 {
                     var fill = Hatch(cell.Bounds, s.FillInterval);
                     outputs.Add(SvgPlanner.Laser(fill, squares, s.FillInterval, cell.Feed, cell.Power,
-                        m => LaserJob.Run(m, fill, cell.Feed, material, s.ConstantPower)));
+                        m => LaserJob.Run(m, fill, cell.Feed, material, (profile ?? MachineProfile.Default).EngraveConstantPower)));
                 }
             }
 

@@ -9,11 +9,11 @@ Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehe
 3. `git clone --recurse-submodules https://github.com/VGottselig/PCBMiniFactory`
    (bestehender Klon: `git pull`, dann `git submodule sync` und `git submodule update --init`)
 4. Einstellungen übernehmen: Ordner `%APPDATA%\PCBMiniFactory` vom alten Rechner kopieren. Er ist **nicht** im Repo.
-   Darin liegen Maschinenprofile (samt OctoPrint-Schlüssel und Snapmaker-Token), Schritte, Materialtest-Werte und Vorlagen.
+   Darin liegen Maschinenprofile (samt OctoPrint-Schlüssel und Snapmaker-Token), Schritte, Materialtest-Werte, Materialien und Vorlagen.
    Pfade zu zuletzt geöffneten Dateien passen nur, wenn die Dateien dort am selben Ort liegen.
    Ohne Kopie: in der App das Profil „Snapmaker A350T“ wählen und unter „Snapmaker direkt“ Adresse und Token eintragen
    (beides in `Snapmaker-A350T.md`).
-5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (357 Tests grün).
+5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (373 Tests grün).
 6. SVG-App: `src\PCBMiniFactorySvg\bin\Debug\net10.0-windows\PCBMiniFactorySvg.exe`, Platinen-App: `PCBMiniFactoryGUI` entsprechend.
 
 Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die persönliche `%USERPROFILE%\.claude\CLAUDE.md`
@@ -43,6 +43,9 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Ein Laserschritt aus Flächen und Linien (SVG-App) | Übernahme der alten Werte, Vorschau und Abschalten in der App angesehen; damit gelasert noch **nicht** |
 | Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | vom Nutzer am Gerät geprüft (24.12.) |
 | „Kamera kalibrieren“ | vom Nutzer am Gerät geprüft (24.12.) |
+| Breite des Laserpunkts, Schraffurwinkel und konstante Leistung (getrennt für Gravieren und Schneiden) nur im Maschinenprofil (`LaserSpotWidth` 0,075 mm, `HatchAngle`, `EngraveConstantPower`, `CutConstantPower`), Linienabstand über 100 % überall erlaubt | gebaut und mit Tests geprüft, in der SVG-App angesehen |
+| Laserschritt: Flächen und Konturen je mit „Gravieren“ oder „Schneiden“, geschlossene Linien schraffierbar | gebaut und mit Tests geprüft, in der App angesehen |
+| Material mit Laserwerten (Vorschub, Leistung, Durchgänge) statt Laservorlagen (`SvgMaterial.cs`, `MaterialWindow.cs`), Übernahme der alten Vorlagen | gebaut und mit Tests geprüft, in der App angesehen |
 | Materialtest in der Zeichnung der SVG-App (Foto, Messen, Laserstart; `LaserMaterialTest.ToDrawing`/`PlanAt`) | gebaut, in der App angesehen; am Gerät **nicht geprüft** |
 | „CNC starten …“ für Bohren und Fräsen, mit Luftlauf (beide Apps, `CncStart.cs`, `CncStarter.cs`) | gebaut und mit Tests geprüft, Dialog angesehen; am Gerät **nicht geprüft** |
 | Bohren: ein Schritt je Bohrer | mit der ESP32-Platine in der App angesehen; damit gebohrt noch **nicht** |

@@ -41,42 +41,53 @@ namespace PCBMiniFactory.Workflow
             placed.Paths.SelectMany(p => p.Subpaths).ToList();
 
         /// <summary>
-        /// Vorschub, Leistung (Laser, in %) und Eintauchvorschub (Fräser): aus der Vorlage, oder die eigenen Werte.
+        /// Vorschub, Leistung (Laser, in %) und Eintauchvorschub (Fräser): beim Laser aus dem gewählten Material, beim
+        /// Fräser aus der Vorlage, sonst die eigenen Werte.
         /// </summary>
         public static (int Feed, double Power, int Plunge) Speeds(ISvgStepSettings own, SvgSettings settings)
         {
-            var tool = own is ISvgLaserSection ? SvgPresetTool.Laser : SvgPresetTool.Mill;
+            if (own is ISvgLaserSection laser)
+            {
+                if (settings.SelectedMaterial is not { } material) return (laser.Feed, laser.Power, 0);
+                var (feed, power) = material.For(laser.Work);
+                return (feed, power, 0);
+            }
             (int Feed, double Power, int Plunge) values = own switch
             {
-                SvgLaserFillSettings s => (s.Feed, s.Power, 0),
-                SvgLaserLineSettings s => (s.Feed, s.Power, 0),
                 SvgEngraveSettings s => (s.Feed, 0, s.PlungeFeed),
                 SvgPocketSettings s => (s.Feed, 0, s.PlungeFeed),
                 SvgCutSettings s => (s.Feed, 0, s.PlungeFeed),
                 _ => throw new ArgumentOutOfRangeException(nameof(own)),
             };
-            if (string.IsNullOrEmpty(own.Preset) || own.Preset == SvgPreset.Custom) return values;
-            var preset = settings.FindPreset(own.Preset, tool)
-                ?? throw new InvalidOperationException("Die Vorlage „" + own.Preset + "“ gibt es nicht mehr. Bitte eine andere wählen.");
-            return tool == SvgPresetTool.Laser ? (preset.Feed, preset.Power, 0) : (preset.Feed, 0, preset.PlungeFeed);
+            string name = ((ISvgMillSection)own).Preset;
+            if (string.IsNullOrEmpty(name) || name == SvgPreset.Custom) return values;
+            var preset = settings.FindPreset(name)
+                ?? throw new InvalidOperationException("Die Vorlage „" + name + "“ gibt es nicht mehr. Bitte eine andere wählen.");
+            return (preset.Feed, 0, preset.PlungeFeed);
         }
 
+        /// <summary>Durchgänge beim Laser: aus dem gewählten Material, sonst die eigenen.</summary>
+        public static int Passes(ISvgLaserSection own, SvgSettings settings) =>
+            settings.SelectedMaterial is { } material ? material.PassesFor(own.Work) : own.Passes;
+
         /// <summary>
-        /// Die Werkzeugwege eines Schritts in ihrer Reihenfolge: beim Laser erst die Flächen, dann die Linien.
+        /// Die Werkzeugwege eines Schritts in ihrer Reihenfolge: beim Laser erst alles zum Gravieren, dann alles zum Schneiden,
+        /// damit sich kein ausgeschnittenes Teil vor dem Gravieren verschiebt; sonst erst die Flächen, dann die Konturen.
         /// Abgeschaltete Bereiche und solche ohne passende Formen fehlen; bleibt nichts übrig, ist die Liste leer.
         /// </summary>
         /// <param name="placed">Grafik in Maschinenkoordinaten, aus <see cref="Place"/>.</param>
-        /// <param name="settings">Für die Materialstärke und die Vorlagen.</param>
-        public static IReadOnlyList<SvgSectionOutput> Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, IProgress<double> progress = null)
+        /// <param name="settings">Für die Materialstärke, das Material und die Vorlagen.</param>
+        /// <param name="profile">Für die Breite des Laserpunkts.</param>
+        public static IReadOnlyList<SvgSectionOutput> Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, MachineProfile profile, IProgress<double> progress = null)
         {
             if (step == null) throw new ArgumentNullException(nameof(step));
-            return step.ActiveSections.Select(s => new SvgSectionOutput(s, Plan(placed, s, settings, progress))).Where(s => !s.Output.IsEmpty).ToList();
+            return step.ActiveSections.OrderBy(s => s is ISvgLaserSection { Work: SvgLaserWork.Cut }).Select(s => new SvgSectionOutput(s, Plan(placed, s, settings, profile, progress))).Where(s => !s.Output.IsEmpty).ToList();
         }
 
         /// <summary>Die Werkzeugwege eines einzelnen Bereichs, unabhängig von seinem Schalter.</summary>
-        public static StepOutput Plan(VectorDrawing placed, ISvgStepSettings section, SvgSettings settings, IProgress<double> progress = null)
+        public static StepOutput Plan(VectorDrawing placed, ISvgStepSettings section, SvgSettings settings, MachineProfile profile, IProgress<double> progress = null)
         {
-            var output = PlanSection(placed, section, settings, progress);
+            var output = PlanSection(placed, section, settings, profile, progress);
             output.Origin = OriginOf(settings.Placement, placed.Bounds);
             return output;
         }
@@ -91,38 +102,45 @@ namespace PCBMiniFactory.Workflow
             return placed.IsEmpty || (placed.MinX >= -1e-6 && placed.MinY >= -1e-6) ? "bottom-left" : "center";
         }
 
-        private static StepOutput PlanSection(VectorDrawing placed, ISvgStepSettings section, SvgSettings settings, IProgress<double> progress)
+        private static StepOutput PlanSection(VectorDrawing placed, ISvgStepSettings section, SvgSettings settings, MachineProfile profile, IProgress<double> progress)
         {
             if (placed == null) throw new ArgumentNullException(nameof(placed));
             if (section == null) throw new ArgumentNullException(nameof(section));
             if (settings == null) throw new ArgumentNullException(nameof(settings));
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
             double material = settings.Placement.MaterialHeight;
             var context = Context(placed);
             var speeds = Speeds(section, settings);
             if (speeds.Feed <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Vorschub muss größer als 0 sein.");
+            if (section is ISvgLaserSection && !(speeds.Power > 0 && speeds.Power <= 100)) throw new ArgumentOutOfRangeException(nameof(speeds), "Die Leistung muss zwischen 0 und 100 % liegen.");
             if (section is not ISvgLaserSection && speeds.Plunge <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Eintauchvorschub muss größer als 0 sein.");
+            IReadOnlyList<Polyline> Hatched(IReadOnlyList<Polygon> area, double spacing, int contours, bool rest) =>
+                StepPlanner.FillArea(area, StepPlanner.SpotWidth(profile), profile.HatchAngle, spacing, contours, progress, rest);
+            StepOutput Engrave(ISvgLaserSection s, IReadOnlyList<Polyline> paths)
+            {
+                var all = Repeat(paths, Passes(s, settings));
+                return Laser(all, context, StepPlanner.SpotWidth(profile), speeds.Feed, speeds.Power, m => LaserJob.Run(m, all, speeds.Feed, material, profile.EngraveConstantPower));
+            }
             switch (section)
             {
+                case ISvgLaserSection { Work: SvgLaserWork.Cut } s:
+                {
+                    var paths = s is SvgLaserFillSettings ? PolygonOperations.ToClosedPolylines(Fills(placed, s.Color)).ToList() : Strokes(placed, s.Color).ToList();
+                    var passes = InnerFirstPasses(paths, Passes(s, settings), s.Thickness, material);
+                    return Laser(passes.SelectMany(p => p.Paths).ToList(), context, StepPlanner.SpotWidth(profile), speeds.Feed, speeds.Power,
+                        m => LaserJob.Run(m, passes, speeds.Feed, profile.CutConstantPower));
+                }
                 case SvgLaserFillSettings s:
-                {
-                    if (s.LineWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.LineWidth), "Die Linienbreite muss größer als 0 sein.");
-                    var paths = StepPlanner.FillArea(Fills(placed, s.Color), s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest);
-                    var all = Repeat(paths, s.Passes);
-                    return Laser(all, context, s.LineWidth, speeds.Feed, speeds.Power, m => LaserJob.Run(m, all, speeds.Feed, material, s.ConstantPower));
-                }
+                    return Engrave(s, Hatched(Fills(placed, s.Color), s.HatchSpacing, s.ContourPasses, s.HatchRest));
                 case SvgLaserLineSettings s:
-                {
-                    if (s.Side != CutSide.OnLine && s.Kerf <= 0) throw new ArgumentOutOfRangeException(nameof(s.Kerf), "Die Schnittbreite muss größer als 0 sein.");
-                    var paths = Lines(placed, s.Color, s.Side, s.Kerf / 2);
-                    var passes = InnerFirstPasses(paths, s.Passes, s.Thickness, material);
-                    return Laser(passes.SelectMany(p => p.Paths).ToList(), context, s.Side == CutSide.OnLine ? 0.1 : s.Kerf, speeds.Feed, speeds.Power,
-                        m => LaserJob.Run(m, passes, speeds.Feed, s.ConstantPower));
-                }
+                    return Engrave(s, s.HatchRest
+                        ? Hatched(ClosedStrokes(placed, s.Color), s.HatchSpacing, s.ContourPasses, true).Concat(OpenStrokes(placed, s.Color)).ToList()
+                        : Strokes(placed, s.Color).ToList());
                 case SvgEngraveSettings s:
                 {
                     if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe muss größer als 0 sein.");
                     if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe ist größer als die Materialstärke.");
-                    var paths = Lines(placed, s.Color, CutSide.OnLine, 0);
+                    var paths = Lines(placed, s.Color);
                     var mill = new MillSettings
                     {
                         MaterialHeight = material,
@@ -139,7 +157,7 @@ namespace PCBMiniFactory.Workflow
                     if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
                     if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe muss größer als 0 sein.");
                     if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe ist größer als die Materialstärke.");
-                    var paths = StepPlanner.FillArea(Fills(placed, s.Color), s.ToolDiameter, s.HatchAngle, s.Stepover, s.ContourPasses, progress, hatchRest: true);
+                    var paths = StepPlanner.FillArea(Fills(placed, s.Color), s.ToolDiameter, profile.HatchAngle, s.Stepover, s.ContourPasses, progress, hatchRest: true);
                     var mill = new MillSettings
                     {
                         MaterialHeight = material,
@@ -294,19 +312,17 @@ namespace PCBMiniFactory.Workflow
         private static IEnumerable<Polyline> OpenStrokes(VectorDrawing drawing, string color) =>
             drawing.Paths.Where(p => !p.IsFill && Matches(p, color)).SelectMany(p => p.Subpaths.Where(l => !DrawingPath.IsClosed(l)));
 
-        /// <summary>
-        /// Bahnen entlang der Grafik. Auf der Linie: jede Linie und jeder Flächenrand. Außen oder innen: die Ränder der Flächen
-        /// um <paramref name="offset"/> versetzt; offene Linien bleiben auf der Linie.
-        /// </summary>
-        private static IReadOnlyList<Polyline> Lines(VectorDrawing drawing, string color, CutSide side, double offset)
-        {
-            if (side == CutSide.OnLine)
-            {
-                var strokes = drawing.Paths.Where(p => !p.IsFill && Matches(p, color)).SelectMany(p => p.Subpaths);
-                return PolygonOperations.ToClosedPolylines(Fills(drawing, color)).Concat(strokes).ToList();
-            }
-            return PolygonOperations.ToClosedPolylines(Shift(Areas(drawing, color), side, offset)).Concat(OpenStrokes(drawing, color)).ToList();
-        }
+        /// <summary>Alle Linien, geschlossen oder offen, ohne die Ränder gefüllter Flächen.</summary>
+        private static IEnumerable<Polyline> Strokes(VectorDrawing drawing, string color) =>
+            drawing.Paths.Where(p => !p.IsFill && Matches(p, color)).SelectMany(p => p.Subpaths);
+
+        /// <summary>Das Innere geschlossener Linien. Liegt eine in der anderen, bleibt die innere frei, auch über Pfade hinweg.</summary>
+        private static IReadOnlyList<Polygon> ClosedStrokes(VectorDrawing drawing, string color) =>
+            PolygonOperations.Union(ToPolygons(Strokes(drawing, color).Where(DrawingPath.IsClosed)), evenOdd: true);
+
+        /// <summary>Bahnen genau auf der Grafik: jede Linie und jeder Flächenrand.</summary>
+        private static IReadOnlyList<Polyline> Lines(VectorDrawing drawing, string color) =>
+            PolygonOperations.ToClosedPolylines(Fills(drawing, color)).Concat(Strokes(drawing, color)).ToList();
 
         private static IReadOnlyList<Polygon> Shift(IReadOnlyList<Polygon> areas, CutSide side, double offset) => side switch
         {

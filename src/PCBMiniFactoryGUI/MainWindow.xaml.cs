@@ -355,7 +355,7 @@ namespace PCBMiniFactoryGUI
                 });
                 var (output, gcode, moves) = await Task.Run(() =>
                 {
-                    var o = StepPlanner.Plan(plan, step, progress);
+                    var o = StepPlanner.Plan(plan, step, profile, progress);
                     return (o, o.IsEmpty ? null : o.BuildGCode(profile), o.IsEmpty ? null : o.Simulate(profile));
                 });
                 if (_computeVersion[item] != version) return;

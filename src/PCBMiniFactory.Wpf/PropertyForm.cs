@@ -26,9 +26,11 @@ namespace PCBMiniFactory.Wpf
 
         /// <param name="choices">Für Texteigenschaften: Name der Eigenschaft → erlaubte Werte, als Auswahlliste.</param>
         /// <param name="hidden">Eigenschaften, die nicht gezeigt werden, z. B. weil die Maschine sie nicht kann.</param>
+        /// <param name="isHidden">Wie <paramref name="hidden"/>, wird aber nach jeder Änderung neu gefragt.</param>
         public PropertyForm(object target, System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>> choices = null,
-            System.Collections.Generic.IEnumerable<string> hidden = null)
+            System.Collections.Generic.IEnumerable<string> hidden = null, Func<string, bool> isHidden = null)
         {
+            _isHidden = isHidden ?? (_ => false);
             _choices = choices;
             _hidden = new System.Collections.Generic.HashSet<string>(hidden ?? Array.Empty<string>());
             if (target == null) return;
@@ -50,6 +52,7 @@ namespace PCBMiniFactory.Wpf
 
         private readonly System.Collections.Generic.List<(UIElement Row, PropertyInfo Property)> _rows = new System.Collections.Generic.List<(UIElement, PropertyInfo)>();
         private readonly object _target;
+        private readonly Func<string, bool> _isHidden;
         private readonly System.Collections.Generic.HashSet<string> _hidden;
 
         /// <summary>Setzt einen Knopf rechts neben das Eingabefeld einer Eigenschaft; er darf vorher in einem anderen Formular gesteckt haben.</summary>
@@ -69,7 +72,7 @@ namespace PCBMiniFactory.Wpf
         private void UpdateVisibility()
         {
             foreach (var (row, property) in _rows)
-                row.Visibility = !_hidden.Contains(property.Name) && PCBMiniFactory.Workflow.ShowWhenAttribute.IsRelevant(_target, property) ? Visibility.Visible : Visibility.Collapsed;
+                row.Visibility = !_hidden.Contains(property.Name) && !_isHidden(property.Name) && PCBMiniFactory.Workflow.ShowWhenAttribute.IsRelevant(_target, property) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private UIElement BuildRow(object target, PropertyInfo property)

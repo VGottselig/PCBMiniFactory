@@ -142,11 +142,6 @@ namespace PCBMiniFactory.Wpf
         {
             // Nur anbieten, was die Maschine kann.
             var hidden = new List<string>();
-            if (!_profile.CanChooseLaserPowerMode())
-            {
-                hidden.Add(nameof(LaserMaterialTestSettings.ConstantPower));
-                hidden.Add(nameof(LaserMaterialTestSettings.CutConstantPower));
-            }
             if (_place != null || _profile.LaserFocusHeight == null) hidden.Add(nameof(LaserMaterialTestSettings.MaterialHeight));
             if (_place != null)
             {

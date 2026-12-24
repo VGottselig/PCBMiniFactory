@@ -16,6 +16,10 @@ Erzeugt aus Gerber- und SVG-Dateien G-Code für Laser und Bohr-/Fräsmotor, z. B
 4. **Schritt speichern …**, **senden** und **Laser starten …** bzw. **CNC starten …** gelten für den links gewählten Schritt, weil dazwischen gewendet, geätzt oder das Werkzeug gewechselt wird.
    **Alle Schritte speichern …** schreibt je Schritt eine Datei, z. B. `01_Kupfer_oben.gcode`. Die Endung kommt aus dem Maschinenprofil.
 
+Die Breite einer Laserlinie steht nur im Maschinenprofil („Breite des Laserpunkts“, 0,075 mm) und gilt für alle Laserschritte beider Apps.
+Ebenso dort: der Schraffurwinkel (Laser und Fräser) und ob die Leistung beim Gravieren und beim Schneiden konstant ist.
+Der Linienabstand im Schritt zählt in Prozent davon; über 100 % bleiben Lücken.
+
 Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben gespeichert, unter `%APPDATA%\PCBMiniFactory`:
 `process.json` (Einstellungen der Schritte, Rohling), `ui.json` (letzte Platine, Speicherordner je Platine, Fensterlage),
 `machines\*.json` und `settings.json` (Maschinen und Auswahl).
@@ -23,13 +27,16 @@ Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben ge
 ### SVG-App
 
 - Links einen Schritt wählen: **Schritt speichern …**, **senden** und **Laser starten …** bzw. **CNC starten …** gelten für ihn. Fräsen läuft getrennt vom Laser.
-- Der Schritt **Laser** füllt erst die Flächen und fährt danach Linien und Konturen ab, in einem Programm. Beide Bereiche haben
-  eigene Werte und lassen sich einzeln abschalten; die Werte bleiben dabei erhalten.
+- Der Schritt **Laser** hat zwei Bereiche, die sich einzeln abschalten lassen: **Flächen** (alles Gefüllte) und **Konturen** (alle Linien).
+  Jeder kann gravieren oder schneiden. Gravieren füllt Flächen und auf Wunsch auch geschlossene Linien, Schneiden folgt dem Rand
+  bzw. der Linie. Beides läuft in einem Programm, Gravieren immer zuerst.
 - **+ Schritt** und **Kopieren** legen weitere Schritte an, z. B. für andere Farben. Jeder wird einzeln gestartet.
+- Das **Material** wird unter „Motiv und Lage“ gewählt. Je Material sind Vorschub, Leistung und Durchgänge zum Gravieren und zum Schneiden
+  hinterlegt (**Materialien …**). Mit „Kein Material“ gelten die eigenen Werte im Schritt. Fräser haben eigene Vorlagen.
 - **Materialtest …** leert die Zeichnung und legt die Testmatrix hinein. Dort lässt sie sich auf dem Bettfoto platzieren, die
   Materialstärke messen und der Test starten. Die eigenen Schritte sind so lange ausgeblendet; „Neu“ oder „SVG öffnen …“ holt sie zurück.
 - Einstellungen liegen in `svg.json`. Die Form mit zwei Laserschritten wird beim ersten Start übernommen,
-  die alte Datei bleibt als `svg.vor-laserschritt.json` liegen.
+  die alte Datei bleibt als `svg.vor-laserschritt.json` liegen. Ebenso werden Laservorlagen zu Materialien (`svg.vor-materialien.json`).
 
 ### Verbindung zur Maschine
 

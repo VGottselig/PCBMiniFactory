@@ -58,7 +58,7 @@ namespace PCBMiniFactory.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0, 0));
             Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0.1, 0, contourPasses: 0));
             Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0.1, 0, spacing: 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0.1, 0, spacing: 1.5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OffsetPolyLinesCalculator.Hatch(polygons, 0.1, 0, spacing: -1));
         }
 
         [Fact]

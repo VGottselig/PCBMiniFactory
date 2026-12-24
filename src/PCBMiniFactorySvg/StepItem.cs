@@ -22,8 +22,11 @@ namespace PCBMiniFactorySvg
         private bool _isSaved;
         private int _number;
 
-        private StepItem(SvgStep step, LaserMaterialTestSettings test = null)
+        private readonly System.Func<string> _material;
+
+        private StepItem(SvgStep step, LaserMaterialTestSettings test = null, System.Func<string> material = null)
         {
+            _material = material ?? (() => SvgMaterial.None);
             Step = step;
             Test = test;
         }
@@ -32,7 +35,15 @@ namespace PCBMiniFactorySvg
 
         public static StepItem Overview() => new StepItem(null);
 
-        public static StepItem For(SvgStep step) => new StepItem(step);
+        /// <param name="material">Name des gewählten Materials, für die Zeile unter dem Titel.</param>
+        public static StepItem For(SvgStep step, System.Func<string> material) => new StepItem(step, null, material);
+
+        private string ValuesText(ISvgStepSettings section) => section switch
+        {
+            ISvgMillSection mill => mill.Preset == SvgPreset.Custom ? "eigene Werte" : mill.Preset,
+            ISvgLaserSection laser => (_material() == SvgMaterial.None ? "eigene Werte," : _material()) + " " + (laser.Work == SvgLaserWork.Cut ? "schneiden" : "gravieren"),
+            _ => "eigene Werte",
+        };
 
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -60,7 +71,7 @@ namespace PCBMiniFactorySvg
 
         public static string GroupOf(SvgOperation operation) => SvgPlanner.ToolOf(operation) == Tool.Laser ? "Laser" : "Fräsen";
 
-        public static string NameOf(ISvgLaserSection section) => section is SvgLaserFillSettings ? "Flächen füllen" : "Linien und Konturen";
+        public static string NameOf(ISvgLaserSection section) => section is SvgLaserFillSettings ? "Flächen" : "Konturen";
 
         public string Title => IsTest ? "Materialtest" : Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
 
@@ -125,8 +136,8 @@ namespace PCBMiniFactorySvg
                 return active.Select(s =>
                 {
                     bool all = s.Color == SvgSettings.AllColors;
-                    string what = s is SvgLaserFillSettings ? "Flächen" : s is SvgLaserLineSettings ? "Linien" : ToolText;
-                    return new StepDetail(what + " · " + (all ? "alle Farben" : s.Color) + " · " + (s.Preset == SvgPreset.Custom ? "eigene Werte" : s.Preset),
+                    string what = s is ISvgLaserSection laser ? NameOf(laser) : ToolText;
+                    return new StepDetail(what + " · " + (all ? "alle Farben" : s.Color) + " · " + ValuesText(s),
                         all ? Brushes.Transparent : BrushOf(s.Color), all ? Visibility.Collapsed : Visibility.Visible);
                 }).ToList();
             }
@@ -189,7 +200,7 @@ namespace PCBMiniFactorySvg
             null => "SVG öffnen (Knopf oben oder Ziehen und Ablegen) oder mit „Neu“ selbst zeichnen. Werkzeuge über der Vorschau: "
                 + "Verschieben bewegt das ganze Motiv, Auswählen greift einzelne Formen, Linie bis Oval zeichnen neue. "
                 + "Links einen Schritt wählen, um ihn einzustellen, zu speichern oder zu starten; jeder kann sich auf eine Farbe beschränken.",
-            SvgOperation.Laser => "Laser montieren. Graviert erst die gefüllten Flächen und fährt dann Linien und Flächenränder ab, alles in einem Durchlauf. "
+            SvgOperation.Laser => "Laser montieren. Flächen und Konturen lassen sich gravieren oder schneiden, alles in einem Durchlauf und Gravieren immer zuerst. "
                 + "Was du nicht brauchst, schaltest du unten aus. Ohne Fokushöhe im Maschinenprofil vorher auf das Material scharf stellen.",
             SvgOperation.MillEngrave => "Gravierfräser montieren und die Höhe auf die Unterlage einmessen. Fräst entlang der Linien bis zur eingestellten Tiefe.",
             SvgOperation.MillPocket => "Fräser montieren und die Höhe auf die Unterlage einmessen. Räumt die gefüllten Flächen Lage für Lage bis zur Tiefe aus.",

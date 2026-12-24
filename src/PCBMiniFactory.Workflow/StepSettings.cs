@@ -87,18 +87,10 @@ namespace PCBMiniFactory.Workflow
         [Description("Die Fläche innerhalb der letzten Konturbahn mit parallelen Linien füllen. Aus: nur die Konturbahnen, der Rest bleibt stehen.")]
         public bool HatchRest { get; set; }
 
-        [DisplayName("Schraffurwinkel (°)")]
-        [ShowWhen(nameof(HatchRest), true)]
-        public double HatchAngle { get; set; } = 0;
-
         [DisplayName("Linienabstand (%)")]
-        [Description("Abstand der Schraffurlinien in Prozent der Linienbreite. Unter 100 % überlappen sie.")]
+        [Description("Abstand der Schraffurlinien in Prozent der Laserpunkt-Breite aus dem Maschinenprofil. Unter 100 % überlappen sie, darüber bleiben Lücken.")]
         [ShowWhen(nameof(HatchRest), true)]
         public double HatchSpacing { get; set; } = 100;
-
-        [DisplayName("Linienbreite (mm)")]
-        [Description("Breite der Laserlinie, bestimmt den Abstand der Bahnen.")]
-        public double LineWidth { get; set; } = 0.05;
 
         [DisplayName("Vorschub (mm/min)")]
         public int Feed { get; set; } = 300;
@@ -120,21 +112,13 @@ namespace PCBMiniFactory.Workflow
         [Description("Bahnen parallel zur Kontur, bevor der Rest schraffiert wird. Mehr Bahnen geben glattere Ränder.")]
         public int ContourPasses { get; set; } = 1;
 
-        [DisplayName("Schraffurwinkel (°)")]
-        public double HatchAngle { get; set; } = 0;
-
         [DisplayName("Linienabstand (%)")]
-        [Description("Abstand der Schraffurlinien in Prozent der Linienbreite. Unter 100 % überlappen sie.")]
+        [Description("Abstand der Schraffurlinien in Prozent der Laserpunkt-Breite aus dem Maschinenprofil. Unter 100 % überlappen sie, darüber bleiben Lücken.")]
         public double HatchSpacing { get; set; } = 100;
 
         [DisplayName("Öffnungen vergrößern (mm)")]
         [Description("Vergrößert die Pad-Öffnungen auf jeder Seite, als Ausgleich für Versatz und Überstrahlung.")]
         public double OpeningGrow { get; set; } = 0.05;
-
-        [DisplayName("Linienbreite (mm)")]
-        [Description("Breite der Laserlinie, bestimmt den Abstand der Bahnen.")]
-        [ShowWhen(nameof(Mode), Expose1, Expose2)]
-        public double LineWidth { get; set; } = 0.05;
 
         [DisplayName("Vorschub (mm/min)")]
         [ShowWhen(nameof(Mode), Expose1, Expose2)]
@@ -176,15 +160,9 @@ namespace PCBMiniFactory.Workflow
         [Description("Bahnen parallel zur Kontur, bevor der Rest schraffiert wird. Mehr Bahnen geben glattere Ränder.")]
         public int ContourPasses { get; set; } = 1;
 
-        [DisplayName("Schraffurwinkel (°)")]
-        public double HatchAngle { get; set; } = 0;
-
         [DisplayName("Linienabstand (%)")]
-        [Description("Abstand der Schraffurlinien in Prozent der Linienbreite. Unter 100 % überlappen sie.")]
+        [Description("Abstand der Schraffurlinien in Prozent der Laserpunkt-Breite aus dem Maschinenprofil. Unter 100 % überlappen sie, darüber bleiben Lücken.")]
         public double HatchSpacing { get; set; } = 100;
-
-        [DisplayName("Linienbreite (mm)")]
-        public double LineWidth { get; set; } = 0.05;
 
         [DisplayName("Vorschub (mm/min)")]
         public int Feed { get; set; } = 600;

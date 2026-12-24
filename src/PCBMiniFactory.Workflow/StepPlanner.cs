@@ -123,9 +123,10 @@ namespace PCBMiniFactory.Workflow
     /// <summary>Berechnet für einen Schritt die Werkzeugwege und den G-Code-Job.</summary>
     public static class StepPlanner
     {
-        public static StepOutput Plan(ProcessPlan plan, ProcessStep step, IProgress<double> progress = null)
+        public static StepOutput Plan(ProcessPlan plan, ProcessStep step, MachineProfile profile, IProgress<double> progress = null)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
             if (step == null) throw new ArgumentNullException(nameof(step));
             var placement = plan.Placement;
             var board = plan.Board;
@@ -138,29 +139,32 @@ namespace PCBMiniFactory.Workflow
                 case StepKind.Copper:
                 {
                     var s = settings.Copper;
+                    double width = SpotWidth(profile);
                     var copper = board.Layer(LayerKind.Copper, step.Side);
                     IReadOnlyList<Polyline> paths = s.Mode switch
                     {
-                        CopperMode.ClearAll => FillArea(PolygonOperations.Difference(BoardArea(board), copper), s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest),
-                        _ => FillArea(copper, s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest),
+                        CopperMode.ClearAll => FillArea(PolygonOperations.Difference(BoardArea(board), copper), width, profile.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest),
+                        _ => FillArea(copper, width, profile.HatchAngle, s.HatchSpacing, s.ContourPasses, progress, s.HatchRest),
                     };
-                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power, settings.Job.MaterialHeight);
+                    return Laser(step, placement, paths, context, width, s.Feed, s.Power, settings.Job.MaterialHeight, profile.EngraveConstantPower);
                 }
                 case StepKind.SolderMask:
                 {
                     var s = settings.Mask;
                     var openings = PolygonOperations.Offset(board.Layer(LayerKind.SolderMask, step.Side), s.OpeningGrow);
                     if (s.Mode == MaskMode.ScrapeOpenings)
-                        return Scrape(step, placement, openings, context, s, settings.Job.MaterialHeight, progress);
+                        return Scrape(step, placement, openings, context, s, settings.Job.MaterialHeight, profile, progress);
+                    double width = SpotWidth(profile);
                     var area = s.Mode == MaskMode.AllButOpenings ? PolygonOperations.Difference(BoardArea(board), openings) : openings;
-                    var paths = FillArea(area, s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress);
-                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power, settings.Job.MaterialHeight);
+                    var paths = FillArea(area, width, profile.HatchAngle, s.HatchSpacing, s.ContourPasses, progress);
+                    return Laser(step, placement, paths, context, width, s.Feed, s.Power, settings.Job.MaterialHeight, profile.EngraveConstantPower);
                 }
                 case StepKind.Silk:
                 {
                     var s = settings.Silk;
-                    var paths = FillArea(board.Layer(LayerKind.Silk, step.Side), s.LineWidth, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress);
-                    return Laser(step, placement, paths, context, s.LineWidth, s.Feed, s.Power, settings.Job.MaterialHeight);
+                    double width = SpotWidth(profile);
+                    var paths = FillArea(board.Layer(LayerKind.Silk, step.Side), width, profile.HatchAngle, s.HatchSpacing, s.ContourPasses, progress);
+                    return Laser(step, placement, paths, context, width, s.Feed, s.Power, settings.Job.MaterialHeight, profile.EngraveConstantPower);
                 }
                 case StepKind.PasteStencil:
                 {
@@ -178,7 +182,7 @@ namespace PCBMiniFactory.Workflow
                             cuts.Add(Circle(new Point2D(plan.Pins.Center.X, plan.Pins.Center.Y + o), r));
                     }
                     var paths = Enumerable.Repeat(cuts, s.Passes).SelectMany(p => p).ToList();
-                    return Laser(step, placement, paths, context, Math.Max(s.Kerf, 0.01), s.Feed, s.Power, s.FoilThickness, alreadyMapped: true);
+                    return Laser(step, placement, paths, context, Math.Max(s.Kerf, 0.01), s.Feed, s.Power, s.FoilThickness, profile.CutConstantPower, alreadyMapped: true);
                 }
                 case StepKind.TableHoles:
                 {
@@ -246,19 +250,24 @@ namespace PCBMiniFactory.Workflow
             }
         }
 
+        /// <summary>Breite einer Laserlinie; sie gehört zum Gerät und gilt für alle Schritte.</summary>
+        internal static double SpotWidth(MachineProfile profile) => profile.LaserSpotWidth > 0
+            ? profile.LaserSpotWidth
+            : throw new InvalidOperationException("Die Breite des Laserpunkts im Maschinenprofil muss größer als 0 sein.");
+
         /// <summary>Füllt eine Fläche: Konturbahnen, innen wahlweise Schraffur.</summary>
         public static IReadOnlyList<Polyline> FillArea(IReadOnlyList<Polygon> area, double width, double hatchAngle, double hatchSpacingPercent,
             int contourPasses = 1, IProgress<double> progress = null, bool hatchRest = true) =>
             OffsetPolyLinesCalculator.Hatch(area, width, hatchAngle, hatchSpacingPercent / 100.0, contourPasses, progress, hatchRest).Passes;
 
         private static StepOutput Laser(ProcessStep step, Placement placement, IReadOnlyList<Polyline> paths,
-            IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, double materialHeight, bool alreadyMapped = false)
+            IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, double materialHeight, bool constantPower, bool alreadyMapped = false)
         {
             if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "Der Vorschub muss größer als 0 sein.");
             var mapped = alreadyMapped ? paths : placement.Map(paths, step.Side);
             double fraction = Math.Clamp(power, 0, 100) / 100.0;
             return new StepOutput(step, mapped, Array.Empty<Drill>(), context, lineWidth,
-                m => LaserJob.Run(m, mapped, feed, materialHeight),
+                m => LaserJob.Run(m, mapped, feed, materialHeight, constantPower),
                 profile => profile with { LaserPower = (int)Math.Round(profile.LaserPower * fraction, MidpointRounding.AwayFromZero) });
         }
 
@@ -266,12 +275,12 @@ namespace PCBMiniFactory.Workflow
         /// Lack über den Pads mit einem Gravier- oder Kratzfräser abtragen: jede Öffnung von außen nach innen ausräumen,
         /// ein Durchgang knapp unter der Oberfläche.
         /// </summary>
-        private static StepOutput Scrape(ProcessStep step, Placement placement, IReadOnlyList<Polygon> openings, IReadOnlyList<Polyline> context, MaskSettings s, double materialHeight, IProgress<double> progress)
+        private static StepOutput Scrape(ProcessStep step, Placement placement, IReadOnlyList<Polygon> openings, IReadOnlyList<Polyline> context, MaskSettings s, double materialHeight, MachineProfile profile, IProgress<double> progress)
         {
             if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
             if (s.Depth <= 0 || s.Depth >= materialHeight) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Abtragtiefe muss größer als 0 und kleiner als die Materialstärke sein.");
             if (s.MillFeed <= 0) throw new ArgumentOutOfRangeException(nameof(s.MillFeed), "Der Vorschub muss größer als 0 sein.");
-            var paths = placement.Map(FillArea(openings, s.ToolDiameter, s.HatchAngle, s.HatchSpacing, s.ContourPasses, progress), step.Side);
+            var paths = placement.Map(FillArea(openings, s.ToolDiameter, profile.HatchAngle, s.HatchSpacing, s.ContourPasses, progress), step.Side);
             var mill = new MillSettings
             {
                 MaterialHeight = materialHeight,

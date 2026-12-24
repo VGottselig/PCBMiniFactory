@@ -28,25 +28,6 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>Ob die Eigenschaft beim aktuellen Zustand von <paramref name="target"/> relevant ist: alle Bedingungen erfüllt.</summary>
         public static bool IsRelevant(object target, PropertyInfo property) =>
-            property.GetCustomAttributes<ShowWhenAttribute>().All(a => a.IsVisible(target))
-            && property.GetCustomAttributes<ShowWhenAboveAttribute>().All(a => a.IsVisible(target));
-    }
-
-    /// <summary>Eine Einstellung ist nur relevant, wenn eine Zahl desselben Objekts größer als die Schwelle ist, z. B. erst ab zwei Durchgängen.</summary>
-    [AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
-    public sealed class ShowWhenAboveAttribute : Attribute
-    {
-        public ShowWhenAboveAttribute(string property, double threshold)
-        {
-            Property = property;
-            Threshold = threshold;
-        }
-
-        public string Property { get; }
-        public double Threshold { get; }
-
-        public bool IsVisible(object target) =>
-            target.GetType().GetProperty(Property)?.GetValue(target) is IConvertible value
-            && Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) > Threshold;
+            property.GetCustomAttributes<ShowWhenAttribute>().All(a => a.IsVisible(target));
     }
 }

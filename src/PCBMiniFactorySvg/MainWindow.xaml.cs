@@ -112,7 +112,7 @@ namespace PCBMiniFactorySvg
             if (_test != null) _items.Add(StepItem.ForTest(_test));
             else
                 foreach (var step in _settings.Steps)
-                    _items.Add(StepItem.For(step));
+                    _items.Add(StepItem.For(step, MaterialName));
             Renumber();
         }
 
@@ -138,7 +138,7 @@ namespace PCBMiniFactorySvg
             var current = StepList.SelectedItem as StepItem;
             int index = current != null && !current.IsOverview ? _items.IndexOf(current) + 1 : _items.Count;
             _settings.Steps.Insert(index - 1, step);
-            var item = StepItem.For(step);
+            var item = StepItem.For(step, MaterialName);
             _items.Insert(index, item);
             Renumber();
             SaveSettings();
@@ -281,9 +281,15 @@ namespace PCBMiniFactorySvg
             return button;
         }
 
-        private void Presets_Click(object sender, RoutedEventArgs e)
+        private string MaterialName() => _settings.Placement.Material;
+
+        private void Materials_Click(object sender, RoutedEventArgs e) => EditValues(new MaterialWindow(_settings, SaveSettings));
+
+        private void Presets_Click(object sender, RoutedEventArgs e) => EditValues(new PresetWindow(_settings, SaveSettings));
+
+        private void EditValues(Window dialog)
         {
-            var dialog = new PresetWindow(_settings, SaveSettings) { Owner = this };
+            dialog.Owner = this;
             dialog.ShowDialog();
             foreach (var item in _items) item.Refresh();
             RecomputeAll();
@@ -531,7 +537,7 @@ namespace PCBMiniFactorySvg
                 {
                     var placed = SvgPlanner.Place(drawing, settings.Placement);
                     var test = item.IsTest ? LaserMaterialTest.PlanAt(item.Test, placed, settings.Placement.MaterialHeight, profile) : null;
-                    var sections = test != null ? test.Outputs.Select(o => new SvgSectionOutput(null, o)).ToList() : SvgPlanner.Plan(placed, step, settings, progress);
+                    var sections = test != null ? test.Outputs.Select(o => new SvgSectionOutput(null, o)).ToList() : SvgPlanner.Plan(placed, step, settings, profile, progress);
                     var parts = sections.Select(s => s.Output).ToList();
                     return (test, sections, parts.Count == 0 ? null : StepOutput.BuildGCode(parts, profile), parts.Count == 0 ? null : StepOutput.Simulate(parts, profile));
                 });
@@ -664,20 +670,38 @@ namespace PCBMiniFactorySvg
                 var colors = new List<string> { SvgSettings.AllColors };
                 if (_drawing != null) colors.AddRange(_drawing.Colors);
                 var choices = new Dictionary<string, IReadOnlyList<string>> { ["Color"] = colors };
-                if (item.Step != null)
-                {
-                    var presets = new List<string> { SvgPreset.Custom };
-                    presets.AddRange(_settings.Presets.Where(p => p.Tool == item.Step.Tool).Select(p => p.Name));
-                    choices["Preset"] = presets;
-                }
+                choices[nameof(ISvgMillSection.Preset)] = _settings.Presets.Select(p => p.Name).Prepend(SvgPreset.Custom).ToList();
+                choices[nameof(SvgPlacementSettings.Material)] = _settings.Materials.Select(m => m.Name).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).Prepend(SvgMaterial.None).ToList();
                 // Nur anbieten, was die gewählte Maschine kann.
                 var hidden = new List<string>();
                 if (!Profile.CanMoveLaserFocus()) hidden.Add(nameof(SvgLaserLineSettings.Thickness));
-                if (!Profile.CanChooseLaserPowerMode()) hidden.Add(nameof(SvgLaserLineSettings.ConstantPower));
-                if (_test != null) hidden.Add(nameof(SvgPlacementSettings.Scale));
+                if (_test != null)
+                {
+                    // Der Materialtest hat eine feste Größe und je Feld eigene Laserwerte.
+                    hidden.Add(nameof(SvgPlacementSettings.Scale));
+                    hidden.Add(nameof(SvgPlacementSettings.Material));
+                }
+                bool material = MaterialName() != SvgMaterial.None;
+                // Mit Material kommen die Werte von dort, ohne gelten die eigenen.
+                bool IsHidden(object target, string name) => target is ISvgLaserSection laser && name switch
+                {
+                    nameof(ISvgLaserSection.Feed) or nameof(ISvgLaserSection.Power) or nameof(ISvgLaserSection.Passes) => material,
+                    nameof(SvgLaserLineSettings.Thickness) => SvgPlanner.Passes(laser, _settings) <= 1,
+                    _ => false,
+                };
+                System.Windows.Controls.Button EditButton(string tip, RoutedEventHandler click)
+                {
+                    var button = new System.Windows.Controls.Button
+                    {
+                        Content = "Bearbeiten …", ToolTip = tip, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(6, 0, 0, 0),
+                    };
+                    System.Windows.Automation.AutomationProperties.SetName(button, tip);
+                    button.Click += click;
+                    return button;
+                }
                 PropertyForm Form(object target)
                 {
-                    var form = new PropertyForm(target, choices, hidden);
+                    var form = new PropertyForm(target, choices, hidden, name => IsHidden(target, name));
                     form.Changed += (s, e) => OnSettingsChanged(item);
                     return form;
                 }
@@ -686,6 +710,7 @@ namespace PCBMiniFactorySvg
                     var form = Form(_settings.Placement);
                     // Der Messwert landet in diesem Feld, deshalb sitzt der Knopf daneben.
                     form.SetAction(nameof(SvgPlacementSettings.MaterialHeight), Photos.MeasureButton);
+                    form.SetAction(nameof(SvgPlacementSettings.Material), EditButton("Materialien bearbeiten", Materials_Click));
                     FormHost.Content = form;
                 }
                 else if (item.IsTest) FormHost.Content = TestForm();
@@ -696,7 +721,12 @@ namespace PCBMiniFactorySvg
                         sections.Children.Add(SectionForm(item, section, Form(section)));
                     FormHost.Content = sections;
                 }
-                else FormHost.Content = Form(item.Step.Sections[0]);
+                else
+                {
+                    var form = Form(item.Step.Sections[0]);
+                    form.SetAction(nameof(ISvgMillSection.Preset), EditButton("Fräservorlagen bearbeiten", Presets_Click));
+                    FormHost.Content = form;
+                }
                 FormHost.Tag = item;
             }
             ShowPreview(item, keepView);
@@ -750,10 +780,15 @@ namespace PCBMiniFactorySvg
             string text = item.GCode.Lines.Count.ToString("N0", De) + " Zeilen · " + Duration(s.EstimatedSeconds) + "\n"
                 + "X " + s.MinX.ToString("0.0", De) + " … " + s.MaxX.ToString("0.0", De)
                 + " · Y " + s.MinY.ToString("0.0", De) + " … " + s.MaxY.ToString("0.0", De) + " mm";
-            if (item.Step?.ActiveSections.OfType<SvgLaserLineSettings>().FirstOrDefault() is { } lines && lines.Passes > 1 && lines.Thickness > 0 && Profile.LaserFocusHeight != null)
+            foreach (var section in item.Step?.ActiveSections.OfType<ISvgLaserSection>() ?? Array.Empty<ISvgLaserSection>())
             {
-                text += "\nFokus je Durchgang " + (lines.Thickness / lines.Passes).ToString("0.###", De) + " mm tiefer, Z " + string.Join(" → ",
-                        SvgPlanner.FocusPasses(Array.Empty<Polyline>(), lines.Passes, lines.Thickness, _settings.Placement.MaterialHeight)
+                var (feed, power, _) = SvgPlanner.Speeds(section, _settings);
+                int passes = SvgPlanner.Passes(section, _settings);
+                text += "\n" + StepItem.NameOf(section) + ": " + feed + " mm/min, " + power.ToString("0.#", De) + " %"
+                    + (passes > 1 ? ", " + passes + " Durchgänge" : "");
+                if (section.Work != SvgLaserWork.Cut || passes <= 1 || section.Thickness <= 0 || Profile.LaserFocusHeight == null) continue;
+                text += "\nFokus je Durchgang " + (section.Thickness / passes).ToString("0.###", De) + " mm tiefer, Z " + string.Join(" → ",
+                        SvgPlanner.FocusPasses(Array.Empty<Polyline>(), passes, section.Thickness, _settings.Placement.MaterialHeight)
                             .Select(p => (Profile.LaserFocusHeight.Value + p.MaterialHeight).ToString("0.##", De)));
             }
             return text;
@@ -765,6 +800,7 @@ namespace PCBMiniFactorySvg
             if (item.IsOverview)
             {
                 // Lage, Größe und Material gelten für alle Bearbeitungen.
+                foreach (var step in _items) step.Refresh();
                 RecomputeAll();
                 UpdateDrawingInfo();
                 ShowDetail(item, keepView: true);
@@ -819,7 +855,7 @@ namespace PCBMiniFactorySvg
                     var color = ToDrawing(item.ColorOf(section));
                     bool milled = output.Tool == Tool.Spindle;
                     var c = milled ? Drawing.Color.FromArgb(150, color) : Drawing.Color.FromArgb(255, color);
-                    string legend = milled ? "Fräsbahnen (Fräserbreite)" : section is SvgLaserLineSettings ? "Laser: Linien und Konturen" : "Laser: Flächen (Linienbreite)";
+                    string legend = milled ? "Fräsbahnen (Fräserbreite)" : section is ISvgLaserSection laser ? "Laser: " + StepItem.NameOf(laser) + (laser.Work == SvgLaserWork.Cut ? " schneiden" : " gravieren") : "Laser";
                     AddLines(output.Paths, c, (float)output.LineWidth, legend, movable: true, toolpath: true);
                     if (output.Tabs.Count > 0)
                         AddLines(output.Tabs, Drawing.Color.FromArgb(245, 245, 245), (float)output.LineWidth, "Haltestege", movable: true, toolpath: true);
