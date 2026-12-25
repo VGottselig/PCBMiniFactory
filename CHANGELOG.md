@@ -4,6 +4,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
 - Notice in the status bar when a newer version is on GitHub, checked at most once a day. It can be switched off in the settings; nothing is downloaded.
 - Link to the project page on GitHub in the status bar of both apps.
 - `SHA256SUMS.txt` now works with `sha256sum -c`.
