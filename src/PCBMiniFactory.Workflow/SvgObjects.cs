@@ -256,17 +256,17 @@ namespace PCBMiniFactory.Workflow
 
         // Eine Gruppe zum Schneiden kann Flächen und Linien mischen; gefahren werden immer Linien.
         private static ISvgLaserSection AsLines(ISvgLaserSection s) => s is SvgLaserFillSettings { Work: SvgLaserWork.Cut }
-            ? new SvgLaserLineSettings { Work = SvgLaserWork.Cut, OwnValues = true, Feed = s.Feed, Power = s.Power, Passes = s.Passes, Thickness = s.Thickness, FocusThrough = s.FocusThrough }
+            ? new SvgLaserLineSettings { Work = SvgLaserWork.Cut, OwnValues = true, Feed = s.Feed, Power = s.Power, Passes = s.Passes, Thickness = s.Thickness, FocusThrough = s.FocusThrough, FocusOffset = s.FocusOffset }
             : s;
 
         // Beim Schneiden ist es gleich, ob der Umriss zu einer Fläche oder einer Linie gehört.
-        private static object Key(ISvgLaserSection s) => s.Work == SvgLaserWork.Cut
+        private static object Key(ISvgLaserSection s) => (s.FocusOffset, s.Work == SvgLaserWork.Cut
             ? (true, false, s.Feed, s.Power, s.Passes, s.Passes <= 1 ? 0 : s.FocusThrough ? -1 : s.Thickness, 0, 0.0)
             : s switch
             {
                 SvgLaserFillSettings f => (false, true, s.Feed, s.Power, s.Passes, f.HatchRest ? 1.0 : 0, f.ContourPasses, f.HatchRest ? f.HatchSpacing : 0),
                 SvgLaserLineSettings { HatchRest: true } l => (false, false, s.Feed, s.Power, s.Passes, 1.0, l.ContourPasses, l.HatchSpacing),
                 _ => (false, false, s.Feed, s.Power, s.Passes, 0.0, 0, 0.0),
-            };
+            });
     }
 }

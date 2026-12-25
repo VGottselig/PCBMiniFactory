@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Wpf
 
         /// <param name="note">Was für diesen Schritt auf dem Bett liegen muss, oder null.</param>
         /// <param name="dryRunPercent">Laserleistung beim Probelauf.</param>
-        /// <param name="depth">Tiefster Fokus unter der Oberfläche in mm; 0, wenn der Fokus oben bleibt.</param>
+        /// <param name="depth">Wie viel tiefer der Kopf im Auftrag höchstens fährt, in mm.</param>
         public LaserStartWindow(string fileName, LaserStartCheck check, double thickness, double correction, double depth, string duration, int dryRunPercent, string note = null)
         {
             Title = "Laser starten";
@@ -41,7 +41,7 @@ namespace PCBMiniFactory.Wpf
             panel.Children.Add(Text("Höhe: Fokus " + Mm(check.Focus) + " + Material " + Mm(thickness)
                 + (correction == 0 ? "" : (correction > 0 ? " + " : " − ") + "Korrektur " + Mm(Math.Abs(correction)))
                 + " = Maschinen-Z " + Mm(check.TargetZ) + " mm", 12));
-            if (depth > 0) panel.Children.Add(Text("Der Fokus wandert je Durchgang tiefer, bis " + Mm(depth) + " mm unter die Oberfläche.", 2));
+            if (depth > 0) panel.Children.Add(Text("Im Auftrag fährt der Kopf bis " + Mm(depth) + " mm tiefer.", 2));
             panel.Children.Add(Text("Lage auf dem Bett: X " + Mm(check.Area.MinX) + " … " + Mm(check.Area.MaxX)
                 + ", Y " + Mm(check.Area.MinY) + " … " + Mm(check.Area.MaxY) + " mm (Nullpunkt vom Touchscreen)", 2));
             if (check.OutsideBed)

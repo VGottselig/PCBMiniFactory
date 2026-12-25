@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Wpf
 {
     /// <summary>
     /// Lasertest für ein neues Material: Matrix Vorschub × Leistung (Gravieren) oder Vorschub × Durchgänge
-    /// (Schneiden). Einstellungen werden bei jeder Änderung gespeichert.
+    /// (Schneiden) oder Linien auf verschiedenen Höhen (Fokus). Einstellungen werden bei jeder Änderung gespeichert.
     /// </summary>
     public sealed class MaterialTestWindow : Window
     {
@@ -35,19 +35,23 @@ namespace PCBMiniFactory.Wpf
         private RangeSlider _band;
         private readonly TextBlock _bandText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MinWidth = 170 };
         private readonly Button _send;
+        private readonly DockPanel _bandRow;
         private MaterialTestPlan _plan;
         private GCodeFile _gcode;
 
         private readonly ConnectionBar _link;
+        private readonly SvgMaterial _material;
         private readonly Func<LaserMaterialTestSettings, bool> _place;
 
         /// <param name="link">Verbindung des Hauptfensters; steht sie, wird darüber gesendet.</param>
+        /// <param name="material">Das in der Zeichnung gewählte Material oder null; daraus nimmt der Fokustest Vorschub und Leistung.</param>
         /// <param name="place">
         /// Legt den Test in die Zeichnung; false, wenn der Nutzer es sich anders überlegt. Lage und Materialstärke kommen dann
         /// von dort, und gespeichert, gesendet und gestartet wird im Hauptfenster. Ohne: Speichern und Senden gleich hier.
         /// </param>
-        public MaterialTestWindow(MachineProfile profile, ConnectionBar link = null, string settingsPath = null, Func<LaserMaterialTestSettings, bool> place = null)
+        public MaterialTestWindow(MachineProfile profile, ConnectionBar link = null, string settingsPath = null, Func<LaserMaterialTestSettings, bool> place = null, SvgMaterial material = null)
         {
+            _material = material;
             _place = place;
             _link = link;
             _profile = profile ?? MachineProfile.Default;
@@ -104,7 +108,7 @@ namespace PCBMiniFactory.Wpf
             };
             _band.ValueCommitted += (s, e) => TrySaveSettings();
             var muted = (Brush)Application.Current.Resources["MutedBrush"];
-            var bandRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0), ToolTip = "Felder außerhalb des Bands werden nicht gelasert. Energie je Millimeter = Leistung ÷ Vorschub (Schneiden: Durchgänge ÷ Vorschub); links das schwächste Feld der Matrix, rechts das stärkste." };
+            var bandRow = _bandRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0), ToolTip = "Felder außerhalb des Bands werden nicht gelasert. Energie je Millimeter = Leistung ÷ Vorschub (Schneiden: Durchgänge ÷ Vorschub); links das schwächste Feld der Matrix, rechts das stärkste." };
             DockPanel.SetDock(_bandText, Dock.Left);
             var weak = new TextBlock { Text = "schwach", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) };
             var strong = new TextBlock { Text = "stark", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
@@ -148,6 +152,14 @@ namespace PCBMiniFactory.Wpf
                 hidden.Add(nameof(LaserMaterialTestSettings.OffsetX));
                 hidden.Add(nameof(LaserMaterialTestSettings.OffsetY));
             }
+            bool focus = _settings.Kind == MaterialTestKind.Focus;
+            if (focus)
+                hidden.AddRange(new[] { nameof(LaserMaterialTestSettings.SpeedCount), nameof(LaserMaterialTestSettings.SpeedMin), nameof(LaserMaterialTestSettings.SpeedMax),
+                    nameof(LaserMaterialTestSettings.CellSize), nameof(LaserMaterialTestSettings.Gap) });
+            if (focus && _material != null)
+                hidden.AddRange(new[] { nameof(LaserMaterialTestSettings.LineFeed), nameof(LaserMaterialTestSettings.LinePower),
+                    nameof(LaserMaterialTestSettings.LabelFeed), nameof(LaserMaterialTestSettings.LabelPower) });
+            _bandRow.Visibility = focus ? Visibility.Collapsed : Visibility.Visible;
             // Das Energieband steht als Regler unter der Vorschau.
             hidden.Add(nameof(LaserMaterialTestSettings.EnergyMin));
             hidden.Add(nameof(LaserMaterialTestSettings.EnergyMax));
@@ -186,7 +198,9 @@ namespace PCBMiniFactory.Wpf
             _gcode = null;
             try
             {
-                _plan = LaserMaterialTest.Plan(_settings, _profile);
+                _plan = LaserMaterialTest.Plan(LaserMaterialTest.WithMaterial(_settings, _material), _profile);
+                if (_settings.Kind == MaterialTestKind.Focus && _place == null && _profile.LaserFocusHeight == null)
+                    throw new InvalidOperationException("Als Datei geht der Fokustest nur mit „Fokushöhe über Unterlage“ im Maschinenprofil, sonst bliebe der Laser für alle Linien gleich hoch. In der SVG-App geht er ohne, mit „Laser starten“.");
                 _gcode = _plan.BuildGCode(_profile);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
@@ -201,6 +215,16 @@ namespace PCBMiniFactory.Wpf
             Draw();
             var b = _plan.Bounds;
             bool cut = _settings.Kind == MaterialTestKind.Cut;
+            if (_settings.Kind == MaterialTestKind.Focus)
+            {
+                double now = _profile.LaserFocusCorrection;
+                _info.Text = _plan.Cells.Count + " Linien · " + (b.MaxX - b.MinX).ToString("0.#", De) + " × " + (b.MaxY - b.MinY).ToString("0.#", De) + " mm · etwa " + Duration(_gcode.Statistics.EstimatedSeconds) + "\n"
+                    + (_material == null ? "" : "Aus dem Material „" + _material.Name + "“, Gravieren: " + _plan.Cells[0].Feed + " mm/min, " + _plan.Cells[0].Power.ToString("0.#", De) + " %. Ein anderes lässt sich unter „Motiv und Lage“ wählen.\n")
+                    + "Oben steht der Laser am höchsten, 0 ist die jetzige Fokushöhe. Am schärfsten ist die schmalste, dunkelste Linie. Liegt sie nicht bei 0, ihren Wert im Maschinenprofil als „Fokus-Korrektur“ eintragen"
+                    + (now == 0 ? "." : ", zur jetzigen Korrektur " + now.ToString("0.##", De) + " mm dazugezählt.")
+                    + (_settings.FocusMin < 0 ? " Der Kopf fährt bis " + (-_plan.Cells.Min(c => c.FocusOffset)).ToString("0.##", De) + " mm tiefer als sonst: Klemmen dürfen nicht im Weg sein." : "");
+                return;
+            }
             int active = _plan.Cells.Count(c => c.Enabled);
             _info.Text = (active == _plan.Cells.Count ? active + " Felder" : active + " von " + _plan.Cells.Count + " Feldern") + " · " + (b.MaxX - b.MinX).ToString("0.#", De) + " × " + (b.MaxY - b.MinY).ToString("0.#", De) + " mm"
                 + (_place != null ? "" : " · X " + Mm(b.MinX) + " … " + Mm(b.MaxX) + ", Y " + Mm(b.MinY) + " … " + Mm(b.MaxY))
@@ -220,7 +244,8 @@ namespace PCBMiniFactory.Wpf
         private void Draw()
         {
             var b = _plan.Bounds;
-            double margin = Math.Max(2, _settings.CellSize * 0.3);
+            bool focus = _settings.Kind == MaterialTestKind.Focus;
+            double margin = focus ? 2 : Math.Max(2, _settings.CellSize * 0.3);
             double scale = 10;
             _canvas.Width = (b.MaxX - b.MinX + 2 * margin) * scale;
             _canvas.Height = (b.MaxY - b.MinY + 2 * margin) * scale;
@@ -231,6 +256,18 @@ namespace PCBMiniFactory.Wpf
             {
                 var tl = Map(new Point2D(cell.Bounds.MinX, cell.Bounds.MaxY));
                 double size = (cell.Bounds.MaxX - cell.Bounds.MinX) * scale;
+                if (focus)
+                {
+                    var end = Map(new Point2D(cell.Bounds.MaxX, cell.Bounds.MaxY));
+                    var line = new Line
+                    {
+                        X1 = tl.X, Y1 = tl.Y, X2 = end.X, Y2 = end.Y, StrokeThickness = 2,
+                        Stroke = new SolidColorBrush(cell.FocusOffset == 0 ? Color.FromRgb(0x5A, 0xAA, 0xFF) : Color.FromRgb(0xF0, 0x8A, 0x24)),
+                        ToolTip = "Höhe " + cell.FocusOffset.ToString("+0.##;-0.##;0", De) + " mm · " + cell.Feed + " mm/min · " + cell.Power.ToString("0.#", De) + " %",
+                    };
+                    _canvas.Children.Add(line);
+                    continue;
+                }
                 System.Windows.Shapes.Shape shape;
                 if (!cell.Enabled)
                 {
@@ -272,7 +309,7 @@ namespace PCBMiniFactory.Wpf
             }
         }
 
-        private string FileName => (_settings.Kind == MaterialTestKind.Cut ? "Materialtest_Schneiden" : "Materialtest_Gravieren") + _gcode.Extension;
+        private string FileName => LaserMaterialTest.NameOf(_settings.Kind) + _gcode.Extension;
 
         private void Place()
         {

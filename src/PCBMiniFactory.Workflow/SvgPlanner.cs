@@ -67,6 +67,9 @@ namespace PCBMiniFactory.Workflow
             return (preset.Feed, 0, preset.PlungeFeed);
         }
 
+        /// <summary>Grenzen des Höhenversatzes in mm. Nach unten knapp, damit der Kopf nicht auf das Material oder eine Klemme fährt.</summary>
+        public const double MinFocusOffset = -5, MaxFocusOffset = 20;
+
         /// <summary>Durchgänge beim Laser: aus dem gewählten Material, sonst die eigenen.</summary>
         public static int Passes(ISvgLaserSection own, SvgSettings settings) =>
             !own.OwnValues && settings.SelectedMaterial is { } material ? material.PassesFor(own.Work) : own.Passes;
@@ -148,19 +151,23 @@ namespace PCBMiniFactory.Workflow
             if (speeds.Feed <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Vorschub muss größer als 0 sein.");
             if (section is ISvgLaserSection && !(speeds.Power > 0 && speeds.Power <= 100)) throw new ArgumentOutOfRangeException(nameof(speeds), "Die Leistung muss zwischen 0 und 100 % liegen.");
             if (section is not ISvgLaserSection && speeds.Plunge <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Eintauchvorschub muss größer als 0 sein.");
+            double offset = (section as ISvgLaserSection)?.FocusOffset ?? 0;
+            if (!(offset >= MinFocusOffset && offset <= MaxFocusOffset))
+                throw new ArgumentOutOfRangeException(nameof(section), "Der Höhenversatz muss zwischen " + MinFocusOffset + " und " + MaxFocusOffset + " mm liegen.");
             IReadOnlyList<Polyline> Hatched(IReadOnlyList<Polygon> area, double spacing, int contours, bool rest) =>
                 StepPlanner.FillArea(area, StepPlanner.SpotWidth(profile), profile.HatchAngle, spacing, contours, progress, rest);
             StepOutput Engrave(ISvgLaserSection s, IReadOnlyList<Polyline> paths)
             {
                 var all = Repeat(paths, Passes(s, settings));
-                return Laser(all, context, StepPlanner.SpotWidth(profile), speeds.Feed, speeds.Power, m => LaserJob.Run(m, all, speeds.Feed, material, profile.EngraveConstantPower));
+                return Laser(all, context, StepPlanner.SpotWidth(profile), speeds.Feed, speeds.Power, m => LaserJob.Run(m, all, speeds.Feed, material + offset, profile.EngraveConstantPower));
             }
             switch (section)
             {
                 case ISvgLaserSection { Work: SvgLaserWork.Cut } s:
                 {
                     var paths = s is SvgLaserFillSettings ? PolygonOperations.ToClosedPolylines(Fills(placed, s.Color)).ToList() : Strokes(placed, s.Color).ToList();
-                    var passes = InnerFirstPasses(paths, Passes(s, settings), s.FocusThrough ? material : s.Thickness, material);
+                    var passes = InnerFirstPasses(paths, Passes(s, settings), s.FocusThrough ? material : s.Thickness, material)
+                        .Select(p => p with { MaterialHeight = Math.Round(p.MaterialHeight + offset, 4) }).ToList();
                     return Laser(passes.SelectMany(p => p.Paths).ToList(), context, StepPlanner.SpotWidth(profile), speeds.Feed, speeds.Power,
                         m => LaserJob.Run(m, passes, speeds.Feed, profile.CutConstantPower));
                 }

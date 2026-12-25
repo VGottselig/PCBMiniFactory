@@ -39,6 +39,9 @@ Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben ge
   hinterlegt (**Materialien …**). Mit „Kein Material“ gelten die eigenen Werte im Schritt. Fräser haben eigene Vorlagen.
 - **Materialtest …** leert die Zeichnung und legt die Testmatrix hinein. Danach ist sie eine Zeichnung wie jede andere: Jedes Feld ist
   ein Objekt mit eigenen Werten im ersten Laserschritt und lässt sich einzeln ändern oder abschalten.
+- **Fokustest** (Materialtest, Art „Fokus“): Linien im Abstand von 1 mm, jede mit dem Laser auf einer anderen Höhe, vorgegeben −3 bis +3 mm
+  in Schritten von 0,25 mm. Vorschub und Leistung kommen vom gewählten Material (Gravieren), ohne Material gelten eigene Werte. Der Wert der schärfsten Linie gehört als „Fokus-Korrektur“ ins Maschinenprofil. Ohne „Fokushöhe über Unterlage“
+  im Profil wirkt er nur mit „Laser starten“. Dahinter steckt der **Höhenversatz**, den jedes Objekt unter „Benutzerdefiniert“ haben kann.
 - Einstellungen liegen in `svg.json`. Die Form mit zwei Laserschritten wird beim ersten Start übernommen,
   die alte Datei bleibt als `svg.vor-laserschritt.json` liegen. Ebenso werden Laservorlagen zu Materialien (`svg.vor-materialien.json`),
   und die Bereiche „Flächen“ und „Konturen“ gehen auf die Objekte der zuerst geöffneten Zeichnung über (`svg.vor-objekten.json`).

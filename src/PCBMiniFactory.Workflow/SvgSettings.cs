@@ -133,6 +133,10 @@ namespace PCBMiniFactory.Workflow
 
         [DisplayName("Leistung (%)")]
         public double Power { get; set; } = 100;
+
+        [DisplayName("Höhenversatz (mm)")]
+        [Description("Der Laser steht um so viel höher (+) oder tiefer (-) als scharf auf der Oberfläche. 0: scharf. Wirkt nur mit Fokushöhe im Maschinenprofil oder beim Start aus der App („Laser starten“).")]
+        public double FocusOffset { get; set; }
     }
 
     /// <summary>Linien, geschlossen oder offen: gravieren (geschlossene wahlweise schraffiert) oder schneiden.</summary>
@@ -194,6 +198,10 @@ namespace PCBMiniFactory.Workflow
 
         [DisplayName("Leistung (%)")]
         public double Power { get; set; } = 100;
+
+        [DisplayName("Höhenversatz (mm)")]
+        [Description("Der Laser steht um so viel höher (+) oder tiefer (-) als scharf auf der Oberfläche. 0: scharf. Wirkt nur mit Fokushöhe im Maschinenprofil oder beim Start aus der App („Laser starten“).")]
+        public double FocusOffset { get; set; }
     }
 
     /// <summary>Mit dem Fräser auf der Linie gravieren.</summary>
@@ -344,6 +352,9 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>Der Fokus wandert über die ganze Materialstärke statt über <see cref="Thickness"/>.</summary>
         bool FocusThrough { get; set; }
+
+        /// <summary>Wie viel höher (+) oder tiefer (-) der Laser steht als scharf auf der Oberfläche, in mm.</summary>
+        double FocusOffset { get; set; }
 
         /// <summary>Vorschub, Leistung und Durchgänge von hier, auch wenn ein Material gewählt ist.</summary>
         bool OwnValues { get; set; }

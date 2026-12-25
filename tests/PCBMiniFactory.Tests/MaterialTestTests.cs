@@ -72,6 +72,81 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void Focus_EveryLineAtItsOwnHeight_AlsoAsObjectsAndWhenStartedFromTheApp()
+        {
+            var s = new LaserMaterialTestSettings { Kind = MaterialTestKind.Focus, FocusMin = -1, FocusMax = 1.5, FocusStep = 0.5, LineSpacing = 1, LineLength = 20, MaterialHeight = 3, LinePower = 35 };
+            var heights = new[] { 1.5, 1, 0.5, 0, -0.5, -1 };
+
+            var plan = LaserMaterialTest.Plan(s, Snapmaker with { LaserFocusHeight = 40 });
+            Assert.Equal(heights, plan.Cells.Select(c => c.FocusOffset));
+            // Oben die höchste Stellung, je 1 mm Abstand.
+            Assert.All(plan.Cells.Zip(plan.Cells.Skip(1)), p => Assert.Equal(1, p.First.Bounds.MinY - p.Second.Bounds.MinY, 6));
+            Assert.Equal((0.0, 0.0), (Math.Round(plan.Bounds.MinX, 6), Math.Round(plan.Bounds.MinY, 6)));
+
+            var (drawing, objects) = LaserMaterialTest.ToDrawing(s, Snapmaker with { LaserFocusHeight = 40 });
+            var settings = new SvgSettings();
+            settings.Placement.MaterialHeight = 3;
+            var step = SvgStep.Create(SvgOperation.Laser);
+            SvgObjects.Store(step, objects);
+            double[] Heights(MachineProfile profile)
+            {
+                var outputs = SvgPlanner.Plan(SvgPlanner.Place(drawing, settings.Placement), step, settings, profile, source: drawing);
+                // Das erste ist die Beschriftung, sie liegt im Fokus.
+                Assert.Equal(1 + heights.Length, outputs.Count);
+                return outputs.Select(o => Assert.Single(o.Output.Simulate(profile).Where(m => m.LaserOn).Select(m => Math.Round(m.Z, 3)).Distinct())).ToArray();
+            }
+            Assert.Equal(heights.Prepend(0).Select(h => 43 + h), Heights(Snapmaker with { LaserFocusHeight = 40 }));
+
+            // Aus der App gestartet steht der Kopf schon im Fokus; Z zählt ab dort, und jeder Teil endet wieder bei 0.
+            var direct = Snapmaker.ForDirectStart(3);
+            Assert.Equal(heights.Prepend(0), Heights(direct));
+            var file = StepOutput.BuildGCode(SvgPlanner.Plan(drawing, step, settings, direct).Select(o => o.Output).ToList(), direct);
+            Assert.Equal((-1.0, 1.5), (file.Statistics.MinZ, file.Statistics.MaxZ));
+            var z = file.Lines.Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^G[01] .*Z")).ToList();
+            Assert.EndsWith("Z0", z.Last().Split(' ').Single(w => w.StartsWith("Z")));
+        }
+
+        [Fact]
+        public void Focus_TakesFeedAndPowerFromTheMaterial_AndFollowsItLater()
+        {
+            var profile = Snapmaker with { LaserFocusHeight = 40 };
+            var settings = new SvgSettings();
+            var material = settings.Materials.First();
+            settings.Placement.Material = material.Name;
+            (material.EngraveFeed, material.EngravePower) = (1234, 56);
+            var test = new LaserMaterialTestSettings { Kind = MaterialTestKind.Focus, LineFeed = 900, LinePower = 20, LabelFeed = 800, LabelPower = 10 };
+
+            var (drawing, objects) = LaserMaterialTest.ToDrawing(test, profile, material);
+            var step = SvgStep.Create(SvgOperation.Laser);
+            SvgObjects.Store(step, objects);
+            var values = SvgPlanner.Plan(drawing, step, settings, profile).Select(o => (ISvgLaserSection)o.Settings).ToList();
+            Assert.Equal(25, values.Select(v => v.FocusOffset).Distinct().Count());
+            Assert.All(values, v => Assert.Equal((1234, 56.0), (v.Feed, v.Power)));
+            Assert.Equal((900, 20.0), (test.LineFeed, test.LinePower));
+
+            material.EngravePower = 30;
+            Assert.All(SvgPlanner.Plan(drawing, step, settings, profile), o => Assert.Equal(30, ((ISvgLaserSection)o.Settings).Power));
+
+            // Ohne Material die eingetragenen Werte.
+            var own = LaserMaterialTest.ToDrawing(test, profile).Objects;
+            Assert.Equal((800, 10.0, 900, 20.0), (own[0].Lines.Feed, own[0].Lines.Power, own[1].Lines.Feed, own[1].Lines.Power));
+        }
+
+        [Fact]
+        public void Focus_ZeroHasALine_AndUnsafeOrUselessSettingsAreRefused()
+        {
+            var profile = Snapmaker with { LaserFocusHeight = 40 };
+            LaserMaterialTestSettings S(double min, double max, double step) => new LaserMaterialTestSettings { Kind = MaterialTestKind.Focus, FocusMin = min, FocusMax = max, FocusStep = step };
+
+            Assert.Equal(new[] { 0.9, 0.6, 0.3, 0, -0.3, -0.6, -0.9 }, LaserMaterialTest.Plan(S(-1, 1, 0.3), profile).Cells.Select(c => c.FocusOffset));
+            Assert.Equal(25, LaserMaterialTest.Plan(new LaserMaterialTestStore { Kind = MaterialTestKind.Focus }.Active, profile).Cells.Count);
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(S(-6, 1, 0.5), profile));
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(S(1, 1, 0.5), profile));
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(S(-1, 1, 0), profile));
+            Assert.Throws<ArgumentException>(() => LaserMaterialTest.Plan(S(-1, 1, 0.5), profile with { LaserFocusHeight = null, SnapmakerUrl = "" }));
+        }
+
+        [Fact]
         public void Engrave_GCode_HasOwnFeedAndPowerPerCell()
         {
             var s = new LaserMaterialTestSettings { SpeedCount = 2, SpeedMin = 600, SpeedMax = 1200, PowerCount = 2, PowerMin = 50, PowerMax = 100, CellSize = 2, FillInterval = 1, Labels = false };

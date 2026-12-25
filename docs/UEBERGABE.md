@@ -13,7 +13,7 @@ Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehe
    Pfade zu zuletzt geöffneten Dateien passen nur, wenn die Dateien dort am selben Ort liegen.
    Ohne Kopie: in der App das Profil „Snapmaker A350T“ wählen und unter „Snapmaker direkt“ Adresse und Token eintragen
    (beides in `Snapmaker-A350T.md`).
-5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (384 Tests grün).
+5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (387 Tests grün).
 6. SVG-App: `src\PCBMiniFactorySvg\bin\Debug\net10.0-windows\PCBMiniFactorySvg.exe`, Platinen-App: `PCBMiniFactoryGUI` entsprechend.
 
 Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die persönliche `%USERPROFILE%\.claude\CLAUDE.md`
@@ -48,6 +48,7 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Auswahl je SVG in `<Name>.svg.pcbmini.json` daneben (`SvgObjectFile.cs`, Schritte über `SvgStep.Id`), „Auf Standard zurücksetzen“ | gebaut und mit Tests geprüft, in der App angesehen |
 | Material mit Laserwerten (Vorschub, Leistung, Durchgänge) statt Laservorlagen (`SvgMaterial.cs`, `MaterialWindow.cs`), Übernahme der alten Vorlagen | gebaut und mit Tests geprüft, in der App angesehen |
 | Materialtest in der Zeichnung der SVG-App (Foto, Messen, Laserstart; `LaserMaterialTest.ToDrawing`), jedes Feld ein gewöhnliches Objekt | gebaut, in der App angesehen; am Gerät **nicht geprüft** |
+| Fokustest: Linien auf verschiedenen Höhen (`MaterialTestKind.Focus`, `FocusOffset` je Objekt, −5 … +20 mm), Vorschub und Leistung aus dem Material | gebaut und mit Tests geprüft, in der App angesehen; am Gerät **nicht geprüft** |
 | „CNC starten …“ für Bohren und Fräsen, mit Luftlauf (beide Apps, `CncStart.cs`, `CncStarter.cs`) | gebaut und mit Tests geprüft, Dialog angesehen; am Gerät **nicht geprüft** |
 | Bohren: ein Schritt je Bohrer | mit der ESP32-Platine in der App angesehen; damit gebohrt noch **nicht** |
 | „Bettfoto“ in der Platinen-App | aufgenommen und angezeigt (23.12.); Detailfoto und Messen dort nur bis zum Zielen |

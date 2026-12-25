@@ -18,6 +18,9 @@ namespace PCBMiniFactory.Workflow
 
         [Description("Schneiden: Vorschub × Durchgänge, volle Leistung, Umrisse")]
         Cut,
+
+        [Description("Fokus: Linien, jede mit dem Laser auf einer anderen Höhe")]
+        Focus,
     }
 
     /// <summary>Einstellungen für einen Lasertest; werden dauerhaft gespeichert.</summary>
@@ -25,6 +28,36 @@ namespace PCBMiniFactory.Workflow
     {
         [DisplayName("Art")]
         public MaterialTestKind Kind { get; set; } = MaterialTestKind.Engrave;
+
+        [DisplayName("Höhe von (mm)")]
+        [Description("Abstand zur eingestellten Fokushöhe: − ist näher am Material, + weiter weg, 0 wie jetzt. Nicht unter −5.")]
+        [ShowWhen(nameof(Kind), MaterialTestKind.Focus)]
+        public double FocusMin { get; set; } = -3;
+
+        [DisplayName("Höhe bis (mm)")]
+        [ShowWhen(nameof(Kind), MaterialTestKind.Focus)]
+        public double FocusMax { get; set; } = 3;
+
+        [DisplayName("Höhenschritt je Linie (mm)")]
+        [ShowWhen(nameof(Kind), MaterialTestKind.Focus)]
+        public double FocusStep { get; set; } = 0.25;
+
+        [DisplayName("Abstand der Linien (mm)")]
+        [ShowWhen(nameof(Kind), MaterialTestKind.Focus)]
+        public double LineSpacing { get; set; } = 1;
+
+        [DisplayName("Länge der Linien (mm)")]
+        [ShowWhen(nameof(Kind), MaterialTestKind.Focus)]
+        public double LineLength { get; set; } = 20;
+
+        [DisplayName("Vorschub der Linien (mm/min)")]
+        [ShowWhen(nameof(Kind), MaterialTestKind.Focus)]
+        public int LineFeed { get; set; } = 1500;
+
+        [DisplayName("Leistung der Linien (%)")]
+        [Description("Eher wenig: Dann sieht man am besten, welche Linie am schmalsten und dunkelsten ist.")]
+        [ShowWhen(nameof(Kind), MaterialTestKind.Focus)]
+        public double LinePower { get; set; } = 40;
 
         [DisplayName("Zeilen: Anzahl Vorschübe")]
         [Description("Eine Zeile je Vorschub, oben der kleinste.")]
@@ -136,7 +169,7 @@ namespace PCBMiniFactory.Workflow
     }
 
     /// <summary>
-    /// Gespeicherte Einstellungen des Materialtests: je Art (Gravieren, Schneiden) eigene Werte, dazu die zuletzt gewählte Art.
+    /// Gespeicherte Einstellungen des Materialtests: je Art (Gravieren, Schneiden, Fokus) eigene Werte, dazu die zuletzt gewählte Art.
     /// </summary>
     public sealed class LaserMaterialTestStore
     {
@@ -146,8 +179,10 @@ namespace PCBMiniFactory.Workflow
 
         public LaserMaterialTestSettings Cut { get; set; } = new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, SpeedMin = 100, SpeedMax = 500 };
 
+        public LaserMaterialTestSettings Focus { get; set; } = new LaserMaterialTestSettings { Kind = MaterialTestKind.Focus };
+
         [JsonIgnore]
-        public LaserMaterialTestSettings Active => Kind == MaterialTestKind.Cut ? Cut : Engrave;
+        public LaserMaterialTestSettings Active => Kind switch { MaterialTestKind.Cut => Cut, MaterialTestKind.Focus => Focus, _ => Engrave };
 
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
@@ -184,6 +219,8 @@ namespace PCBMiniFactory.Workflow
                 var old = JsonSerializer.Deserialize<LaserMaterialTestSettings>(json, JsonOptions) ?? new LaserMaterialTestSettings();
                 store = new LaserMaterialTestStore { Kind = old.Kind, Engrave = old.Clone(), Cut = old.Clone() };
             }
+            store.Focus ??= new LaserMaterialTestStore().Focus;
+            store.Focus.Kind = MaterialTestKind.Focus;
             store.Engrave.Kind = MaterialTestKind.Engrave;
             store.Cut.Kind = MaterialTestKind.Cut;
             return store;
@@ -205,7 +242,8 @@ namespace PCBMiniFactory.Workflow
     /// <summary>Ein Feld der Testmatrix.</summary>
     /// <param name="Energy">Lage im Energieband der Matrix: 0 = schwächstes Feld, 100 = stärkstes.</param>
     /// <param name="Enabled">Liegt im eingestellten Energieband und wird gelasert.</param>
-    public sealed record MaterialTestCell(int Row, int Column, int Feed, double Power, int Passes, Bounds2D Bounds, double Energy = 0, bool Enabled = true);
+    /// <param name="FocusOffset">Beim Fokustest die Höhe über (+) oder unter (-) dem Fokus; das Feld ist dann eine waagerechte Linie.</param>
+    public sealed record MaterialTestCell(int Row, int Column, int Feed, double Power, int Passes, Bounds2D Bounds, double Energy = 0, bool Enabled = true, double FocusOffset = 0);
 
     /// <summary>Ergebnis: die Felder und die Jobs in Fahrreihenfolge (erst Beschriftung, dann die Felder).</summary>
     public sealed record MaterialTestPlan(IReadOnlyList<MaterialTestCell> Cells, IReadOnlyList<StepOutput> Outputs, IReadOnlyList<Polyline> Labels, Bounds2D Bounds)
@@ -216,6 +254,7 @@ namespace PCBMiniFactory.Workflow
     /// <summary>
     /// Lasertest als Matrix. Gravieren: Zeilen Vorschub, Spalten Leistung, gefüllte Quadrate. Schneiden: Zeilen
     /// Vorschub, Spalten Durchgänge, Umrisse mit 100 % Leistung. Jedes Feld ist ein eigener Job mit eigener Leistung.
+    /// Fokus: gleiche Linien untereinander, jede mit dem Laser auf einer anderen Höhe.
     /// </summary>
     public static class LaserMaterialTest
     {
@@ -224,6 +263,12 @@ namespace PCBMiniFactory.Workflow
         public static MaterialTestPlan Plan(LaserMaterialTestSettings s, MachineProfile profile)
         {
             if (s == null) throw new ArgumentNullException(nameof(s));
+            if (s.Labels)
+            {
+                Check(s.LabelHeight > 0, "Die Ziffernhöhe muss größer als 0 sein.");
+                Check(s.LabelFeed > 0 && s.LabelPower > 0 && s.LabelPower <= 100, "Vorschub und Leistung der Beschriftung prüfen.");
+            }
+            if (s.Kind == MaterialTestKind.Focus) return PlanFocus(s, profile ?? MachineProfile.Default);
             bool cut = s.Kind == MaterialTestKind.Cut;
             Check(s.SpeedCount >= 1 && s.SpeedCount <= MaxCount, "Die Anzahl der Vorschübe muss zwischen 1 und " + MaxCount + " liegen.");
             Check(s.SpeedMin > 0 && s.SpeedMax >= s.SpeedMin, "Der Vorschub muss größer als 0 sein, und max. mindestens so groß wie min.");
@@ -244,11 +289,6 @@ namespace PCBMiniFactory.Workflow
                 columns = s.PowerCount;
             }
             Check(s.EnergyMin >= 0 && s.EnergyMax <= 100 && s.EnergyMin <= s.EnergyMax, "Das Energieband muss zwischen 0 und 100 % liegen, „bis“ mindestens so groß wie „von“.");
-            if (s.Labels)
-            {
-                Check(s.LabelHeight > 0, "Die Ziffernhöhe muss größer als 0 sein.");
-                Check(s.LabelFeed > 0 && s.LabelPower > 0 && s.LabelPower <= 100, "Vorschub und Leistung der Beschriftung prüfen.");
-            }
 
             var feeds = Enumerable.Range(0, s.SpeedCount).Select(i => (int)Math.Round(Lerp(s.SpeedMin, s.SpeedMax, i, s.SpeedCount))).ToList();
             var powers = Enumerable.Range(0, columns).Select(i => cut ? 100 : Math.Round(Lerp(s.PowerMin, s.PowerMax, i, columns), MidpointRounding.AwayFromZero)).ToList();
@@ -332,6 +372,60 @@ namespace PCBMiniFactory.Workflow
                 }
             }
 
+            return Finish(cells, outputs, labels);
+        }
+
+        /// <summary>
+        /// Waagerechte Linien untereinander, die höchste Stellung oben. Beschriftet sind 0 und von dort aus so viele, wie Platz haben;
+        /// sie sind links länger, damit die Zahl eindeutig zu ihrer Linie gehört.
+        /// </summary>
+        private static MaterialTestPlan PlanFocus(LaserMaterialTestSettings s, MachineProfile profile)
+        {
+            const int maxLines = 100;
+            Check(profile.CanMoveLaserFocus(), "Dieses Maschinenprofil kann die Höhe des Lasers nicht verstellen: „Fokushöhe über Unterlage“ eintragen oder direkt mit dem Snapmaker verbinden.");
+            Check(s.FocusMin >= SvgPlanner.MinFocusOffset && s.FocusMax <= SvgPlanner.MaxFocusOffset && s.FocusMax > s.FocusMin,
+                "Die Höhe muss zwischen " + SvgPlanner.MinFocusOffset + " und " + SvgPlanner.MaxFocusOffset + " mm liegen, und „bis“ größer sein als „von“.");
+            Check(s.FocusStep >= 0.01, "Der Höhenschritt muss mindestens 0,01 mm sein.");
+            // Von 0 aus gezählt, damit die bisherige Fokushöhe immer eine eigene Linie hat, wenn sie im Bereich liegt.
+            int first = (int)Math.Ceiling(s.FocusMin / s.FocusStep - 1e-6), last = (int)Math.Floor(s.FocusMax / s.FocusStep + 1e-6);
+            int count = last - first + 1;
+            Check(count >= 2 && count <= maxLines, "Es müssen 2 bis " + maxLines + " Linien sein, eingestellt sind " + Math.Max(0, count) + ". Höhenschritt anpassen.");
+            Check(s.LineSpacing > 0 && s.LineLength > 0, "Abstand und Länge der Linien müssen größer als 0 sein.");
+            Check(s.LineFeed > 0 && s.LinePower > 0 && s.LinePower <= 100, "Vorschub und Leistung der Linien prüfen.");
+
+            double h = s.LabelHeight, tick = s.Labels ? h * 0.8 : 0;
+            int every = Math.Max(1, (int)Math.Ceiling(h * 1.4 / s.LineSpacing - 1e-9));
+            // Liegt 0 nicht im Bereich, zählt die Beschriftung ab der obersten Linie.
+            int anchor = first <= 0 && last >= 0 ? 0 : last;
+            bool Labelled(int i) => s.Labels && (i - anchor) % every == 0;
+            string Text(int i) => Math.Round(i * s.FocusStep, 2).ToString("0.##", CultureInfo.InvariantCulture);
+            var steps = Enumerable.Range(first, count).Reverse().ToList();
+            double labelWidth = s.Labels ? steps.Where(Labelled).Max(i => StrokeDigits.Width(Text(i), h)) + h * 0.6 : 0;
+            double left = s.OffsetX + labelWidth + tick, bottom = s.OffsetY + (Labelled(first) ? h / 2 : 0);
+
+            var cells = new List<MaterialTestCell>();
+            var labels = new List<Polyline>();
+            foreach (int i in steps)
+            {
+                double y = bottom + (i - first) * s.LineSpacing;
+                cells.Add(new MaterialTestCell(cells.Count, 0, s.LineFeed, s.LinePower, 1, new Bounds2D(Labelled(i) ? left - tick : left, y, left + s.LineLength, y),
+                    FocusOffset: Math.Round(i * s.FocusStep, 4)));
+                if (Labelled(i)) labels.AddRange(StrokeDigits.Render(Text(i), s.OffsetX + labelWidth - h * 0.6 - StrokeDigits.Width(Text(i), h), y - h / 2, h));
+            }
+
+            var context = cells.Select(c => Line(c.Bounds)).ToList();
+            var outputs = new List<StepOutput>();
+            void Add(IReadOnlyList<Polyline> paths, int feed, double power, double height) =>
+                outputs.Add(SvgPlanner.Laser(paths, context, 0.1, feed, power, m => LaserJob.Run(m, paths, feed, s.MaterialHeight + height, profile.EngraveConstantPower)));
+            if (labels.Count > 0) Add(labels.ToList(), s.LabelFeed, s.LabelPower, 0);
+            foreach (var cell in cells) Add(new[] { Line(cell.Bounds) }, cell.Feed, cell.Power, cell.FocusOffset);
+            return Finish(cells, outputs, labels);
+        }
+
+        private static Polyline Line(Bounds2D b) => new Polyline(new List<Point2D> { new Point2D(b.MinX, b.MinY), new Point2D(b.MaxX, b.MinY) });
+
+        private static MaterialTestPlan Finish(List<MaterialTestCell> cells, List<StepOutput> outputs, List<Polyline> labels)
+        {
             var bounds = Bounds2D.Empty;
             foreach (var c in cells) bounds = bounds.Include(c.Bounds);
             foreach (var p in labels.SelectMany(l => l.Points)) bounds = bounds.Include(p);
@@ -348,16 +442,18 @@ namespace PCBMiniFactory.Workflow
         /// oder als Umriss (Schneiden). Vorschub, Leistung und Durchgänge stehen je Objekt dabei, als eigene Werte für einen Laserschritt.
         /// Die Materialstärke kommt aus der Zeichnung.
         /// </summary>
-        public static (VectorDrawing Drawing, IReadOnlyList<SvgObjectSetting> Objects) ToDrawing(LaserMaterialTestSettings settings, MachineProfile profile)
+        /// <param name="material">Das gewählte Material; daraus nimmt der Fokustest Vorschub und Leistung, auch wenn sie sich später ändern.</param>
+        public static (VectorDrawing Drawing, IReadOnlyList<SvgObjectSetting> Objects) ToDrawing(LaserMaterialTestSettings settings, MachineProfile profile, SvgMaterial material = null)
         {
+            settings = WithMaterial(settings, material);
             var plan = PlanWith(settings, profile, 0, 0, settings.MaterialHeight);
-            bool cut = settings.Kind == MaterialTestKind.Cut;
+            bool cut = settings.Kind == MaterialTestKind.Cut, focus = settings.Kind == MaterialTestKind.Focus;
             var paths = new List<DrawingPath>();
             var objects = new List<SvgObjectSetting>();
             void Add(DrawingPath path, ISvgLaserSection values)
             {
                 var o = SvgObjectSetting.Default(path);
-                values.OwnValues = true;
+                values.OwnValues = !(focus && material != null);
                 (o.Work, o.Fill, o.Lines) = (SvgObjectWork.Custom, values as SvgLaserFillSettings, values as SvgLaserLineSettings);
                 paths.Add(path);
                 objects.Add(o);
@@ -366,11 +462,31 @@ namespace PCBMiniFactory.Workflow
                 Add(new DrawingPath(false, LabelColor, plan.Labels), new SvgLaserLineSettings { Work = SvgLaserWork.Engrave, HatchRest = false, Feed = settings.LabelFeed, Power = settings.LabelPower });
             double spacing = Math.Round(settings.FillInterval / StepPlanner.SpotWidth(profile ?? MachineProfile.Default) * 100, 1);
             foreach (var cell in plan.Cells.Where(c => c.Enabled))
-                Add(new DrawingPath(!cut, CellColor, new[] { Square(cell.Bounds) }), cut
+                if (focus) Add(new DrawingPath(false, CellColor, new[] { Line(cell.Bounds) }),
+                    new SvgLaserLineSettings { Work = SvgLaserWork.Engrave, HatchRest = false, Feed = cell.Feed, Power = cell.Power, FocusOffset = cell.FocusOffset });
+                else Add(new DrawingPath(!cut, CellColor, new[] { Square(cell.Bounds) }), cut
                     ? new SvgLaserLineSettings { Work = SvgLaserWork.Cut, Feed = cell.Feed, Power = 100, Passes = cell.Passes, FocusThrough = true }
                     : new SvgLaserFillSettings { Feed = cell.Feed, Power = cell.Power, HatchSpacing = spacing });
-            return (new VectorDrawing(cut ? "Materialtest_Schneiden" : "Materialtest_Gravieren", paths), objects);
+            return (new VectorDrawing(NameOf(settings.Kind), paths), objects);
         }
+
+        /// <summary>Beim Fokustest gelten für Linien und Ziffern die Werte zum Gravieren aus dem Material. Die eingetragenen bleiben unberührt.</summary>
+        public static LaserMaterialTestSettings WithMaterial(LaserMaterialTestSettings settings, SvgMaterial material)
+        {
+            if (settings.Kind != MaterialTestKind.Focus || material == null) return settings;
+            var s = settings.Clone();
+            var (feed, power) = (material.For(SvgLaserWork.Engrave).Feed, material.For(SvgLaserWork.Engrave).Power);
+            (s.LineFeed, s.LinePower, s.LabelFeed, s.LabelPower) = (feed, power, feed, power);
+            return s;
+        }
+
+        /// <summary>Name der Zeichnung und der Datei.</summary>
+        public static string NameOf(MaterialTestKind kind) => kind switch
+        {
+            MaterialTestKind.Cut => "Materialtest_Schneiden",
+            MaterialTestKind.Focus => "Fokustest",
+            _ => "Materialtest_Gravieren",
+        };
 
         private static MaterialTestPlan PlanWith(LaserMaterialTestSettings settings, MachineProfile profile, double x, double y, double material)
         {

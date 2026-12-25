@@ -218,7 +218,10 @@ namespace PCBMiniFactorySvg
                 if (!ConfirmDiscard()) return false;
                 ShowMaterialTest(test);
                 return true;
-            }) { Owner = this }.ShowDialog();
+            }, material: TestMaterial()) { Owner = this }.ShowDialog();
+
+        /// <summary>Das gewählte Material, oder null ohne Auswahl oder wenn es das nicht mehr gibt.</summary>
+        private SvgMaterial TestMaterial() => _settings.Materials.FirstOrDefault(m => m.Name == _settings.Placement.Material);
 
         /// <summary>
         /// Leert die Zeichnung und legt den Materialtest hinein, an die eingestellte Lage. Er ist danach eine Zeichnung wie jede andere:
@@ -226,7 +229,7 @@ namespace PCBMiniFactorySvg
         /// </summary>
         private void ShowMaterialTest(LaserMaterialTestSettings test)
         {
-            var (drawing, objects) = LaserMaterialTest.ToDrawing(test, Profile);
+            var (drawing, objects) = LaserMaterialTest.ToDrawing(test, Profile, TestMaterial());
             var step = _settings.Steps.FirstOrDefault(s => s.Operation == SvgOperation.Laser);
             // Noch nicht übernommene Werte aus einer früheren Datei gehören zur bisherigen Zeichnung.
             BindObjects();
@@ -822,7 +825,7 @@ namespace PCBMiniFactorySvg
                 SvgLaserFillSettings or SvgLaserLineSettings { HatchRest: true } => "füllen",
                 _ => "nachfahren",
             };
-            return how + " · " + s.Feed + " mm/min · " + s.Power.ToString("0.#", De) + " %" + (s.Passes > 1 ? " · " + s.Passes + "×" : "");
+            return (s.FocusOffset == 0 ? "" : "Höhe " + s.FocusOffset.ToString("+0.##;-0.##", De) + " · ") + how + " · " + s.Feed + " mm/min · " + s.Power.ToString("0.#", De) + " %" + (s.Passes > 1 ? " · " + s.Passes + "×" : "");
         }
 
         /// <summary>Nur anbieten, was die Maschine kann und was mit diesem Material etwas bewirkt.</summary>
@@ -835,6 +838,7 @@ namespace PCBMiniFactorySvg
                 nameof(ISvgLaserSection.OwnValues) => !material,
                 nameof(ISvgLaserSection.Feed) or nameof(ISvgLaserSection.Power) or nameof(ISvgLaserSection.Passes) => material && !s.OwnValues,
                 nameof(ISvgLaserSection.Thickness) or nameof(ISvgLaserSection.FocusThrough) => !Profile.CanMoveLaserFocus() || SvgPlanner.Passes(s, _settings) <= 1,
+                nameof(ISvgLaserSection.FocusOffset) => !Profile.CanMoveLaserFocus(),
                 _ => false,
             };
         }
@@ -936,6 +940,8 @@ namespace PCBMiniFactorySvg
             string text = item.GCode.Lines.Count.ToString("N0", De) + " Zeilen · " + Duration(s.EstimatedSeconds) + "\n"
                 + "X " + s.MinX.ToString("0.0", De) + " … " + s.MaxX.ToString("0.0", De)
                 + " · Y " + s.MinY.ToString("0.0", De) + " … " + s.MaxY.ToString("0.0", De) + " mm";
+            if (Profile.LaserFocusHeight == null && item.Outputs.Any(o => o.Settings is ISvgLaserSection { FocusOffset: not 0 }))
+                text += "\nVerschiedene Höhen wirken nur mit „Laser starten“, nicht beim Speichern oder Senden.";
             const int max = 6;
             var groups = item.Outputs.Where(o => o.Settings is ISvgLaserSection).ToList();
             foreach (var group in groups.Take(groups.Count > max ? max - 1 : max))
@@ -943,7 +949,8 @@ namespace PCBMiniFactorySvg
                 var section = (ISvgLaserSection)group.Settings;
                 int count = group.Objects.Count;
                 text += "\n" + StepItem.NameOf(section) + " (" + count + (count == 1 ? " Objekt): " : " Objekte): ") + section.Feed + " mm/min, " + section.Power.ToString("0.#", De) + " %"
-                    + (section.Passes > 1 ? ", " + section.Passes + " Durchgänge" : "");
+                    + (section.Passes > 1 ? ", " + section.Passes + " Durchgänge" : "")
+                    + (section.FocusOffset == 0 ? "" : ", Höhe " + section.FocusOffset.ToString("+0.##;-0.##", De) + " mm");
                 double depth = section.FocusThrough ? _settings.Placement.MaterialHeight : section.Thickness;
                 if (section.Work != SvgLaserWork.Cut || section.Passes <= 1 || depth <= 0 || Profile.LaserFocusHeight == null) continue;
                 text += "\nFokus je Durchgang " + (depth / section.Passes).ToString("0.###", De) + " mm tiefer, Z " + string.Join(" → ",
