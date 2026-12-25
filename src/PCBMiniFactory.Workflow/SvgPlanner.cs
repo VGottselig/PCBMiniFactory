@@ -7,8 +7,9 @@ using System.Linq;
 
 namespace PCBMiniFactory.Workflow
 {
-    /// <summary>Werkzeugwege eines Bereichs mit den Einstellungen, aus denen sie entstanden sind.</summary>
-    public sealed record SvgSectionOutput(ISvgStepSettings Settings, StepOutput Output);
+    /// <summary>Werkzeugwege mit den Einstellungen, aus denen sie entstanden sind.</summary>
+    /// <param name="Objects">Beim Laser: Nummern der Objekte in der Zeichnung.</param>
+    public sealed record SvgSectionOutput(ISvgStepSettings Settings, StepOutput Output, IReadOnlyList<int> Objects = null);
 
     /// <summary>Berechnet für eine SVG-Grafik die Werkzeugwege einer Bearbeitung, mit Laser oder Fräser.</summary>
     public static class SvgPlanner
@@ -48,7 +49,7 @@ namespace PCBMiniFactory.Workflow
         {
             if (own is ISvgLaserSection laser)
             {
-                if (settings.SelectedMaterial is not { } material) return (laser.Feed, laser.Power, 0);
+                if (laser.OwnValues || settings.SelectedMaterial is not { } material) return (laser.Feed, laser.Power, 0);
                 var (feed, power) = material.For(laser.Work);
                 return (feed, power, 0);
             }
@@ -68,20 +69,53 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>Durchgänge beim Laser: aus dem gewählten Material, sonst die eigenen.</summary>
         public static int Passes(ISvgLaserSection own, SvgSettings settings) =>
-            settings.SelectedMaterial is { } material ? material.PassesFor(own.Work) : own.Passes;
+            !own.OwnValues && settings.SelectedMaterial is { } material ? material.PassesFor(own.Work) : own.Passes;
 
         /// <summary>
-        /// Die Werkzeugwege eines Schritts in ihrer Reihenfolge: beim Laser erst alles zum Gravieren, dann alles zum Schneiden,
-        /// damit sich kein ausgeschnittenes Teil vor dem Gravieren verschiebt; sonst erst die Flächen, dann die Konturen.
-        /// Abgeschaltete Bereiche und solche ohne passende Formen fehlen; bleibt nichts übrig, ist die Liste leer.
+        /// Die Werkzeugwege eines Schritts in ihrer Reihenfolge: beim Laser je Gruppe von Objekten mit gleichen Werten, erst alles
+        /// zum Gravieren, dann alles zum Schneiden, damit sich kein ausgeschnittenes Teil vor dem Gravieren verschiebt.
+        /// Bleibt nichts zu tun, ist die Liste leer.
         /// </summary>
         /// <param name="placed">Grafik in Maschinenkoordinaten, aus <see cref="Place"/>.</param>
         /// <param name="settings">Für die Materialstärke, das Material und die Vorlagen.</param>
         /// <param name="profile">Für die Breite des Laserpunkts.</param>
-        public static IReadOnlyList<SvgSectionOutput> Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, MachineProfile profile, IProgress<double> progress = null)
+        /// <param name="source">Dieselbe Grafik vor dem Platzieren; an ihr werden die Objekte erkannt. Ohne: <paramref name="placed"/>.</param>
+        public static IReadOnlyList<SvgSectionOutput> Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, MachineProfile profile, IProgress<double> progress = null, VectorDrawing source = null)
         {
             if (step == null) throw new ArgumentNullException(nameof(step));
-            return step.ActiveSections.OrderBy(s => s is ISvgLaserSection { Work: SvgLaserWork.Cut }).Select(s => new SvgSectionOutput(s, Plan(placed, s, settings, profile, progress))).Where(s => !s.Output.IsEmpty).ToList();
+            if (step.Operation != SvgOperation.Laser)
+                return step.Sections.Select(s => new SvgSectionOutput(s, Plan(placed, s, settings, profile, progress))).Where(s => !s.Output.IsEmpty).ToList();
+            var groups = SvgObjects.Groups(step, source ?? placed, settings);
+            var outputs = new List<SvgSectionOutput>();
+            foreach (var group in groups)
+            {
+                var output = PlanSection(Part(placed, group), group.Section, settings, profile, progress == null ? null : new PartProgress(progress, outputs.Count, groups.Count));
+                output.Origin = OriginOf(settings.Placement, placed.Bounds);
+                outputs.Add(new SvgSectionOutput(group.Section, output, group.Indices));
+            }
+            return outputs.Where(o => !o.Output.IsEmpty).ToList();
+        }
+
+        /// <summary>Nur die Objekte der Gruppe. Zum Schneiden stehen Flächen mit ihrem Rand als Linien darin.</summary>
+        private static VectorDrawing Part(VectorDrawing placed, SvgObjectGroup group)
+        {
+            var part = new VectorDrawing(placed.Name, group.Indices.Select(i => placed.Paths[i]).ToList());
+            if (group.Section.Work != SvgLaserWork.Cut || !part.Paths.Any(p => p.IsFill)) return part;
+            var edges = PolygonOperations.ToClosedPolylines(Fills(part, SvgSettings.AllColors)).ToList();
+            var lines = part.Paths.Where(p => !p.IsFill).ToList();
+            if (edges.Count > 0) lines.Insert(0, new DrawingPath(false, part.Paths.First(p => p.IsFill).Color, edges));
+            return new VectorDrawing(placed.Name, lines);
+        }
+
+        /// <summary>Fortschritt einer von mehreren Gruppen, umgerechnet auf den ganzen Schritt.</summary>
+        private sealed class PartProgress : IProgress<double>
+        {
+            private readonly IProgress<double> _whole;
+            private readonly int _index, _count;
+
+            public PartProgress(IProgress<double> whole, int index, int count) => (_whole, _index, _count) = (whole, index, count);
+
+            public void Report(double value) => _whole.Report((_index + value) / _count);
         }
 
         /// <summary>Die Werkzeugwege eines einzelnen Bereichs, unabhängig von seinem Schalter.</summary>
@@ -126,7 +160,7 @@ namespace PCBMiniFactory.Workflow
                 case ISvgLaserSection { Work: SvgLaserWork.Cut } s:
                 {
                     var paths = s is SvgLaserFillSettings ? PolygonOperations.ToClosedPolylines(Fills(placed, s.Color)).ToList() : Strokes(placed, s.Color).ToList();
-                    var passes = InnerFirstPasses(paths, Passes(s, settings), s.Thickness, material);
+                    var passes = InnerFirstPasses(paths, Passes(s, settings), s.FocusThrough ? material : s.Thickness, material);
                     return Laser(passes.SelectMany(p => p.Paths).ToList(), context, StepPlanner.SpotWidth(profile), speeds.Feed, speeds.Power,
                         m => LaserJob.Run(m, passes, speeds.Feed, profile.CutConstantPower));
                 }

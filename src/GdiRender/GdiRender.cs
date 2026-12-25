@@ -100,6 +100,10 @@ namespace GdiRender
         }
 
         public event EventHandler<EditMouseEventArgs> EditDown;
+
+        /// <summary>Linksklick ohne Ziehen, wenn weder gezeichnet noch das Motiv verschoben wird.</summary>
+        public event EventHandler<EditMouseEventArgs> Clicked;
+
         public event EventHandler<EditMouseEventArgs> EditDrag;
         public event EventHandler<EditMouseEventArgs> EditUp;
 
@@ -346,6 +350,8 @@ namespace GdiRender
                     BoardMoved?.Invoke(this, new Point2D(_moveX, _moveY));
                 return;
             }
+            if (_dragStart is Point start && e.Button == MouseButtons.Left && Math.Abs(e.X - start.X) < 4 && Math.Abs(e.Y - start.Y) < 4)
+                Clicked?.Invoke(this, EditArgs(e.Location));
             _dragStart = null;
             Cursor = _editMode ? Cursors.Cross : Cursors.Default;
         }

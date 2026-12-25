@@ -27,16 +27,22 @@ Die Maschine wird unter **Einstellungen …** gewählt. Alle Eingaben bleiben ge
 ### SVG-App
 
 - Links einen Schritt wählen: **Schritt speichern …**, **senden** und **Laser starten …** bzw. **CNC starten …** gelten für ihn. Fräsen läuft getrennt vom Laser.
-- Der Schritt **Laser** hat zwei Bereiche, die sich einzeln abschalten lassen: **Flächen** (alles Gefüllte) und **Konturen** (alle Linien).
-  Jeder kann gravieren oder schneiden. Gravieren füllt Flächen und auf Wunsch auch geschlossene Linien, Schneiden folgt dem Rand
-  bzw. der Linie. Beides läuft in einem Programm, Gravieren immer zuerst.
-- **+ Schritt** und **Kopieren** legen weitere Schritte an, z. B. für andere Farben. Jeder wird einzeln gestartet.
+- Im Schritt **Laser** steht jedes Objekt der Zeichnung in einer Liste, mit eigener Auswahl: **Gravieren**, **Schneiden**,
+  **Benutzerdefiniert** oder **Nicht lasern**. Vorschlag: Flächen gravieren, Linien schneiden. Gravieren füllt Flächen und fährt Linien nach,
+  Schneiden folgt dem Rand. Benutzerdefiniert öffnet die übrigen Werte (Konturbahnen, Schraffur auch für geschlossene Linien, eigene Laserwerte).
+  Mehrere markierte Objekte lassen sich zusammen umstellen; ein Klick in die Vorschau markiert das Objekt.
+  **Auf Standard zurücksetzen** gibt allen Objekten wieder den Vorschlag. Alles läuft in einem Programm, Gravieren zuerst.
+- Diese Auswahl gilt je SVG und liegt in einer Datei daneben, z. B. `hirsch.svg.pcbmini.json`. Wer die SVG verschiebt, umbenennt oder
+  kopiert, nimmt die Datei mit gleichem Namen mit; sonst gilt wieder der Vorschlag. Material, Materialstärke und Schritte gelten für alle SVGs.
+- **+ Schritt** und **Kopieren** legen weitere Schritte an, z. B. um dasselbe Objekt erst zu gravieren und dann auszuschneiden. Jeder wird einzeln gestartet.
 - Das **Material** wird unter „Motiv und Lage“ gewählt. Je Material sind Vorschub, Leistung und Durchgänge zum Gravieren und zum Schneiden
   hinterlegt (**Materialien …**). Mit „Kein Material“ gelten die eigenen Werte im Schritt. Fräser haben eigene Vorlagen.
-- **Materialtest …** leert die Zeichnung und legt die Testmatrix hinein. Dort lässt sie sich auf dem Bettfoto platzieren, die
-  Materialstärke messen und der Test starten. Die eigenen Schritte sind so lange ausgeblendet; „Neu“ oder „SVG öffnen …“ holt sie zurück.
+- **Materialtest …** leert die Zeichnung und legt die Testmatrix hinein. Danach ist sie eine Zeichnung wie jede andere: Jedes Feld ist
+  ein Objekt mit eigenen Werten im ersten Laserschritt und lässt sich einzeln ändern oder abschalten.
 - Einstellungen liegen in `svg.json`. Die Form mit zwei Laserschritten wird beim ersten Start übernommen,
-  die alte Datei bleibt als `svg.vor-laserschritt.json` liegen. Ebenso werden Laservorlagen zu Materialien (`svg.vor-materialien.json`).
+  die alte Datei bleibt als `svg.vor-laserschritt.json` liegen. Ebenso werden Laservorlagen zu Materialien (`svg.vor-materialien.json`),
+  und die Bereiche „Flächen“ und „Konturen“ gehen auf die Objekte der zuerst geöffneten Zeichnung über (`svg.vor-objekten.json`).
+  Lässt sich neben der SVG nicht schreiben, bleibt die Auswahl der Objekte ebenfalls in `svg.json`.
 
 ### Verbindung zur Maschine
 

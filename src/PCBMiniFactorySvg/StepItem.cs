@@ -23,43 +23,28 @@ namespace PCBMiniFactorySvg
         private int _number;
 
         private readonly System.Func<string> _material;
+        private readonly System.Func<SvgStep, IReadOnlyList<SvgObjectSetting>> _objects;
 
-        private StepItem(SvgStep step, LaserMaterialTestSettings test = null, System.Func<string> material = null)
+        private StepItem(SvgStep step, System.Func<string> material = null, System.Func<SvgStep, IReadOnlyList<SvgObjectSetting>> objects = null)
         {
             _material = material ?? (() => SvgMaterial.None);
+            _objects = objects ?? (_ => System.Array.Empty<SvgObjectSetting>());
             Step = step;
-            Test = test;
         }
-
-        public static StepItem ForTest(LaserMaterialTestSettings test) => new StepItem(null, test);
 
         public static StepItem Overview() => new StepItem(null);
 
-        /// <param name="material">Name des gewählten Materials, für die Zeile unter dem Titel.</param>
-        public static StepItem For(SvgStep step, System.Func<string> material) => new StepItem(step, null, material);
-
-        private string ValuesText(ISvgStepSettings section) => section switch
-        {
-            ISvgMillSection mill => mill.Preset == SvgPreset.Custom ? "eigene Werte" : mill.Preset,
-            ISvgLaserSection laser => (_material() == SvgMaterial.None ? "eigene Werte," : _material()) + " " + (laser.Work == SvgLaserWork.Cut ? "schneiden" : "gravieren"),
-            _ => "eigene Werte",
-        };
+        /// <param name="material">Name des gewählten Materials, für die Zeilen unter dem Titel.</param>
+        /// <param name="objects">Bearbeitung je Objekt der Zeichnung in einem Laserschritt.</param>
+        public static StepItem For(SvgStep step, System.Func<string> material, System.Func<SvgStep, IReadOnlyList<SvgObjectSetting>> objects) => new StepItem(step, material, objects);
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        /// <summary>Werte des Materialtests, wenn dieser Schritt einer ist; sonst null.</summary>
-        public LaserMaterialTestSettings Test { get; }
-
-        public bool IsTest => Test != null;
-
-        /// <summary>Felder des berechneten Materialtests.</summary>
-        public MaterialTestPlan TestPlan { get; set; }
-
-        /// <summary>Null bei der Übersicht und beim Materialtest.</summary>
+        /// <summary>Null bei der Übersicht.</summary>
         public SvgStep Step { get; }
 
         public SvgOperation? Operation => Step?.Operation;
-        public bool IsOverview => Step == null && Test == null;
+        public bool IsOverview => Step == null;
 
         public static string NameOf(SvgOperation operation) => operation switch
         {
@@ -71,11 +56,11 @@ namespace PCBMiniFactorySvg
 
         public static string GroupOf(SvgOperation operation) => SvgPlanner.ToolOf(operation) == Tool.Laser ? "Laser" : "Fräsen";
 
-        public static string NameOf(ISvgLaserSection section) => section is SvgLaserFillSettings ? "Flächen" : "Konturen";
+        public static string NameOf(ISvgLaserSection section) => section.Work == SvgLaserWork.Cut ? "Schneiden" : "Gravieren";
 
-        public string Title => IsTest ? "Materialtest" : Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
+        public string Title => Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
 
-        public ImageSource Icon => IsTest ? Icons.MaterialTest : Operation switch
+        public ImageSource Icon => Operation switch
         {
             null => Icons.Vector,
             SvgOperation.Laser => Icons.LaserFill,
@@ -85,7 +70,7 @@ namespace PCBMiniFactorySvg
         };
 
         /// <summary>Farbe der Bahnen in der Vorschau.</summary>
-        public Color Color => IsTest ? FillColor : Operation switch
+        public Color Color => Operation switch
         {
             null => Color.FromRgb(0x5B, 0x63, 0x70),
             SvgOperation.Laser => FillColor,
@@ -95,10 +80,10 @@ namespace PCBMiniFactorySvg
         };
 
         private static readonly Color FillColor = Color.FromRgb(0xF0, 0x8A, 0x24);
-        private static readonly Color LinesColor = Color.FromRgb(0xF5, 0xC2, 0x3A);
+        private static readonly Color CutColor = Color.FromRgb(0xF5, 0xC2, 0x3A);
 
-        /// <summary>Farbe der Bahnen eines Bereichs: im Laserschritt Flächen und Linien verschieden.</summary>
-        public Color ColorOf(ISvgStepSettings section) => section is SvgLaserLineSettings ? LinesColor : Color;
+        /// <summary>Farbe der Bahnen: im Laserschritt Gravieren und Schneiden verschieden.</summary>
+        public Color ColorOf(ISvgStepSettings section) => section is ISvgLaserSection { Work: SvgLaserWork.Cut } ? CutColor : Color;
 
         /// <summary>Position in der Reihenfolge, ab 1.</summary>
         public int Number
@@ -123,21 +108,27 @@ namespace PCBMiniFactorySvg
         public Tool Tool => Operation is SvgOperation op ? SvgPlanner.ToolOf(op) : Tool.Laser;
         public string ToolText => IsOverview ? "" : Tool == Tool.Laser ? "Laser" : "Fräser";
 
-        /// <summary>Je eingeschaltetem Bereich eine Zeile.</summary>
+        /// <summary>Beim Laser je Bearbeitung eine Zeile mit der Zahl ihrer Objekte, beim Fräser Farbe und Vorlage.</summary>
         public IReadOnlyList<StepDetail> Details
         {
             get
             {
+                StepDetail Line(string text) => new StepDetail(text, Brushes.Transparent, Visibility.Collapsed);
                 if (IsOverview) return System.Array.Empty<StepDetail>();
-                if (IsTest)
-                    return new[] { new StepDetail(Test.Kind == MaterialTestKind.Cut ? "Schneiden: Vorschub × Durchgänge" : "Gravieren: Vorschub × Leistung", Brushes.Transparent, Visibility.Collapsed) };
-                var active = Step.ActiveSections;
-                if (active.Count == 0) return new[] { new StepDetail("Beide Bereiche sind aus", Brushes.Transparent, Visibility.Collapsed) };
-                return active.Select(s =>
+                if (Operation == SvgOperation.Laser)
+                {
+                    var objects = _objects(Step);
+                    if (objects.Count == 0) return System.Array.Empty<StepDetail>();
+                    var groups = objects.Where(o => o.Work != SvgObjectWork.Off).GroupBy(o => o.Work).OrderBy(g => g.Key).ToList();
+                    if (groups.Count == 0) return new[] { Line("Kein Objekt wird gelasert") };
+                    string material = _material();
+                    return groups.Select(g => Line(ObjectRow.WorkNames[(int)g.Key] + " · " + g.Count() + (g.Count() == 1 ? " Objekt" : " Objekte")
+                        + (g.Key == SvgObjectWork.Custom || material == SvgMaterial.None ? "" : " · " + material))).ToList();
+                }
+                return Step.Sections.OfType<ISvgMillSection>().Select(s =>
                 {
                     bool all = s.Color == SvgSettings.AllColors;
-                    string what = s is ISvgLaserSection laser ? NameOf(laser) : ToolText;
-                    return new StepDetail(what + " · " + (all ? "alle Farben" : s.Color) + " · " + ValuesText(s),
+                    return new StepDetail(ToolText + " · " + (all ? "alle Farben" : s.Color) + " · " + (s.Preset == SvgPreset.Custom ? "eigene Werte" : s.Preset),
                         all ? Brushes.Transparent : BrushOf(s.Color), all ? Visibility.Collapsed : Visibility.Visible);
                 }).ToList();
             }
@@ -152,7 +143,7 @@ namespace PCBMiniFactorySvg
         /// <summary>Schon einmal angeklickt: Seine Bahnen folgen dann jeder Änderung an Lage und Material.</summary>
         public bool WasOpened { get; set; }
 
-        /// <summary>Werkzeugwege je Bereich; leer, wenn es nichts zu tun gibt, null vor der Berechnung.</summary>
+        /// <summary>Werkzeugwege je Gruppe gleicher Werte; leer, wenn es nichts zu tun gibt, null vor der Berechnung.</summary>
         public IReadOnlyList<SvgSectionOutput> Outputs { get; set; }
         public IReadOnlyList<SimulatedMove> Moves { get; set; }
         public double[] MoveTimes { get; set; }
@@ -191,17 +182,13 @@ namespace PCBMiniFactorySvg
         }
 
         /// <summary>Was vor dem Start an der Maschine zu tun ist.</summary>
-        public string Instructions => IsTest
-            ? "Laser montieren und das Material auflegen. Lage und Materialstärke stellst du in „Motiv und Lage“ ein, dort auch auf dem Bettfoto. "
-                + "Jedes Feld hat eigene Werte: Zeilen sind Vorschübe, Spalten " + (Test.Kind == MaterialTestKind.Cut ? "Durchgänge mit 100 %." : "Leistungen in %.")
-                + " Mit „Neu“ oder „SVG öffnen …“ kommen deine eigenen Schritte wieder."
-            : Operation switch
+        public string Instructions => Operation switch
         {
             null => "SVG öffnen (Knopf oben oder Ziehen und Ablegen) oder mit „Neu“ selbst zeichnen. Werkzeuge über der Vorschau: "
                 + "Verschieben bewegt das ganze Motiv, Auswählen greift einzelne Formen, Linie bis Oval zeichnen neue. "
-                + "Links einen Schritt wählen, um ihn einzustellen, zu speichern oder zu starten; jeder kann sich auf eine Farbe beschränken.",
-            SvgOperation.Laser => "Laser montieren. Flächen und Konturen lassen sich gravieren oder schneiden, alles in einem Durchlauf und Gravieren immer zuerst. "
-                + "Was du nicht brauchst, schaltest du unten aus. Ohne Fokushöhe im Maschinenprofil vorher auf das Material scharf stellen.",
+                + "Links einen Schritt wählen, um ihn einzustellen, zu speichern oder zu starten; im Laserschritt bekommt jedes Objekt seine eigene Bearbeitung.",
+            SvgOperation.Laser => "Laser montieren. Unten für jedes Objekt wählen, was mit ihm passiert. Gravieren füllt Flächen und fährt Linien nach, Schneiden folgt dem Rand. "
+                + "Alles läuft in einem Durchlauf, Gravieren immer zuerst. Ohne Fokushöhe im Maschinenprofil vorher auf das Material scharf stellen.",
             SvgOperation.MillEngrave => "Gravierfräser montieren und die Höhe auf die Unterlage einmessen. Fräst entlang der Linien bis zur eingestellten Tiefe.",
             SvgOperation.MillPocket => "Fräser montieren und die Höhe auf die Unterlage einmessen. Räumt die gefüllten Flächen Lage für Lage bis zur Tiefe aus.",
             _ => "Fräser montieren, eine Opferplatte unterlegen und die Höhe auf die Unterlage einmessen. Schneidet die Teile aus; sie bleiben an den Haltestegen hängen.",

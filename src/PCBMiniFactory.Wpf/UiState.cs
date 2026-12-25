@@ -24,7 +24,7 @@ namespace PCBMiniFactory.Wpf
         /// <summary>Helligkeit der Fotos unter dem Motiv in %.</summary>
         public double? PhotoBrightness { get; set; }
 
-        /// <summary>Der Materialtest, der in der Zeichnung liegt, oder null. Nur SVG-App.</summary>
+        /// <summary>Früher lag der Materialtest neben der Zeichnung. Wird nur noch aus alten Dateien gelesen (SVG-App).</summary>
         public Workflow.LaserMaterialTestSettings MaterialTest { get; set; }
 
         public static UiState Load(string path, string legacyRecentPath)

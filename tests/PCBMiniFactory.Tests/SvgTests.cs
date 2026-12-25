@@ -4,6 +4,7 @@ using PCBMiniFactory.Machine;
 using PCBMiniFactory.Toolpath;
 using PCBMiniFactory.Workflow;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
@@ -129,9 +130,207 @@ namespace PCBMiniFactory.Tests
         {
             var s = Settings();
             var step = SvgStep.Create(SvgOperation.Laser);
-            (step.LaserFill.Work, step.LaserLines.Work, step.LaserLines.Enabled) = (SvgLaserWork.Cut, SvgLaserWork.Engrave, true);
+            // Die Fläche schneiden, eine Linie gravieren, die andere auslassen.
+            SvgObjects.Store(step, Works(Drawing(), p => p.IsFill ? SvgObjectWork.Cut : p.Color == Red ? SvgObjectWork.Engrave : SvgObjectWork.Off));
 
-            Assert.Equal(new ISvgStepSettings[] { step.LaserLines, step.LaserFill }, SvgPlanner.Plan(Placed(), step, s, MachineProfile.Default).Select(o => o.Settings));
+            var plan = SvgPlanner.Plan(Placed(), step, s, MachineProfile.Default, source: Drawing());
+            Assert.Equal(new[] { SvgLaserWork.Engrave, SvgLaserWork.Cut }, plan.Select(o => ((ISvgLaserSection)o.Settings).Work));
+            // Der Kreis wird nachgefahren, das Rechteck an seinem Rand geschnitten.
+            Assert.Equal(2 * Math.PI * 8, plan[0].Output.PathLength, 0);
+            Assert.Equal(60, plan[1].Output.PathLength, 3);
+        }
+
+        private static List<SvgObjectSetting> Works(VectorDrawing drawing, Func<DrawingPath, SvgObjectWork> work) => drawing.Paths.Select(p =>
+        {
+            var o = SvgObjectSetting.Default(p);
+            o.Work = work(p);
+            return o;
+        }).ToList();
+
+        [Fact]
+        public void Objects_WithoutAChoice_FillsAreEngraved_LinesAreCut()
+        {
+            var step = SvgStep.Create(SvgOperation.Laser);
+            var groups = SvgObjects.Groups(step, Drawing(), Settings());
+
+            Assert.Equal(new[] { SvgLaserWork.Engrave, SvgLaserWork.Cut }, groups.Select(g => g.Section.Work));
+            Assert.Equal(new[] { 1, 2 }, groups.Select(g => g.Indices.Count));
+        }
+
+        [Fact]
+        public void Objects_KeepTheirWork_AfterSavingReorderingAndMoving_OthersGetTheProposal()
+        {
+            var drawing = Drawing();
+            var s = Settings();
+            var step = SvgStep.Create(SvgOperation.Laser);
+            int red = drawing.Paths.ToList().FindIndex(p => p.Color == Red);
+            var circle = SvgObjects.Resolve(step, drawing, s)[red];
+            SvgObjects.Choose(circle, SvgObjectWork.Custom, step, s);
+            (circle.Lines.Work, circle.Lines.HatchRest, circle.Lines.OwnValues, circle.Lines.Feed) = (SvgLaserWork.Engrave, true, true, 777);
+            SvgObjects.Store(step, new[] { circle });
+
+            // Als SVG gespeichert (gerundet), umsortiert und mit einem neuen Objekt davor.
+            string file = System.IO.Path.GetTempFileName();
+            try
+            {
+                var extra = SvgEditing.CreateShape(ShapeKind.Rectangle, new Point2D(1, 1), new Point2D(3, 3), false, Red);
+                SvgExporter.Save(new VectorDrawing("x", drawing.Paths.Reverse().Prepend(extra).ToList()), file);
+                var again = SvgImporter.Load(file);
+                var works = SvgObjects.Resolve(step, again, s);
+                Assert.Equal(777, works.Single(o => o.Work == SvgObjectWork.Custom).Lines.Feed);
+                Assert.Equal(SvgObjectWork.Cut, works[0].Work);
+            }
+            finally { System.IO.File.Delete(file); }
+
+            // Verschoben: Die Bearbeitung kommt mit, und die alte Stelle bleibt für „Rückgängig“ bekannt.
+            var moved = SvgEditing.Translate(drawing.Paths[red], new Point2D(5, 7));
+            SvgObjects.Carry(step, drawing.Paths[red], moved);
+            Assert.Equal(777, SvgObjects.Resolve(step, SvgEditing.Replace(drawing, red, moved), s)[red].Lines.Feed);
+            Assert.Equal(777, SvgObjects.Resolve(step, drawing, s)[red].Lines.Feed);
+        }
+
+        private static SvgSettings WithLaserSteps(int count) =>
+            Settings(x => x.Steps = Enumerable.Range(0, count).Select(_ => SvgStep.Create(SvgOperation.Laser)).ToList());
+
+        [Fact]
+        public void ObjectFile_EverySvgHasItsOwnChoice()
+        {
+            var dir = System.IO.Directory.CreateTempSubdirectory();
+            string A = System.IO.Path.Combine(dir.FullName, "a.svg"), B = System.IO.Path.Combine(dir.FullName, "b.svg");
+            try
+            {
+                var drawing = Drawing();
+                var s = WithLaserSteps(2);
+                SvgObjectFile.Open(null, drawing, s);
+                new SvgObjectFile().Save(A, s);
+                Assert.Empty(dir.GetFiles());
+
+                var custom = Works(drawing, _ => SvgObjectWork.Off);
+                SvgObjects.Choose(custom[0], SvgObjectWork.Custom, s.Steps[1], s);
+                custom[0].Custom.Feed = 777;
+                SvgObjects.Store(s.Steps[1], custom);
+                new SvgObjectFile().Save(A, s);
+
+                // Dieselben Objekte in einer anderen Datei: Vorschlag. In den Einstellungen steht keine Auswahl mehr.
+                SvgObjectFile.Open(SvgObjectFile.Load(B), drawing, s);
+                Assert.All(s.Steps, step => Assert.All(SvgObjects.Resolve(step, drawing, s), o => Assert.True(o.IsProposal)));
+                Assert.DoesNotContain("777", s.ToJson());
+
+                // Zurück zur ersten, nach Neustart und in anderer Reihenfolge der Schritte. Ein kopierter Schritt fängt hier neu an.
+                s = SvgSettings.FromJson(s.ToJson());
+                s.Steps.Reverse();
+                s.Steps.Add(s.Steps[0].Clone());
+                var file = SvgObjectFile.Load(A);
+                SvgObjectFile.Open(file, drawing, s);
+                Assert.Equal(777, SvgObjects.Resolve(s.Steps[0], drawing, s)[0].Custom.Feed);
+                Assert.All(s.Steps.Skip(1), step => Assert.Empty(step.Objects));
+
+                // Was zu einem hier unbekannten Schritt gehört, bleibt in der Datei.
+                int id = s.Steps[0].Id;
+                s.Steps.RemoveAt(0);
+                file.Save(A, s);
+                Assert.Equal(drawing.Paths.Count, SvgObjectFile.Load(A).LaserSteps[id].Count);
+                s.Steps.Add(SvgStep.Create(SvgOperation.Laser));
+                SvgObjectFile.Open(SvgObjectFile.Load(A), drawing, s);
+                Assert.All(s.Steps, step => Assert.Empty(step.Objects));
+            }
+            finally { dir.Delete(true); }
+        }
+
+        [Fact]
+        public void ObjectFile_SharedChoiceFromBefore_MovesToTheFirstSvgThatHasTheObjects()
+        {
+            var drawing = Drawing();
+            var s = WithLaserSteps(1);
+            var other = SvgEditing.Translate(drawing.Paths[0], new Point2D(50, 0));
+            SvgObjects.Store(s.Steps[0], Works(new VectorDrawing("x", drawing.Paths.Append(other).ToList()), _ => SvgObjectWork.Off));
+            SvgObjectFile.KeepInSettings(s);
+            s = SvgSettings.FromJson(s.ToJson());
+            Assert.False(s.HadLaserSections);
+
+            SvgObjectFile.Open(null, drawing, s);
+            Assert.All(SvgObjects.Resolve(s.Steps[0], drawing, s), o => Assert.Equal(SvgObjectWork.Off, o.Work));
+            Assert.Single(s.Steps[0].StoredObjects);
+
+            SvgObjectFile.Open(null, drawing, s);
+            Assert.Empty(s.Steps[0].Objects);
+        }
+
+        [Fact]
+        public void Objects_Reset_GivesTheProposal_AndKeepsCustomValues()
+        {
+            var s = WithLaserSteps(1);
+            var step = s.Steps[0];
+            var drawing = Drawing();
+            var works = Works(drawing, _ => SvgObjectWork.Off);
+            SvgObjects.Choose(works[0], SvgObjectWork.Custom, step, s);
+            works[0].Custom.Feed = 777;
+            SvgObjects.Store(step, works);
+
+            SvgObjects.Reset(step, drawing, s);
+
+            var after = SvgObjects.Resolve(step, drawing, s);
+            Assert.All(after, o => Assert.True(o.IsProposal));
+            SvgObjects.Choose(after[0], SvgObjectWork.Custom, step, s);
+            Assert.Equal(777, after[0].Custom.Feed);
+        }
+
+        [Fact]
+        public void Objects_CustomStartsWithWhatWasThere_AndKeepsItsValuesWhenSwitchedOff()
+        {
+            var s = Settings(x => x.Placement.Material = "Holz");
+            var step = SvgStep.Create(SvgOperation.Laser);
+            var drawing = Drawing();
+            foreach (var o in SvgObjects.Resolve(step, drawing, s))
+            {
+                var before = System.Text.Json.JsonSerializer.Serialize<object>(SvgObjects.Effective(o, step, s));
+                SvgObjects.Choose(o, SvgObjectWork.Custom, step, s);
+                Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize<object>(SvgObjects.Effective(o, step, s)));
+
+                (o.Custom.OwnValues, o.Custom.Feed) = (true, 321);
+                SvgObjects.Choose(o, SvgObjectWork.Off, step, s);
+                Assert.Null(SvgObjects.Effective(o, step, s));
+                SvgObjects.Choose(o, SvgObjectWork.Custom, step, s);
+                Assert.Equal(321, SvgObjects.Effective(o, step, s).Feed);
+            }
+        }
+
+        [Fact]
+        public void Objects_CutWithDifferentValues_TheOutlineComesLast()
+        {
+            DrawingPath Line(double from, double to) => Drawing().Paths.First(p => !p.IsFill) with { Color = Red, Subpaths = new[] { Square(from, to) } };
+            var drawing = new VectorDrawing("Teil", new[] { Line(0, 20), Line(5, 15) });
+            var s = Settings();
+            var step = SvgStep.Create(SvgOperation.Laser);
+            var hole = SvgObjects.Resolve(step, drawing, s)[1];
+            SvgObjects.Choose(hole, SvgObjectWork.Custom, step, s);
+            hole.Lines.Feed = 123;
+            SvgObjects.Store(step, new[] { hole });
+
+            Assert.Equal(new[] { 1, 0 }, SvgPlanner.Plan(drawing, step, s, MachineProfile.Default).Select(o => o.Objects.Single()));
+        }
+
+        // Material, Fläche (Bearbeitung, Schraffur), Linien (Bearbeitung, Schraffur, Farbe)
+        [Theory]
+        [InlineData("Holz", SvgLaserWork.Engrave, false, SvgLaserWork.Engrave, false, "Alle")]
+        [InlineData("Holz", SvgLaserWork.Engrave, true, SvgLaserWork.Cut, true, Red)]
+        [InlineData(SvgMaterial.None, SvgLaserWork.Engrave, true, SvgLaserWork.Engrave, true, "Alle")]
+        [InlineData(SvgMaterial.None, SvgLaserWork.Cut, true, SvgLaserWork.Engrave, false, Blue)]
+        public void OldSections_MoveToTheObjects_AndLaserTheSame(string material, SvgLaserWork fillWork, bool fillHatch, SvgLaserWork lineWork, bool lineHatch, string color)
+        {
+            var s = Settings(x => x.Placement.Material = material);
+            var fill = new SvgLaserFillSettings { Work = fillWork, HatchRest = fillHatch, ContourPasses = fillHatch ? 1 : 3, Feed = 1111, Power = 11, HatchSpacing = 200 };
+            var lines = new SvgLaserLineSettings { Work = lineWork, HatchRest = lineHatch, Color = color, Feed = 2222, Power = 22, Passes = 2 };
+            var step = new SvgStep { Operation = SvgOperation.Laser, LaserFill = fill, LaserLines = lines };
+            var placed = SvgPlanner.Place(Drawing(), s.Placement);
+            // Wie bisher: die Bereiche nacheinander, Gravieren zuerst.
+            var before = new ISvgLaserSection[] { fill, lines }.OrderBy(x => x.Work).Select(x => SvgPlanner.Plan(placed, x, s, MachineProfile.Default)).ToList();
+
+            Assert.True(SvgObjects.Bind(step, Drawing(), s));
+            Assert.False(SvgObjects.Bind(step, Drawing(), s));
+            var after = SvgPlanner.Plan(placed, step, s, MachineProfile.Default, source: Drawing());
+
+            Assert.Equal(StepOutput.BuildGCode(before, MachineProfile.Default).Lines, StepOutput.BuildGCode(after.Select(o => o.Output).ToList(), MachineProfile.Default).Lines);
         }
 
         [Fact]
@@ -145,7 +344,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal((SvgLaserWork.Engrave, false, 3), (first.LaserFill.Work, first.LaserFill.HatchRest, first.LaserFill.ContourPasses));
             Assert.Equal((SvgLaserWork.Engrave, false), (first.LaserLines.Work, first.LaserLines.HatchRest));
             Assert.Equal((SvgLaserWork.Engrave, SvgLaserWork.Cut), (second.LaserFill.Work, second.LaserLines.Work));
-            Assert.DoesNotContain("Values", s.ToJson());
+            Assert.DoesNotContain("\"Values\"", s.ToJson());
 
             // Nur beim ersten Mal: Was danach eingeschaltet wird, bleibt.
             first.LaserLines.HatchRest = true;
@@ -379,25 +578,24 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public void LaserStep_FillsFirstThenLines_SwitchedOffSectionsAreSkipped()
+        public void LaserStep_FillsFirstThenLines_SwitchedOffObjectsAreSkipped()
         {
             var s = Settings();
             var placed = SvgPlanner.Place(Drawing(), s.Placement);
             var step = SvgStep.Create(SvgOperation.Laser);
-            step.LaserLines.Enabled = true;
 
             var both = SvgPlanner.Plan(placed, step, s, MachineProfile.Default);
-            Assert.Equal(new ISvgStepSettings[] { step.LaserFill, step.LaserLines }, both.Select(o => o.Settings));
+            Assert.Equal(new[] { SvgLaserWork.Engrave, SvgLaserWork.Cut }, both.Select(o => ((ISvgLaserSection)o.Settings).Work));
 
             // Die Wiedergabe fährt beide nacheinander, ohne Sprung zurück zum Anfang.
             var moves = StepOutput.Simulate(both.Select(o => o.Output).ToList(), MachineProfile.Default);
             Assert.All(Enumerable.Range(1, moves.Count - 1), i => Assert.Equal(moves[i - 1].To, moves[i].From));
             Assert.Equal(new[] { step.LaserFill.Feed, step.LaserLines.Feed }, moves.Where(m => m.LaserOn && !m.Rapid).Select(m => m.Feed).Distinct());
 
-            step.LaserFill.Enabled = false;
-            Assert.Same(step.LaserLines, Assert.Single(SvgPlanner.Plan(placed, step, s, MachineProfile.Default)).Settings);
+            SvgObjects.Store(step, Works(placed, p => p.IsFill ? SvgObjectWork.Off : SvgObjectWork.Cut));
+            Assert.Equal(2, Assert.Single(SvgPlanner.Plan(placed, step, s, MachineProfile.Default)).Objects.Count);
 
-            step.LaserLines.Enabled = false;
+            SvgObjects.Store(step, Works(placed, _ => SvgObjectWork.Off));
             Assert.Empty(SvgPlanner.Plan(placed, step, s, MachineProfile.Default));
         }
 
@@ -416,7 +614,7 @@ namespace PCBMiniFactory.Tests
             // Flächen werden graviert, Linien geschnitten, ohne dass am Schritt etwas zu ändern ist.
             settings.Placement.Material = "Sperrholz";
             Assert.Equal(((1800, 30.0, 0), (250, 90.0, 0)), (Fill(), Lines()));
-            var lines = SvgPlanner.Plan(SvgPlanner.Place(Drawing(), settings.Placement), step, settings, MachineProfile.Default).Single().Output.BuildGCode(MachineProfile.Default).Lines;
+            var lines = SvgPlanner.Plan(SvgPlanner.Place(Drawing(), settings.Placement), step, settings, MachineProfile.Default)[0].Output.BuildGCode(MachineProfile.Default).Lines;
             Assert.Contains(lines, l => l.Contains("F1800"));
 
             (step.LaserFill.Work, step.LaserLines.Work) = (SvgLaserWork.Cut, SvgLaserWork.Engrave);
@@ -575,8 +773,6 @@ namespace PCBMiniFactory.Tests
             var placed = SvgPlanner.Place(Drawing(), s.Placement);
             var step = SvgStep.Create(SvgOperation.Laser);
             step.LaserFill.Power = 50;
-            step.LaserLines.Enabled = true;
-            step.LaserLines.Color = Red;
             step.LaserLines.Power = 100;
             var profile = MachineProfile.Default;
 

@@ -344,26 +344,32 @@ namespace PCBMiniFactory.Workflow
         public const string LabelColor = "#E8C56A", CellColor = "#F08A24";
 
         /// <summary>
-        /// Der Test als Zeichnung, zum Platzieren wie jedes andere Motiv: Ziffern als Linien, Felder gefüllt (Gravieren) oder
-        /// als Umriss (Schneiden). Leistung und Vorschub je Feld stehen nicht darin, die liefert <see cref="PlanAt"/>.
+        /// Der Test als gewöhnliche Zeichnung: Ziffern als ein Objekt aus Linien, jedes Feld ein eigenes Objekt, gefüllt (Gravieren)
+        /// oder als Umriss (Schneiden). Vorschub, Leistung und Durchgänge stehen je Objekt dabei, als eigene Werte für einen Laserschritt.
+        /// Die Materialstärke kommt aus der Zeichnung.
         /// </summary>
-        public static VectorDrawing ToDrawing(LaserMaterialTestSettings settings, MachineProfile profile)
+        public static (VectorDrawing Drawing, IReadOnlyList<SvgObjectSetting> Objects) ToDrawing(LaserMaterialTestSettings settings, MachineProfile profile)
         {
             var plan = PlanWith(settings, profile, 0, 0, settings.MaterialHeight);
             bool cut = settings.Kind == MaterialTestKind.Cut;
             var paths = new List<DrawingPath>();
-            if (plan.Labels.Count > 0) paths.Add(new DrawingPath(false, LabelColor, plan.Labels));
-            paths.AddRange(plan.Cells.Where(c => c.Enabled).Select(c => new DrawingPath(!cut, CellColor, new[] { Square(c.Bounds) })));
-            return new VectorDrawing(cut ? "Materialtest_Schneiden" : "Materialtest_Gravieren", paths);
-        }
-
-        /// <summary>Der Test dort, wo seine Zeichnung liegt.</summary>
-        /// <param name="placed">Ergebnis von <see cref="ToDrawing"/>, verschoben, aber nicht skaliert.</param>
-        /// <param name="material">Materialstärke der Zeichnung in mm; die aus den Testeinstellungen gilt hier nicht.</param>
-        public static MaterialTestPlan PlanAt(LaserMaterialTestSettings settings, VectorDrawing placed, double material, MachineProfile profile)
-        {
-            var original = ToDrawing(settings, profile).Bounds;
-            return PlanWith(settings, profile, placed.Bounds.MinX - original.MinX, placed.Bounds.MinY - original.MinY, material);
+            var objects = new List<SvgObjectSetting>();
+            void Add(DrawingPath path, ISvgLaserSection values)
+            {
+                var o = SvgObjectSetting.Default(path);
+                values.OwnValues = true;
+                (o.Work, o.Fill, o.Lines) = (SvgObjectWork.Custom, values as SvgLaserFillSettings, values as SvgLaserLineSettings);
+                paths.Add(path);
+                objects.Add(o);
+            }
+            if (plan.Labels.Count > 0)
+                Add(new DrawingPath(false, LabelColor, plan.Labels), new SvgLaserLineSettings { Work = SvgLaserWork.Engrave, HatchRest = false, Feed = settings.LabelFeed, Power = settings.LabelPower });
+            double spacing = Math.Round(settings.FillInterval / StepPlanner.SpotWidth(profile ?? MachineProfile.Default) * 100, 1);
+            foreach (var cell in plan.Cells.Where(c => c.Enabled))
+                Add(new DrawingPath(!cut, CellColor, new[] { Square(cell.Bounds) }), cut
+                    ? new SvgLaserLineSettings { Work = SvgLaserWork.Cut, Feed = cell.Feed, Power = 100, Passes = cell.Passes, FocusThrough = true }
+                    : new SvgLaserFillSettings { Feed = cell.Feed, Power = cell.Power, HatchSpacing = spacing });
+            return (new VectorDrawing(cut ? "Materialtest_Schneiden" : "Materialtest_Gravieren", paths), objects);
         }
 
         private static MaterialTestPlan PlanWith(LaserMaterialTestSettings settings, MachineProfile profile, double x, double y, double material)

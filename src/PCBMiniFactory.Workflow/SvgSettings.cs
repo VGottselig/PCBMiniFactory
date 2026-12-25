@@ -109,13 +109,23 @@ namespace PCBMiniFactory.Workflow
         [ShowWhen(nameof(HatchRest), true)]
         public double HatchSpacing { get; set; } = 100;
 
+        [DisplayName("Eigene Laserwerte")]
+        [Description("Aus: Vorschub, Leistung und Durchgänge kommen aus dem gewählten Material.")]
+        public bool OwnValues { get; set; }
+
         [DisplayName("Durchgänge")]
         [Description("Wie oft alles abgefahren wird, z. B. bis das Material durch ist.")]
         public int Passes { get; set; } = 1;
 
+        [DisplayName("Fokus durch die ganze Materialstärke")]
+        [Description("Der Fokus wandert je Durchgang tiefer, bis zur Unterlage. Aus: nur durch die Materialdicke unten.")]
+        [ShowWhen(nameof(Work), SvgLaserWork.Cut)]
+        public bool FocusThrough { get; set; }
+
         [DisplayName("Materialdicke (mm)")]
         [Description("Der Fokus wandert je Durchgang um Materialdicke ÷ Durchgänge tiefer ins Material; der erste Durchgang liegt auf der Oberfläche. 0: Fokus bleibt oben. Wirkt nur mit Fokushöhe im Maschinenprofil oder beim Start aus der App („Laser starten“).")]
         [ShowWhen(nameof(Work), SvgLaserWork.Cut)]
+        [ShowWhen(nameof(FocusThrough), false)]
         public double Thickness { get; set; } = 3;
 
         [DisplayName("Vorschub (mm/min)")]
@@ -160,13 +170,23 @@ namespace PCBMiniFactory.Workflow
         [ShowWhen(nameof(HatchRest), true)]
         public double HatchSpacing { get; set; } = 100;
 
+        [DisplayName("Eigene Laserwerte")]
+        [Description("Aus: Vorschub, Leistung und Durchgänge kommen aus dem gewählten Material.")]
+        public bool OwnValues { get; set; }
+
         [DisplayName("Durchgänge")]
         [Description("Wie oft alles abgefahren wird, z. B. bis das Material durch ist.")]
         public int Passes { get; set; } = 1;
 
+        [DisplayName("Fokus durch die ganze Materialstärke")]
+        [Description("Der Fokus wandert je Durchgang tiefer, bis zur Unterlage. Aus: nur durch die Materialdicke unten.")]
+        [ShowWhen(nameof(Work), SvgLaserWork.Cut)]
+        public bool FocusThrough { get; set; }
+
         [DisplayName("Materialdicke (mm)")]
         [Description("Der Fokus wandert je Durchgang um Materialdicke ÷ Durchgänge tiefer ins Material; der erste Durchgang liegt auf der Oberfläche. 0: Fokus bleibt oben. Wirkt nur mit Fokushöhe im Maschinenprofil oder beim Start aus der App („Laser starten“).")]
         [ShowWhen(nameof(Work), SvgLaserWork.Cut)]
+        [ShowWhen(nameof(FocusThrough), false)]
         public double Thickness { get; set; } = 3;
 
         [DisplayName("Vorschub (mm/min)")]
@@ -322,6 +342,12 @@ namespace PCBMiniFactory.Workflow
 
         double Thickness { get; set; }
 
+        /// <summary>Der Fokus wandert über die ganze Materialstärke statt über <see cref="Thickness"/>.</summary>
+        bool FocusThrough { get; set; }
+
+        /// <summary>Vorschub, Leistung und Durchgänge von hier, auch wenn ein Material gewählt ist.</summary>
+        bool OwnValues { get; set; }
+
         int Feed { get; set; }
         double Power { get; set; }
         int Passes { get; set; }
@@ -385,6 +411,9 @@ namespace PCBMiniFactory.Workflow
     {
         public SvgOperation Operation { get; set; }
 
+        /// <summary>Bleibende Nummer; darüber findet ein Laserschritt seine Auswahl in der Datei neben der SVG wieder.</summary>
+        public int Id { get; set; }
+
         /// <summary>Früher ein Haken je Schritt. Wird nur noch aus alten Dateien gelesen.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Enabled { get; set; }
 
@@ -393,6 +422,20 @@ namespace PCBMiniFactory.Workflow
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgEngraveSettings MillEngrave { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgPocketSettings MillPocket { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgCutSettings MillCut { get; set; }
+
+        /// <summary>
+        /// Beim Laser: die Bearbeitung der Objekte der offenen Zeichnung (<see cref="SvgObjectFile"/>); was hier fehlt, bekommt den Vorschlag. <see cref="LaserFill"/> und
+        /// <see cref="LaserLines"/> liefern dann nur noch die Werte zum Gravieren und Schneiden ohne Material.
+        /// Null: Der Schritt ist aus einer früheren Datei, dort galten sie für alle Flächen und Linien (siehe <see cref="SvgObjects.Bind"/>).
+        /// </summary>
+        [JsonIgnore] public List<SvgObjectSetting> Objects { get; set; }
+
+        /// <summary>
+        /// Auswahl, die noch bei keiner SVG liegt: aus der Zeit, als alle Dateien sich eine teilten, oder weil neben der SVG nicht
+        /// geschrieben werden konnte. Null: Es gelten noch die Bereiche.
+        /// </summary>
+        [JsonPropertyName("Objects")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<SvgObjectSetting> StoredObjects { get; set; }
 
         /// <summary>
         /// Die Einstellungen des Verfahrens, in der Reihenfolge, in der sie gefahren werden: beim Laser beide Bereiche,
@@ -420,15 +463,22 @@ namespace PCBMiniFactory.Workflow
         public static IReadOnlyList<SvgOperation> Operations { get; } =
             new[] { SvgOperation.Laser, SvgOperation.MillEngrave, SvgOperation.MillPocket, SvgOperation.MillCut };
 
-        /// <summary>Neuer Schritt mit den Vorgaben; beim Laser ist nur „Flächen“ eingeschaltet.</summary>
-        public static SvgStep Create(SvgOperation operation) => new SvgStep { Operation = operation }.Normalize();
+        /// <summary>Neuer Schritt mit den Vorgaben; beim Laser bekommt jedes Objekt den Vorschlag.</summary>
+        public static SvgStep Create(SvgOperation operation) => new SvgStep { Operation = operation, StoredObjects = operation == SvgOperation.Laser ? new List<SvgObjectSetting>() : null }.Normalize();
 
-        public SvgStep Clone() => JsonSerializer.Deserialize<SvgStep>(JsonSerializer.Serialize(this, SvgSettings.JsonOptions), SvgSettings.JsonOptions).Normalize();
+        public SvgStep Clone()
+        {
+            var copy = SvgObjects.Copy(this).Normalize();
+            (copy.Id, copy.Objects) = (0, SvgObjects.Copy(Objects));
+            return copy;
+        }
 
         /// <summary>Nur die Einstellungen des eigenen Verfahrens behalten, leere Vorlage als „Eigene Werte“.</summary>
         internal SvgStep Normalize()
         {
-            if (Operation != SvgOperation.Laser) { LaserFill = null; LaserLines = null; }
+            if (Operation != SvgOperation.Laser) { LaserFill = null; LaserLines = null; StoredObjects = null; }
+            StoredObjects?.RemoveAll(o => o == null);
+            if (StoredObjects != null) Objects ??= new List<SvgObjectSetting>();
             if (Operation != SvgOperation.MillEngrave) MillEngrave = null;
             if (Operation != SvgOperation.MillPocket) MillPocket = null;
             if (Operation != SvgOperation.MillCut) MillCut = null;
@@ -479,6 +529,17 @@ namespace PCBMiniFactory.Workflow
             : Materials.FirstOrDefault(m => m.Name == Placement.Material)
                 ?? throw new InvalidOperationException("Das Material „" + Placement.Material + "“ gibt es nicht mehr. Bitte unter „Motiv und Lage“ ein anderes wählen.");
 
+        /// <summary>Höchste je vergebene Schrittnummer. Die eines entfernten Schritts kommt nicht wieder, sonst bekäme ein neuer dessen Auswahl.</summary>
+        public int LastStepId { get; set; }
+
+        /// <summary>Gibt neuen Laserschritten eine Nummer.</summary>
+        internal void NumberSteps()
+        {
+            var laser = Steps.Where(s => s.Operation == SvgOperation.Laser).ToList();
+            LastStepId = laser.Select(s => s.Id).Append(LastStepId).Max();
+            foreach (var step in laser.Where(s => s.Id == 0)) step.Id = ++LastStepId;
+        }
+
         /// <summary>Ein Name, den noch kein Material hat.</summary>
         public string UniqueMaterialName(string name, SvgMaterial except = null) =>
             Unique(string.IsNullOrWhiteSpace(name) || name.Trim() == SvgMaterial.None ? "Material" : name.Trim(), n => Materials.Any(m => m != except && m.Name == n));
@@ -517,6 +578,9 @@ namespace PCBMiniFactory.Workflow
 
         /// <summary>Beim Laden standen noch Laservorlagen statt Materialien darin; die alte Datei wird dann aufgehoben.</summary>
         [JsonIgnore] public bool HadLaserPresets { get; private set; }
+
+        /// <summary>Beim Laden galten die Laserwerte noch für alle Flächen und Linien statt je Objekt; die alte Datei wird dann aufgehoben.</summary>
+        [JsonIgnore] public bool HadLaserSections { get; private set; }
 
         /// <summary>
         /// Laservorlagen werden zu Materialien. Kein Schritt lasert danach anders: Es ist noch kein Material gewählt, und wer eine
@@ -642,7 +706,11 @@ namespace PCBMiniFactory.Workflow
         public string UniquePresetName(string name, SvgPreset except = null) =>
             Unique(string.IsNullOrWhiteSpace(name) || name == SvgPreset.Custom ? "Vorlage" : name.Trim(), n => Presets.Any(p => p != except && p.Name == n));
 
-        public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+        public string ToJson()
+        {
+            NumberSteps();
+            return JsonSerializer.Serialize(this, JsonOptions);
+        }
 
         /// <summary>Unabhängige Kopie für eine Berechnung im Hintergrund.</summary>
         public SvgSettings Clone() => FromJson(ToJson());
@@ -663,6 +731,8 @@ namespace PCBMiniFactory.Workflow
             s.Steps = s.Steps.Where(step => step != null && Enum.IsDefined(typeof(SvgOperation), step.Operation)).ToList();
             s.WasMigrated = s.Steps.Any(step => step.Enabled != null || step.Operation is SvgOperation.LaserFill or SvgOperation.LaserLines);
             s.Steps = MergeLaserSteps(s.Steps).Select(step => step.Normalize()).ToList();
+            s.HadLaserSections = s.Steps.Any(step => step.Operation == SvgOperation.Laser && step.StoredObjects == null);
+            s.NumberSteps();
             s.Presets = (s.Presets ?? SvgPreset.Defaults()).Where(p => p != null).ToList();
             foreach (var p in s.Presets) { p.Name ??= ""; p.Note ??= ""; }
             if (!hasMaterials) s.PresetsToMaterials();
@@ -693,6 +763,9 @@ namespace PCBMiniFactory.Workflow
         /// <summary>Hier liegt die Datei, wie sie mit den Laservorlagen war.</summary>
         public static string PresetBackupPath(string path) => Path.ChangeExtension(path, ".vor-materialien.json");
 
+        /// <summary>Hier liegt die Datei, wie sie vor der Einstellung je Objekt war.</summary>
+        public static string SectionBackupPath(string path) => Path.ChangeExtension(path, ".vor-objekten.json");
+
         /// <summary>
         /// Lädt die Einstellungen, oder liefert die Vorgaben, wenn die Datei fehlt oder nicht lesbar ist.
         /// Eine Datei in früherer Form wird vor der Übernahme einmal unter <see cref="BackupPath"/> bzw. <see cref="PresetBackupPath"/> aufgehoben.
@@ -703,7 +776,7 @@ namespace PCBMiniFactory.Workflow
             {
                 if (!File.Exists(path)) return new SvgSettings();
                 var settings = FromJson(File.ReadAllText(path));
-                foreach (var (old, backup) in new[] { (settings.WasMigrated, BackupPath(path)), (settings.HadLaserPresets, PresetBackupPath(path)) })
+                foreach (var (old, backup) in new[] { (settings.WasMigrated, BackupPath(path)), (settings.HadLaserPresets, PresetBackupPath(path)), (settings.HadLaserSections, SectionBackupPath(path)) })
                 {
                     if (!old || File.Exists(backup)) continue;
                     try { File.Copy(path, backup); }

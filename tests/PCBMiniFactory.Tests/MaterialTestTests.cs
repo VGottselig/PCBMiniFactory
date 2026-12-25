@@ -38,24 +38,37 @@ namespace PCBMiniFactory.Tests
         {
             // Eigene Lage und Stärke des Tests zählen in der Zeichnung nicht; ein Teil der Felder ist abgeschaltet.
             var s = new LaserMaterialTestSettings { Kind = kind, OffsetX = 77, OffsetY = 88, MaterialHeight = 9, EnergyMin = 30, FillInterval = 0.5 };
-            var drawing = LaserMaterialTest.ToDrawing(s, Snapmaker);
+            var (drawing, objects) = LaserMaterialTest.ToDrawing(s, Snapmaker);
             var placed = SvgPlanner.Place(drawing, new SvgPlacementSettings { Origin = origin, OffsetX = 120, OffsetY = 40 });
 
-            var plan = LaserMaterialTest.PlanAt(s, placed, 3, Snapmaker);
+            // Ein gewöhnlicher Laserschritt, in dem jedes Feld ein Objekt mit eigenen Werten ist.
+            var settings = new SvgSettings();
+            (settings.Placement.MaterialHeight, settings.Placement.Material) = (3, "Holz");
+            var step = SvgStep.Create(SvgOperation.Laser);
+            SvgObjects.Store(step, objects);
+            var outputs = SvgPlanner.Plan(placed, step.Clone(), settings, Snapmaker, source: drawing);
 
+            var plan = LaserMaterialTest.Plan(s, Snapmaker);
             var squares = placed.Paths.Where(p => p.Color == LaserMaterialTest.CellColor).Select(p => Core.Bounds2D.Of(p.Subpaths[0].Points)).ToList();
             var cells = plan.Cells.Where(c => c.Enabled).ToList();
             Assert.True(cells.Count < plan.Cells.Count);
             Assert.Equal(cells.Count, squares.Count);
+            Assert.Equal(1 + cells.Count, outputs.Sum(o => o.Objects.Count));
+            var label = (ISvgLaserSection)outputs[0].Settings;
+            Assert.Equal((SvgLaserWork.Engrave, s.LabelFeed, s.LabelPower), (label.Work, label.Feed, label.Power));
             for (int i = 0; i < cells.Count; i++)
             {
-                Assert.Equal(squares[i].MinX, cells[i].Bounds.MinX, 6);
-                Assert.Equal(squares[i].MaxY, cells[i].Bounds.MaxY, 6);
+                var output = outputs.Single(o => o.Objects.Contains(i + 1));
+                var values = (ISvgLaserSection)output.Settings;
+                Assert.Equal((kind == MaterialTestKind.Cut ? SvgLaserWork.Cut : SvgLaserWork.Engrave, cells[i].Feed, cells[i].Power, cells[i].Passes), (values.Work, values.Feed, values.Power, values.Passes));
+                // Gefahren wird im Feld, wo es in der Zeichnung liegt.
+                Assert.Contains(output.Output.Paths.SelectMany(p => p.Points), p => p.X >= squares[i].MinX - 1e-6 && p.X <= squares[i].MaxX + 1e-6 && p.Y >= squares[i].MinY - 1e-6 && p.Y <= squares[i].MaxY + 1e-6);
             }
-            // Dieselben Bahnen und Werte wie ein Test, der von vornherein dort liegt, mit der Stärke der Zeichnung.
-            var direct = s.Clone();
-            (direct.OffsetX, direct.OffsetY, direct.MaterialHeight) = (placed.Bounds.MinX - drawing.Bounds.MinX, placed.Bounds.MinY - drawing.Bounds.MinY, 3);
-            Assert.Equal(LaserMaterialTest.Plan(direct, Snapmaker).BuildGCode(Snapmaker).Lines, plan.BuildGCode(Snapmaker).Lines);
+            if (kind != MaterialTestKind.Cut) return;
+            // Der Fokus wandert durch die Materialstärke der Zeichnung, auch wenn sie erst nach dem Platzieren gemessen wird.
+            settings.Placement.MaterialHeight = 1;
+            var deepest = SvgPlanner.Plan(placed, step, settings, Snapmaker with { LaserFocusHeight = 20 }, source: drawing).Last(o => ((ISvgLaserSection)o.Settings).Passes == 5);
+            Assert.Equal(new[] { 21.0, 20.8, 20.6, 20.4, 20.2 }, deepest.Output.Simulate(Snapmaker with { LaserFocusHeight = 20 }).Where(m => m.LaserOn).Select(m => Math.Round(m.Z, 3)).Distinct());
         }
 
         [Fact]
