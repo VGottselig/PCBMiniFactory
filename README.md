@@ -79,6 +79,32 @@ and it has grown to a size I would never have managed without AI.
 
 <sub>Compared in December 2026 with Luban 4.15.2, from its source code, Snapmaker's documentation and, for the filling, the output of version 4.15.0. Please report anything that is no longer right.</sub>
 
+## Compatibility
+
+Only the laser functions on **one Snapmaker A350T with the 10 W laser** have been tried on a real machine. Everything else follows from the code of this project and
+of Luban, so do the first run as a dry run. Reports from owners of other machines are very welcome.
+
+✅ tested · 🟡 built for it, not tested · 🟠 may work with an adapted machine profile, not tested · ❌ not supported · – not available for this machine
+
+| Snapmaker | Laser files | CNC files | Direct connection from the app |
+|---|:---:|:---:|---|
+| 2.0 A350 / A350T, 10 W laser | ✅ | 🟡 | ✅ status, bed photo, close-ups, measuring thickness, starting the laser · 🟡 starting CNC |
+| 2.0 A150 / A250, 10 W laser | 🟠 | 🟠 | 🟡 the same, but no close-ups |
+| 2.0 with the 1.6 W laser | 🟠 | as above | 🟡 status, light, fan, upload · ❌ photo, starting the laser |
+| 2.0 with the 20 W or 40 W laser | 🟠 | as above | 🟡 status, light, fan, upload · ❌ starting the laser · – photo (no camera) |
+| 2.0 with the 2 W infrared laser | 🟠 | as above | 🟡 status, light, fan, upload · ❌ starting the laser |
+| Artisan | 🟠 | 🟠 | ❌ |
+| Original | 🟠 | 🟠 | ❌ |
+| Ray | 🟠 GRBL template | – | ❌ |
+
+| Other machines | Laser files | CNC files | Direct connection from the app |
+|---|:---:|:---:|---|
+| Marlin, for example a converted 3D printer | 🟡 | 🟡 | 🟡 through OctoPrint |
+| GRBL laser engravers | 🟡 | – | ❌ |
+| GRBL CNC, for example a 3018 | – | 🟡 | ❌ |
+
+“Adapted profile” means: enter the machine, tool head and work area in the file header, check the start commands, and find your own laser values with the material test.
+
 ## Safety and disclaimer
 
 **This software controls lasers and spindles, which can cause fire, eye injuries and other harm.** Never leave a running machine unattended, wear laser
