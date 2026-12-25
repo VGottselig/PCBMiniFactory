@@ -3,13 +3,13 @@ using System.Collections.Generic;
 
 namespace PCBMiniFactory.Toolpath
 {
-    /// <summary>Ergebnis einer Offset-Berechnung.</summary>
+    /// <summary>Result of an offset calculation.</summary>
     public sealed class ToolpathSet
     {
-        /// <summary>Die erste Bahn um die Kontur, zum Anzeigen.</summary>
+        /// <summary>The first path around the contour, for display.</summary>
         public IReadOnlyList<Polyline> Outlines { get; init; } = new List<Polyline>();
 
-        /// <summary>Alle Bahnen in Fahrreihenfolge.</summary>
+        /// <summary>All paths in the order in which they are run.</summary>
         public IReadOnlyList<Polyline> Passes { get; init; } = new List<Polyline>();
     }
 }

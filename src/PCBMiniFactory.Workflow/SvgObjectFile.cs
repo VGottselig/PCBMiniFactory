@@ -8,18 +8,18 @@ using System.Text.Json;
 namespace PCBMiniFactory.Workflow
 {
     /// <summary>
-    /// Die Bearbeitung der Objekte einer SVG-Datei, gespeichert in einer eigenen Datei daneben („hirsch.svg.pcbmini.json“).
-    /// So hat jede SVG ihre eigene Auswahl, auch nach dem Umzug auf einen anderen Rechner.
+    /// The processing of the objects of an SVG file, saved in a separate file next to it ("drawing.svg.pcbmini.json").
+    /// This way every SVG has its own choices, even after moving to another computer.
     /// </summary>
     public sealed class SvgObjectFile
     {
-        /// <summary>Die Auswahl je Laserschritt, zugeordnet über <see cref="SvgStep.Id"/>.</summary>
+        /// <summary>The choices per laser step, assigned via <see cref="SvgStep.Id"/>.</summary>
         public Dictionary<int, List<SvgObjectSetting>> LaserSteps { get; set; } = new Dictionary<int, List<SvgObjectSetting>>();
 
         public static string PathFor(string svgPath) => svgPath + ".pcbmini.json";
 
-        /// <summary>Null, wenn es zu dieser SVG noch keine Auswahl gibt.</summary>
-        /// <exception cref="JsonException">Die Datei ist beschädigt.</exception>
+        /// <summary>Null if there are no choices for this SVG yet.</summary>
+        /// <exception cref="JsonException">The file is damaged.</exception>
         public static SvgObjectFile Load(string svgPath)
         {
             string path = PathFor(svgPath);
@@ -31,8 +31,8 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Schreibt die aktuelle Auswahl neben die SVG. Steht überall der Vorschlag, entsteht keine neue Datei.
-        /// Einträge zu Schritten, die es hier nicht gibt, bleiben erhalten.
+        /// Writes the current choices next to the SVG. If everything is at the suggestion, no new file is created.
+        /// Entries for steps that do not exist here are kept.
         /// </summary>
         public void Save(string svgPath, SvgSettings settings)
         {
@@ -43,16 +43,16 @@ namespace PCBMiniFactory.Workflow
             if (!exists && LaserSteps.Values.All(o => o.Count == 0)) return;
             string json = JsonSerializer.Serialize(this, SvgSettings.JsonOptions);
             if (exists && File.ReadAllText(path) == json) return;
-            // Erst vollständig daneben schreiben, damit ein Abbruch die alte Datei nicht beschädigt.
+            // First write it completely next to the old one so that an interruption does not damage the old file.
             File.WriteAllText(path + ".tmp", json);
             File.Move(path + ".tmp", path, overwrite: true);
         }
 
         /// <summary>
-        /// Stellt die Schritte auf eine andere Zeichnung um. Ohne eigene Datei bekommt sie, was früher gemeinsam in den Einstellungen
-        /// stand und zu ihren Objekten passt; es zieht damit zu ihr um. Alles andere bekommt den Vorschlag.
+        /// Switches the steps to another drawing. Without a file of its own it gets whatever used to be shared in the settings
+        /// and matches its objects; that moves over to it. Everything else gets the suggestion.
         /// </summary>
-        /// <param name="file">Die Datei neben der SVG, oder null.</param>
+        /// <param name="file">The file next to the SVG, or null.</param>
         public static void Open(SvgObjectFile file, VectorDrawing drawing, SvgSettings settings)
         {
             settings.NumberSteps();
@@ -63,7 +63,7 @@ namespace PCBMiniFactory.Workflow
                     step.Objects = file.LaserSteps.TryGetValue(step.Id, out var own) ? own.ToList() : new List<SvgObjectSetting>();
                     continue;
                 }
-                // Noch die Form mit Bereichen für alle Flächen und Linien: SvgObjects.Bind überträgt sie.
+                // Still the form with sections for all areas and lines: SvgObjects.Bind converts them.
                 if (step.StoredObjects == null) { step.Objects = null; continue; }
                 var here = drawing.Paths.Select(SvgObjectSetting.Default).ToList();
                 step.Objects = step.StoredObjects.Where(o => here.Any(o.IsSame)).ToList();
@@ -71,7 +71,7 @@ namespace PCBMiniFactory.Workflow
             }
         }
 
-        /// <summary>Neben der SVG lässt sich nicht schreiben: Die Auswahl bleibt in den Einstellungen, bis die Datei wieder geöffnet wird.</summary>
+        /// <summary>Writing next to the SVG is not possible: the choices stay in the settings until the file is opened again.</summary>
         public static void KeepInSettings(SvgSettings settings)
         {
             foreach (var step in LaserStepsOf(settings).Where(s => s.Objects != null))

@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Kennzahlen eines erzeugten Programms, in Maschinenkoordinaten mit Werkzeugversatz.</summary>
+    /// <summary>Key figures of a generated program, in machine coordinates with tool offset.</summary>
     public sealed class GCodeStatistics
     {
         public double MinX { get; internal set; } = double.NaN;
@@ -15,13 +15,13 @@ namespace PCBMiniFactory.Machine
         public double MinZ { get; internal set; } = double.NaN;
         public double MaxZ { get; internal set; } = double.NaN;
 
-        /// <summary>Höchster Vorschub bei Arbeitsbewegungen.</summary>
+        /// <summary>Highest feed rate of working moves.</summary>
         public int WorkFeed { get; internal set; }
 
-        /// <summary>Höchster Vorschub bei Leerfahrten.</summary>
+        /// <summary>Highest feed rate of travel moves.</summary>
         public int JogFeed { get; internal set; }
 
-        /// <summary>Grobe Laufzeit aus Weg, Vorschub und Wartezeiten, ohne Beschleunigung.</summary>
+        /// <summary>Rough duration from distance, feed rate and dwell times, without acceleration.</summary>
         public double EstimatedSeconds { get; internal set; }
 
         internal void AddXY(Point2D p)
@@ -39,7 +39,7 @@ namespace PCBMiniFactory.Machine
         }
     }
 
-    /// <summary>Erzeugt G-Code aus den Befehlsvorlagen eines <see cref="MachineProfile"/>.</summary>
+    /// <summary>Generates G-code from the command templates of a <see cref="MachineProfile"/>.</summary>
     public sealed class GCodeMachine : IMachine
     {
         private const int DefaultDecimals = 6;
@@ -59,8 +59,8 @@ namespace PCBMiniFactory.Machine
         public MachineProfile Profile { get; private set; }
 
         /// <summary>
-        /// Ab jetzt gelten die Befehle und Werte dieses Profils, z. B. eine andere Laserleistung für den nächsten Job
-        /// in einem gemeinsamen Programm. Position, Werkzeug und Statistik bleiben.
+        /// From now on the commands and values of this profile apply, e.g. a different laser power for the next job
+        /// in a combined program. Position, tool and statistics are kept.
         /// </summary>
         public void ChangeProfile(MachineProfile profile) =>
             Profile = profile ?? throw new ArgumentNullException(nameof(profile));
@@ -75,12 +75,12 @@ namespace PCBMiniFactory.Machine
 
         private bool _laserOn;
 
-        // Gesetzt, solange der Abzug durch dieses Programm läuft.
+        // Set while the exhaust fan is running because of this program.
         private string _exhaustOff = "";
 
         /// <summary>
-        /// Schaltet den Abzug aus, sobald alle Bewegungen fertig sind, aber nur, wenn dieses Programm ihn eingeschaltet hat.
-        /// Laserjobs tun das vor den Endbefehlen, für Bohren und Fräsen ruft es <see cref="GCodeFile"/> am Ende auf.
+        /// Switches the exhaust fan off once all moves are done, but only if this program switched it on.
+        /// Laser jobs do that before the end commands; for drilling and milling <see cref="GCodeFile"/> calls it at the end.
         /// </summary>
         internal void SwitchExhaustOff()
         {
@@ -92,17 +92,17 @@ namespace PCBMiniFactory.Machine
 
         public GCodeStatistics Statistics { get; } = new GCodeStatistics();
 
-        /// <summary>Je Bewegung die Zahl der Zeilen bis einschließlich ihres Befehls, nur beim Sammeln in einem <see cref="GCodeBuffer"/>.</summary>
+        /// <summary>For each move the number of lines up to and including its command, only when collecting in a <see cref="GCodeBuffer"/>.</summary>
         internal System.Collections.Generic.List<int> MoveLines { get; } = new System.Collections.Generic.List<int>();
 
-        /// <summary>Laserleistung in Prozent von 255, für den Platzhalter {pct}.</summary>
+        /// <summary>Laser power in percent of 255, for the placeholder {pct}.</summary>
         public int LaserPowerPercent => (int)Math.Round(Profile.EffectiveLaserPower() * 100.0 / 255.0, MidpointRounding.AwayFromZero);
 
         public void SelectTool(Tool tool)
         {
             if (tool == ActiveTool) return;
             if (tool == Tool.Spindle && !Profile.HasSpindle)
-                throw new InvalidOperationException("Die Maschine „" + Profile.Name + "“ hat keine Spindel. Bohren und Fräsen auf einer anderen Maschine oder von Hand.");
+                throw new InvalidOperationException("The machine “" + Profile.Name + "” has no spindle. Drill and mill on another machine or by hand.");
             ActiveTool = tool;
             if (tool == Tool.None) return;
             if (!string.IsNullOrWhiteSpace(Profile.ToolChangeCommand))
@@ -113,14 +113,14 @@ namespace PCBMiniFactory.Machine
             Emit(Profile.StartCommandsFor(tool));
         }
 
-        /// <summary>Setzt die Platzhalter ein und gibt jede nicht leere Zeile aus.</summary>
+        /// <summary>Fills in the placeholders and emits every non-empty line.</summary>
         private void Emit(string template, params (string Name, string Value)[] values)
         {
             foreach (var line in Render(template, values))
                 _sink.Write(line);
         }
 
-        /// <summary>Setzt Platzhalter in eine Vorlage ein. Leere Zeilen entfallen.</summary>
+        /// <summary>Fills placeholders into a template. Empty lines are dropped.</summary>
         public static System.Collections.Generic.List<string> Render(string template, params (string Name, string Value)[] values)
         {
             var lines = new System.Collections.Generic.List<string>();
@@ -138,13 +138,13 @@ namespace PCBMiniFactory.Machine
 
         private int Decimals => Profile.CoordinateDecimals ?? DefaultDecimals;
 
-        // Knappe Schreibweise wie Luban: feste Nachkommastellen, z. B. 44.00.
+        // Compact notation like Luban: fixed number of decimals, e.g. 44.00.
         private string Number(double value)
         {
             if (!(Profile.CompactMoves && Profile.CoordinateDecimals is int fixedDecimals))
                 return Math.Round(value, Decimals).ToString(CultureInfo.InvariantCulture);
             double rounded = Math.Round(value, fixedDecimals);
-            if (rounded == 0) rounded = 0; // kein „-0.00“
+            if (rounded == 0) rounded = 0; // no "-0.00"
             return rounded.ToString("F" + fixedDecimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
         }
 
@@ -153,7 +153,7 @@ namespace PCBMiniFactory.Machine
         private static string ToolName(Tool tool) => tool switch
         {
             Tool.Laser => "Laser",
-            Tool.Spindle => "Spindel",
+            Tool.Spindle => "Spindle",
             _ => tool.ToString(),
         };
 
@@ -162,16 +162,16 @@ namespace PCBMiniFactory.Machine
             private readonly GCodeMachine _machine;
             private int _feed;
 
-            // Nur mit eigenem Vorschub für Leerfahrten: zuletzt ausgegebene Vorschübe, null = noch keiner.
+            // Only with a separate feed rate for travel moves: feed rates emitted last, null = none yet.
             private int? _emittedWorkFeed;
             private int? _emittedRapidFeed;
 
-            // Nur in knapper Schreibweise: zuletzt ausgegebene Werte, null = unbekannt, wird sicher ausgegeben.
+            // Only in compact notation: values emitted last, null = unknown, will be emitted to be safe.
             private string _emittedX;
             private string _emittedY;
             private string _emittedS;
 
-            // Ungerundetes letztes Ziel, damit MoveLines dieselben Bewegungen zählt wie SimulatedMachine.
+            // Unrounded last target, so that MoveLines counts the same moves as SimulatedMachine.
             private Point2D _requested;
 
             public GCodeMotion(GCodeMachine machine)
@@ -193,7 +193,7 @@ namespace PCBMiniFactory.Machine
                 _emittedX = _emittedY = _emittedS = null;
                 var profile = _machine.Profile;
                 _machine.Emit(profile.StartCommands);
-                // Gehäuse: leerer Befehl = die Maschine kann es nicht.
+                // Enclosure: empty command = the machine cannot do it.
                 if (profile.LightOnAtStart) _machine.Emit(profile.LightOnCommand);
                 if (profile.ExhaustOnAtStart)
                 {
@@ -205,12 +205,12 @@ namespace PCBMiniFactory.Machine
             public void SetFeed(int mmPerMinute)
             {
                 _feed = mmPerMinute;
-                // Mit eigenem Vorschub für G0 erst bei der nächsten Bewegung, dann steht fest, ob G0 oder G1.
+                // With a separate feed rate for G0 only at the next move; then it is clear whether it is G0 or G1.
                 if (!SeparateRapidFeed)
                     _machine.Emit(_machine.Profile.FeedCommand, ("f", Integer(mmPerMinute)));
             }
 
-            /// <summary>Gibt den gewählten Vorschub vor einer Bewegung aus, wenn er sich für diese Bewegungsart geändert hat.</summary>
+            /// <summary>Emits the chosen feed rate before a move if it has changed for this kind of move.</summary>
             private void EmitPendingFeed(bool rapid)
             {
                 if (!SeparateRapidFeed) return;
@@ -230,7 +230,7 @@ namespace PCBMiniFactory.Machine
 
             public void MoveTo(Point2D target)
             {
-                // Leistung an den Fahrbefehlen: Jede Arbeitsbewegung des Lasers trägt ihre Leistung, ohne Brennen 0.
+                // Power on the move commands: every working move of the laser carries its power, 0 without burning.
                 if (_machine.ActiveTool == Tool.Laser && _machine.Profile.LaserPowerOnMoves && !string.IsNullOrWhiteSpace(_machine.Profile.LaserMoveCommand))
                     Move(target, _machine.Profile.LaserMoveCommand, false, ("s", Integer(_machine._laserOn ? _machine.Profile.EffectiveLaserPower() : 0)));
                 else
@@ -269,8 +269,8 @@ namespace PCBMiniFactory.Machine
             }
 
             /// <summary>
-            /// Knappe Schreibweise: X, Y und S entfallen, wenn sie dem zuletzt ausgegebenen Wert gleichen. Nach einer Leerfahrt
-            /// wird die Leistung wieder ausgegeben, wie bei Luban.
+            /// Compact notation: X, Y and S are dropped if they equal the value emitted last. After a travel move
+            /// the power is emitted again, as Luban does.
             /// </summary>
             private string OmitUnchanged(string template, (string Name, string Value)[] values, bool rapid)
             {
@@ -286,7 +286,7 @@ namespace PCBMiniFactory.Machine
                 return result;
             }
 
-            /// <summary>Entfernt ein Wort wie „X{x}“ samt Leerzeichen davor aus einer Vorlage.</summary>
+            /// <summary>Removes a word like "X{x}" including the space before it from a template.</summary>
             private static string Strip(string template, string name) =>
                 System.Text.RegularExpressions.Regex.Replace(template, @"[ \t]*[A-Za-z]\{" + name + @"\}", "");
 
@@ -322,8 +322,8 @@ namespace PCBMiniFactory.Machine
             }
 
             /// <summary>
-            /// Relativ zur jetzigen Höhe, mit G0: Eine G1-Bewegung würde mit der zuletzt gesetzten Laserleistung einen Punkt
-            /// einbrennen. Gerechnet wird mit gerundeten Höhen, damit sich keine Rundungsfehler summieren.
+            /// Relative to the current height, with G0: a G1 move would burn a dot with the laser power set last.
+            /// Calculated with rounded heights so that rounding errors do not add up.
             /// </summary>
             private void MoveZFromStart(double z)
             {
@@ -333,7 +333,7 @@ namespace PCBMiniFactory.Machine
                 EmitPendingFeed(rapid: true);
                 _machine.Emit("G91\nG0 Z{z}\nG90", ("z", step.ToString("0.00", CultureInfo.InvariantCulture)));
                 WaitForMoves();
-                // Wie nach jeder Leerfahrt: Leistung in der nächsten Arbeitsbewegung wieder angeben.
+                // As after every travel move: state the power again in the next working move.
                 _emittedS = null;
                 if (_feed > 0) _machine.Statistics.EstimatedSeconds += Math.Abs(step) / _feed * 60.0;
                 _machine.Statistics.AddZ(z);

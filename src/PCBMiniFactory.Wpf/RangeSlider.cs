@@ -10,8 +10,8 @@ using System.Windows.Shapes;
 namespace PCBMiniFactory.Wpf
 {
     /// <summary>
-    /// Ein Schieberegler mit zwei Griffen für einen Bereich „von … bis“ zwischen <see cref="Minimum"/> und
-    /// <see cref="Maximum"/>. Griffe lassen sich ziehen oder mit den Pfeiltasten bewegen (Umschalt: in Zehnerschritten).
+    /// A slider with two handles for a range "from … to" between <see cref="Minimum"/> and
+    /// <see cref="Maximum"/>. Handles can be dragged or moved with the arrow keys (Shift: in steps of ten).
     /// </summary>
     public sealed class RangeSlider : Grid
     {
@@ -24,10 +24,10 @@ namespace PCBMiniFactory.Wpf
         private double _lower;
         private double _upper;
 
-        /// <summary>Während des Ziehens bei jeder Bewegung.</summary>
+        /// <summary>During dragging, on every movement.</summary>
         public event EventHandler ValueChanged;
 
-        /// <summary>Wenn ein Griff losgelassen oder per Taste bewegt wurde: der Moment zum Speichern.</summary>
+        /// <summary>When a handle was released or moved by key: the moment to save.</summary>
         public event EventHandler ValueCommitted;
 
         public RangeSlider(double lower, double upper, double minimum = 0, double maximum = 100)
@@ -40,8 +40,8 @@ namespace PCBMiniFactory.Wpf
             Margin = new Thickness(ThumbSize / 2, 0, ThumbSize / 2, 0);
             _track.Fill = new SolidColorBrush(Color.FromRgb(0xCD, 0xD1, 0xD7));
             _range.Fill = (Brush)Application.Current.Resources["AccentBrush"];
-            _lowerThumb = MakeThumb("Energieband von");
-            _upperThumb = MakeThumb("Energieband bis");
+            _lowerThumb = MakeThumb("Energy band from");
+            _upperThumb = MakeThumb("Energy band to");
             _lowerThumb.DragDelta += (s, e) => Drag(true, e.HorizontalChange);
             _upperThumb.DragDelta += (s, e) => Drag(false, e.HorizontalChange);
             _lowerThumb.DragStarted += (s, e) => StartDrag(true);
@@ -54,7 +54,7 @@ namespace PCBMiniFactory.Wpf
             _canvas.Children.Add(_upperThumb);
             Children.Add(_canvas);
             SizeChanged += (s, e) => Layout();
-            // Ein Klick auf die Leiste zieht den näheren Griff dorthin.
+            // A click on the bar pulls the closer handle there.
             Background = Brushes.Transparent;
             MouseLeftButtonDown += (s, e) =>
             {
@@ -120,7 +120,7 @@ namespace PCBMiniFactory.Wpf
 
         private void Drag(bool lower, double dx)
         {
-            // Ganzzahlig runden, aber die Bruchteile über die ganze Mausbewegung mitnehmen.
+            // Round to whole numbers, but carry the fractions over the whole mouse movement.
             _dragTotal += dx / Width0 * (Maximum - Minimum);
             Move(lower, _dragStart + _dragTotal);
             ValueChanged?.Invoke(this, EventArgs.Empty);
@@ -132,7 +132,7 @@ namespace PCBMiniFactory.Wpf
             _dragTotal = 0;
         }
 
-        /// <summary>Bewegt einen Griff; trifft er den anderen, schiebt er ihn mit.</summary>
+        /// <summary>Moves a handle; if it meets the other one, it pushes it along.</summary>
         private void Move(bool lower, double value)
         {
             double v = Clamp(value);
@@ -141,7 +141,7 @@ namespace PCBMiniFactory.Wpf
             Layout();
         }
 
-        /// <summary>Setzt beide Werte von außen.</summary>
+        /// <summary>Sets both values from outside.</summary>
         public void Set(double lower, double upper)
         {
             _lower = Clamp(lower);
@@ -163,8 +163,8 @@ namespace PCBMiniFactory.Wpf
             Canvas.SetTop(_lowerThumb, ty);
             Canvas.SetLeft(_upperThumb, b - ThumbSize / 2);
             Canvas.SetTop(_upperThumb, ty);
-            _lowerThumb.ToolTip = "von " + _lower + " %";
-            _upperThumb.ToolTip = "bis " + _upper + " %";
+            _lowerThumb.ToolTip = "from " + _lower + " %";
+            _upperThumb.ToolTip = "to " + _upper + " %";
         }
     }
 }

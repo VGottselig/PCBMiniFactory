@@ -9,8 +9,8 @@ using System.Windows.Controls;
 namespace PCBMiniFactorySvg
 {
     /// <summary>
-    /// Vorlagen für Frässchritte anlegen, ändern und löschen. Jede Änderung gilt sofort und wird über
-    /// <c>changed</c> gespeichert; Schritte, die eine Vorlage verwenden, folgen ihr.
+    /// Create, change and delete presets for milling steps. Every change applies immediately and is saved via
+    /// <c>changed</c>; steps that use a preset follow it.
     /// </summary>
     public sealed class PresetWindow : Window
     {
@@ -23,7 +23,7 @@ namespace PCBMiniFactorySvg
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _changed = changed ?? (() => { });
-            Title = "Vorlagen für Fräser";
+            Title = "Milling presets";
             Width = 640;
             Height = 520;
             MinWidth = 520;
@@ -32,13 +32,13 @@ namespace PCBMiniFactorySvg
             Background = (System.Windows.Media.Brush)Application.Current.Resources["PanelBrush"];
 
             _list = new ListBox { Margin = new Thickness(0, 0, 0, 8) };
-            AutomationProperties.SetName(_list, "Vorlagen");
+            AutomationProperties.SetName(_list, "Presets");
             _list.SelectionChanged += (s, e) => ShowSelected();
 
             var buttons = new WrapPanel();
-            buttons.Children.Add(MakeButton("Neu", (s, e) => Add()));
-            buttons.Children.Add(MakeButton("Kopieren", (s, e) => CopySelected()));
-            buttons.Children.Add(MakeButton("Löschen", (s, e) => DeleteSelected()));
+            buttons.Children.Add(MakeButton("New", (s, e) => Add()));
+            buttons.Children.Add(MakeButton("Copy", (s, e) => CopySelected()));
+            buttons.Children.Add(MakeButton("Delete", (s, e) => DeleteSelected()));
 
             var left = new DockPanel { Margin = new Thickness(12) };
             DockPanel.SetDock(buttons, Dock.Bottom);
@@ -48,7 +48,7 @@ namespace PCBMiniFactorySvg
             _form = new ContentControl { Margin = new Thickness(12), Focusable = false };
             var right = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _form };
 
-            var close = MakeButton("Schließen", (s, e) => Close());
+            var close = MakeButton("Close", (s, e) => Close());
             close.IsCancel = true;
             close.IsDefault = true;
             var bottom = new DockPanel { Margin = new Thickness(12, 0, 12, 12) };
@@ -56,7 +56,7 @@ namespace PCBMiniFactorySvg
             bottom.Children.Add(close);
             bottom.Children.Add(new TextBlock
             {
-                Text = "Frässchritte wählen eine Vorlage im Feld „Vorlage“. Änderungen hier gelten sofort für alle Schritte, die sie verwenden.",
+                Text = "Milling steps choose a preset in the field “Preset”. Changes here apply immediately to all steps that use it.",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = (System.Windows.Media.Brush)Application.Current.Resources["MutedBrush"],
                 VerticalAlignment = VerticalAlignment.Center,
@@ -76,7 +76,7 @@ namespace PCBMiniFactorySvg
             Content = grid;
 
             Refresh(_settings.Presets.FirstOrDefault());
-            // Ein Feld, das gerade bearbeitet wird, übernimmt seinen Wert beim Schließen.
+            // A field being edited applies its value when closing.
             Closing += (s, e) => System.Windows.Input.Keyboard.ClearFocus();
         }
 
@@ -127,7 +127,7 @@ namespace PCBMiniFactorySvg
 
         private void Add()
         {
-            var preset = new SvgPreset { Tool = SvgPresetTool.Mill, Name = _settings.UniquePresetName("Fräser"), Feed = 300 };
+            var preset = new SvgPreset { Tool = SvgPresetTool.Mill, Name = _settings.UniquePresetName("Cutter"), Feed = 300 };
             _settings.Presets.Add(preset);
             _changed();
             _form.Tag = null;
@@ -151,9 +151,9 @@ namespace PCBMiniFactorySvg
             var preset = Selected;
             if (preset == null) return;
             int users = _settings.UsersOf(preset.Name).Count;
-            string text = "Vorlage „" + preset.Name + "“ löschen?"
-                + (users > 0 ? "\n\n" + users + (users == 1 ? " Schritt verwendet" : " Schritte verwenden") + " sie und " + (users == 1 ? "behält" : "behalten") + " ihre Werte als eigene Werte." : "");
-            if (MessageBox.Show(this, text, "Vorlage löschen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            string text = "Delete preset “" + preset.Name + "”?"
+                + (users > 0 ? "\n\n" + users + (users == 1 ? " step uses" : " steps use") + " it and " + (users == 1 ? "keeps" : "keep") + " its values as own values." : "");
+            if (MessageBox.Show(this, text, "Delete preset", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             _settings.DetachPreset(preset);
             _settings.Presets.Remove(preset);
             _changed();

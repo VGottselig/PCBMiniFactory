@@ -11,7 +11,7 @@ namespace PCBMiniFactory.Import
 
     public static partial class SvgImporter
     {
-        /// <summary>Liest die Füllflächen einer SVG-Datei als Polygone in Millimetern.</summary>
+        /// <summary>Reads the filled areas of an SVG file as polygons in millimetres.</summary>
         public static IReadOnlyList<Polygon> GetPolygons(string path)
         {
             var polygons = new ClipperPolygons();
@@ -25,7 +25,7 @@ namespace PCBMiniFactory.Import
             return ClipperConversion.ToPolygons(union);
         }
 
-        /// <summary>Liest Füllungen und Linien einer SVG-Datei mit ihren Farben, in Millimetern mit Y nach oben.</summary>
+        /// <summary>Reads fills and lines of an SVG file with their colours, in millimetres with Y up.</summary>
         public static VectorDrawing Load(string path)
         {
             using var renderer = new SvgRenderer(path);

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Prüft die Anbindung gegen einen nachgebildeten OctoPrint-Server, ohne Netzwerk.</summary>
+    /// <summary>Checks the connection against a simulated OctoPrint server, without a network.</summary>
     public class OctoPrintTests
     {
         private sealed class FakeServer : HttpMessageHandler
@@ -42,7 +42,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public async Task WithoutKey_NoKeyHeaderIsSent()
         {
-            // sm2uploader liest den Schlüssel als Schalter für seine 3D-Nachbearbeitung; leer heißt: keiner.
+            // sm2uploader reads the key as a switch for its 3D post-processing; empty means: none.
             var server = new FakeServer { Respond = _ => Json(HttpStatusCode.OK, "{\"done\":true}") };
             using var client = new OctoPrintClient("docker:8844", " ", server);
 
@@ -100,14 +100,14 @@ namespace PCBMiniFactory.Tests
             await client.UploadAsync("a.gcode", "G0\n", select: false, print: false);
 
             Assert.Matches(@"name=""print""\s+false", server.Requests[0].Body);
-            // sm2uploader: auf den Drucker legen, nicht nur bei sich ablegen.
+            // sm2uploader: put it on the printer, not only on the server.
             Assert.Matches(@"name=""mode""\s+upload", server.Requests[0].Body);
         }
 
         [Theory]
-        [InlineData(HttpStatusCode.Forbidden, "API-Schlüssel")]
-        [InlineData(HttpStatusCode.Conflict, "nicht verbunden")]
-        [InlineData(HttpStatusCode.UnsupportedMediaType, "Dateityp")]
+        [InlineData(HttpStatusCode.Forbidden, "API key")]
+        [InlineData(HttpStatusCode.Conflict, "not connected")]
+        [InlineData(HttpStatusCode.UnsupportedMediaType, "file type")]
         public async Task Errors_GiveUnderstandableMessages(HttpStatusCode status, string expected)
         {
             var server = new FakeServer { Respond = _ => Json(status, "{\"error\":\"detail\"}") };
@@ -137,7 +137,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public async Task UploadOnlyServer_LikeSm2uploader_GivesUnknownState()
         {
-            // sm2uploader beantwortet /api/printer mit seiner HTML-Seite.
+            // sm2uploader answers /api/printer with its HTML page.
             var server = new FakeServer
             {
                 Respond = _ => new HttpResponseMessage(HttpStatusCode.OK)

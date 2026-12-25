@@ -7,7 +7,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Prüft die Ausgabe gegen den Aufbau von Dateien aus Snapmaker Luban 4.15 für den A350T.</summary>
+    /// <summary>Checks the output against the structure of files from Snapmaker Luban 4.15 for the A350T.</summary>
     public class SnapmakerTests
     {
         private static readonly MachineProfile Snapmaker = MachineProfile.SnapmakerA350T;
@@ -36,12 +36,12 @@ namespace PCBMiniFactory.Tests
 
             Assert.Single(code, l => l == "M4 S0");
             Assert.DoesNotContain(code, l => l.StartsWith("M3"));
-            // Gewartet wird nur einmal, vor dem Ausschalten des Abzugs.
+            // There is only one wait, before switching off the exhaust.
             Assert.Equal(code.IndexOf("M1010 S4 P0") - 1, Assert.Single(code.Select((l, i) => (l, i)), x => x.l == "M400").i);
             Assert.Contains("G1 X10.00 S255", code);
             Assert.Single(code, l => l == "M5 S0");
             Assert.True(code.IndexOf("M5 S0") > code.FindLastIndex(l => l.StartsWith("G1 X") || l.StartsWith("G1 Y")));
-            // Leerfahrten brennen nicht.
+            // Travel moves do not burn.
             Assert.All(code.Where(l => l.StartsWith("G0")), l => Assert.DoesNotContain(" S", l));
         }
 
@@ -86,7 +86,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void SavedFile_HasOnlyLfLineEndsAndNoBom_LikeLuban()
         {
-            // Mit CRLF liest Luban „header_type: laser\r“ und meldet „Inconsistent Job Type“.
+            // With CRLF, Luban reads "header_type: laser\r" and reports "Inconsistent Job Type".
             string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pcbmf-lf-" + System.Guid.NewGuid().ToString("N") + ".nc");
             try
             {
@@ -171,8 +171,8 @@ namespace PCBMiniFactory.Tests
         }
 
         /// <summary>
-        /// Rechteck wie in einer Datei aus Luban 4.15 (Linien, konstante Leistung, Ursprung links unten): Ab dem Programmstart
-        /// stimmt alles überein bis auf die Lage von „M3 S0“ und „G1 F180“, die Luban weiter oben ausgibt.
+        /// Rectangle as in a file from Luban 4.15 (lines, constant power, origin at the lower left): from the program start on
+        /// everything matches except the position of "M3 S0" and "G1 F180", which Luban emits further up.
         /// </summary>
         [Fact]
         public void Laser_Rectangle_LikeLuban()
@@ -196,7 +196,7 @@ namespace PCBMiniFactory.Tests
                 "; G-code END <<<", "G91", "G0 Z0 F150", "G90",
             }, code);
             Assert.Equal("bottom-left", HeaderValue(file, "origin"));
-            // Luban schreibt hier die ungerundete Geometrie (246.479); bei uns gilt der gerundete Fahrbefehl.
+            // Luban writes the unrounded geometry here (246.479); for us the rounded move command applies.
             Assert.Equal("246.48", HeaderValue(file, "min_x(mm)"));
             Assert.Equal("100.09", HeaderValue(file, "max_y(mm)"));
         }
@@ -285,7 +285,7 @@ namespace PCBMiniFactory.Tests
 
             Assert.False(MachineProfileStore.FromJson(Without(Snapmaker)).OctoPrintRemoteStart);
             Assert.True(MachineProfileStore.FromJson(Without(MachineProfile.Default)).OctoPrintRemoteStart);
-            // Hat der Anwender es selbst eingeschaltet, bleibt es an.
+            // If the user switched it on, it stays on.
             Assert.True(MachineProfileStore.FromJson(MachineProfileStore.ToJson(Snapmaker with { OctoPrintRemoteStart = true })).OctoPrintRemoteStart);
         }
 
@@ -310,7 +310,7 @@ namespace PCBMiniFactory.Tests
             {
                 GCodeFile.Build(Snapmaker, job).Lines.ToList(),
                 DrillFile().Lines.ToList(),
-                // Mehrere Schritte in einer Datei: erst nach dem letzten.
+                // Several steps in one file: only after the last one.
                 JobSequence.Build(new[] { (Snapmaker, job), (Snapmaker, job) }).Lines.ToList(),
             })
             {
@@ -320,7 +320,7 @@ namespace PCBMiniFactory.Tests
                 Assert.True(off > lines.FindLastIndex(l => l.StartsWith("G1") || l.StartsWith("G0 X") || l.StartsWith("G0 Y") || l.StartsWith("M5")));
             }
 
-            // Wer den Abzug selbst bedient, dem schaltet die Datei ihn auch nicht aus.
+            // If the user controls the exhaust themselves, the file does not switch it off either.
             Assert.DoesNotContain(GCodeFile.Build(Snapmaker with { ExhaustOnAtStart = false }, job).Lines, l => l.StartsWith("M1010 S4"));
         }
 
@@ -356,7 +356,7 @@ namespace PCBMiniFactory.Tests
             var marlin = MachineProfileStore.FromJson(Without(MachineProfile.Default));
             Assert.Equal("", marlin.LightOnCommand);
             Assert.Equal("", marlin.ExhaustOnCommand);
-            // Hat der Anwender den Befehl selbst geleert, bleibt er leer.
+            // If the user cleared the command, it stays empty.
             Assert.Equal("", MachineProfileStore.FromJson(MachineProfileStore.ToJson(Snapmaker with { LightOnCommand = "" })).LightOnCommand);
         }
 

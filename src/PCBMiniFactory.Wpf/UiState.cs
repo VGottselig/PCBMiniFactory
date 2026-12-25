@@ -5,14 +5,14 @@ using System.Text.Json;
 
 namespace PCBMiniFactory.Wpf
 {
-    /// <summary>Was sich die Oberfläche zwischen zwei Starts merkt: letzte Platine, Speicherordner je Platine, Fensterlage.</summary>
+    /// <summary>What the user interface remembers between two starts: last board, save folder per board, window position.</summary>
     public sealed class UiState
     {
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions { WriteIndented = true };
 
         public string LastBoard { get; set; }
 
-        /// <summary>Zuletzt gewählter Ordner für den G-Code, je Pfad der Gerber-Daten.</summary>
+        /// <summary>Folder last chosen for the G-code, per path of the Gerber data.</summary>
         public Dictionary<string, string> SaveFolders { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         public double? Left { get; set; }
@@ -21,10 +21,10 @@ namespace PCBMiniFactory.Wpf
         public double? Height { get; set; }
         public bool Maximized { get; set; }
 
-        /// <summary>Helligkeit der Fotos unter dem Motiv in %.</summary>
+        /// <summary>Brightness of the photos below the artwork in %.</summary>
         public double? PhotoBrightness { get; set; }
 
-        /// <summary>Früher lag der Materialtest neben der Zeichnung. Wird nur noch aus alten Dateien gelesen (SVG-App).</summary>
+        /// <summary>The material test used to be kept next to the drawing. Only read from old files (SVG app).</summary>
         public Workflow.LaserMaterialTestSettings MaterialTest { get; set; }
 
         public static UiState Load(string path, string legacyRecentPath)
@@ -37,7 +37,7 @@ namespace PCBMiniFactory.Wpf
             catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException) { }
             state ??= new UiState();
             state.SaveFolders = new Dictionary<string, string>(state.SaveFolders ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
-            // Übernahme aus der früheren recent.txt.
+            // Taken over from the former recent.txt.
             if (state.LastBoard == null && legacyRecentPath != null)
             {
                 try { if (File.Exists(legacyRecentPath)) state.LastBoard = File.ReadAllText(legacyRecentPath).Trim(); }
@@ -46,7 +46,7 @@ namespace PCBMiniFactory.Wpf
             return state;
         }
 
-        /// <summary>Speichert; Fehler beim Schreiben werden übergangen, die Oberfläche läuft weiter.</summary>
+        /// <summary>Saves; write errors are ignored, the user interface keeps running.</summary>
         public bool TrySave(string path)
         {
             try

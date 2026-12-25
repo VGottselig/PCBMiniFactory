@@ -4,71 +4,71 @@ namespace PCBMiniFactory.Workflow
 {
     public enum CopperMode
     {
-        [Description("Negativ – alles außer Kupfer belichten")]
+        [Description("Negative – expose everything except copper")]
         ClearAll,
 
-        [Description("Positiv – Kupferflächen belichten")]
+        [Description("Positive – expose the copper areas")]
         Positive,
     }
 
     public enum MaskMode
     {
-        [Description("Alles außer Pads belichten (UV-Lötstopplack)")]
+        [Description("Expose everything except pads (UV solder mask)")]
         AllButOpenings,
 
-        [Description("Nur die Pad-Öffnungen belichten")]
+        [Description("Expose only the pad openings")]
         OpeningsOnly,
 
-        [Description("Vollflächig aushärten, Pads freikratzen (Fräser)")]
+        [Description("Cure the whole area, scrape the pads free (cutter)")]
         ScrapeOpenings,
     }
 
-    /// <summary>Gemeinsame Einstellungen aller Schritte: Rohling und Lage auf den Passstiften.</summary>
+    /// <summary>Settings shared by all steps: blank and position on the alignment pins.</summary>
     public sealed class JobSettings
     {
-        [DisplayName("Rohling")]
-        [Description("Wird beim Öffnen automatisch gewählt: der kleinste, auf den die Platine passt. Die Platine liegt mittig zwischen den Stiften.")]
+        [DisplayName("Blank")]
+        [Description("Chosen automatically when opening: the smallest one the board fits on. The board is centred between the pins.")]
         public string Blank { get; set; } = "";
 
-        [DisplayName("Platine um 90° drehen")]
+        [DisplayName("Rotate board by 90°")]
         public bool Rotate { get; set; }
 
-        [DisplayName("Versatz auf dem Rohling X (mm)")]
-        [Description("Lage der Platinenmitte relativ zur Mitte der Stifte. In der Vorschau per Ziehen verschieben; so lässt sich ein Rohling mehrfach nutzen.")]
+        [DisplayName("Offset on the blank X (mm)")]
+        [Description("Position of the board centre relative to the centre of the pins. Drag in the preview to move it; this way a blank can be used several times.")]
         public double OffsetX { get; set; }
 
-        [DisplayName("Versatz auf dem Rohling Y (mm)")]
+        [DisplayName("Offset on the blank Y (mm)")]
         public double OffsetY { get; set; }
 
-        [DisplayName("Materialstärke (mm)")]
-        [Description("Rohling samt Kupfer, ab der Unterlage. Gilt für alle Schritte auf der Platine: Fokushöhe des Lasers, Bohren, Fräsen und Lackkratzen.")]
+        [DisplayName("Material thickness (mm)")]
+        [Description("Blank including copper, measured from the bed. Applies to all steps on the board: focus height of the laser, drilling, milling and scraping the mask.")]
         public double MaterialHeight { get; set; } = 1.6;
 
         public JobSettings Clone() => (JobSettings)MemberwiseClone();
     }
 
-    /// <summary>Löcher für die Passstifte in einen Rohling bohren, an einer freien Stelle des Tischs.</summary>
+    /// <summary>Drill holes for the alignment pins into a blank, at a free place on the table.</summary>
     public sealed class BlankDrillSettings
     {
-        [DisplayName("Lage zum Vorbohren X (mm)")]
-        [Description("Mitte des Rohlings beim Vorbohren, relativ zur Mitte der Stifte. Dort muss er frei von den Stiften liegen; ausrichten und festklemmen. Es kommt nur auf den Lochabstand an, die Löcher dürfen etwas aus der Mitte liegen.")]
+        [DisplayName("Position for pre-drilling X (mm)")]
+        [Description("Centre of the blank during pre-drilling, relative to the centre of the pins. It must be clear of the pins there; align and clamp it. Only the hole distance matters, the holes may be slightly off centre.")]
         public double OffsetX { get; set; } = -85;
 
-        [DisplayName("Lage zum Vorbohren Y (mm)")]
+        [DisplayName("Position for pre-drilling Y (mm)")]
         public double OffsetY { get; set; }
 
 
-        [DisplayName("Sicherheitsabstand (mm)")]
+        [DisplayName("Safe height (mm)")]
         public double TravelHeight { get; set; } = 2;
 
-        [DisplayName("Durchbohren (mm)")]
-        [Description("Wie tief unter die Unterseite des Materials gebohrt wird. Eine Opferplatte unterlegen.")]
+        [DisplayName("Drill through (mm)")]
+        [Description("How deep below the underside of the material to drill. Put a sacrificial board underneath.")]
         public double DrillDepth { get; set; } = 1;
 
-        [DisplayName("Eintauchvorschub (mm/min)")]
+        [DisplayName("Plunge feed rate (mm/min)")]
         public int PlungeFeed { get; set; } = 50;
 
-        [DisplayName("Leerfahrt (mm/min)")]
+        [DisplayName("Travel feed rate (mm/min)")]
         public int TravelFeed { get; set; } = 900;
 
         public BlankDrillSettings Clone() => (BlankDrillSettings)MemberwiseClone();
@@ -76,26 +76,26 @@ namespace PCBMiniFactory.Workflow
 
     public sealed class CopperSettings
     {
-        [DisplayName("Verfahren")]
+        [DisplayName("Method")]
         public CopperMode Mode { get; set; } = CopperMode.ClearAll;
 
-        [DisplayName("Konturbahnen")]
-        [Description("Bahnen parallel zur Kontur. Negativ ohne Schraffur: Anzahl × Linienbreite ist die Isolationsbreite um das Kupfer.")]
+        [DisplayName("Contour paths")]
+        [Description("Paths parallel to the contour. Negative without hatch: number × line width is the isolation width around the copper.")]
         public int ContourPasses { get; set; } = 10;
 
-        [DisplayName("Rest schraffieren")]
-        [Description("Die Fläche innerhalb der letzten Konturbahn mit parallelen Linien füllen. Aus: nur die Konturbahnen, der Rest bleibt stehen.")]
+        [DisplayName("Hatch the rest")]
+        [Description("Fill the area inside the last contour path with parallel lines. Off: only the contour paths, the rest stays.")]
         public bool HatchRest { get; set; }
 
-        [DisplayName("Linienabstand (%)")]
-        [Description("Abstand der Schraffurlinien in Prozent der Laserpunkt-Breite aus dem Maschinenprofil. Unter 100 % überlappen sie, darüber bleiben Lücken.")]
+        [DisplayName("Line spacing (%)")]
+        [Description("Spacing of the hatch lines in percent of the laser spot width from the machine profile. Below 100 % they overlap, above it gaps remain.")]
         [ShowWhen(nameof(HatchRest), true)]
         public double HatchSpacing { get; set; } = 100;
 
-        [DisplayName("Vorschub (mm/min)")]
+        [DisplayName("Feed rate (mm/min)")]
         public int Feed { get; set; } = 300;
 
-        [DisplayName("Leistung (%)")]
+        [DisplayName("Power (%)")]
         public double Power { get; set; } = 100;
 
         public CopperSettings Clone() => (CopperSettings)MemberwiseClone();
@@ -105,49 +105,49 @@ namespace PCBMiniFactory.Workflow
     {
         private const MaskMode Expose1 = MaskMode.AllButOpenings, Expose2 = MaskMode.OpeningsOnly, Scrape = MaskMode.ScrapeOpenings;
 
-        [DisplayName("Verfahren")]
+        [DisplayName("Method")]
         public MaskMode Mode { get; set; } = MaskMode.AllButOpenings;
 
-        [DisplayName("Konturbahnen")]
-        [Description("Bahnen parallel zur Kontur, bevor der Rest schraffiert wird. Mehr Bahnen geben glattere Ränder.")]
+        [DisplayName("Contour paths")]
+        [Description("Paths parallel to the contour before the rest is hatched. More paths give smoother edges.")]
         public int ContourPasses { get; set; } = 1;
 
-        [DisplayName("Linienabstand (%)")]
-        [Description("Abstand der Schraffurlinien in Prozent der Laserpunkt-Breite aus dem Maschinenprofil. Unter 100 % überlappen sie, darüber bleiben Lücken.")]
+        [DisplayName("Line spacing (%)")]
+        [Description("Spacing of the hatch lines in percent of the laser spot width from the machine profile. Below 100 % they overlap, above it gaps remain.")]
         public double HatchSpacing { get; set; } = 100;
 
-        [DisplayName("Öffnungen vergrößern (mm)")]
-        [Description("Vergrößert die Pad-Öffnungen auf jeder Seite, als Ausgleich für Versatz und Überstrahlung.")]
+        [DisplayName("Enlarge openings (mm)")]
+        [Description("Enlarges the pad openings on each side to compensate for misalignment and overexposure.")]
         public double OpeningGrow { get; set; } = 0.05;
 
-        [DisplayName("Vorschub (mm/min)")]
+        [DisplayName("Feed rate (mm/min)")]
         [ShowWhen(nameof(Mode), Expose1, Expose2)]
         public int Feed { get; set; } = 600;
 
-        [DisplayName("Leistung (%)")]
+        [DisplayName("Power (%)")]
         [ShowWhen(nameof(Mode), Expose1, Expose2)]
         public double Power { get; set; } = 100;
 
-        [DisplayName("Fräserdurchmesser (mm)")]
-        [Description("Wirksame Breite des Gravier- oder Kratzfräsers.")]
+        [DisplayName("Cutter diameter (mm)")]
+        [Description("Effective width of the engraving or scraping bit.")]
         [ShowWhen(nameof(Mode), Scrape)]
         public double ToolDiameter { get; set; } = 0.3;
 
-        [DisplayName("Abtragtiefe (mm)")]
-        [Description("Wie tief unter die Oberfläche: Lackschicht, aber möglichst kein Kupfer.")]
+        [DisplayName("Removal depth (mm)")]
+        [Description("How deep below the surface: the lacquer layer, but no copper if possible.")]
         [ShowWhen(nameof(Mode), Scrape)]
         public double Depth { get; set; } = 0.03;
 
 
-        [DisplayName("Vorschub (mm/min)")]
+        [DisplayName("Feed rate (mm/min)")]
         [ShowWhen(nameof(Mode), Scrape)]
         public int MillFeed { get; set; } = 200;
 
-        [DisplayName("Eintauchvorschub (mm/min)")]
+        [DisplayName("Plunge feed rate (mm/min)")]
         [ShowWhen(nameof(Mode), Scrape)]
         public int PlungeFeed { get; set; } = 30;
 
-        [DisplayName("Sicherheitsabstand (mm)")]
+        [DisplayName("Safe height (mm)")]
         [ShowWhen(nameof(Mode), Scrape)]
         public double TravelHeight { get; set; } = 1;
 
@@ -156,50 +156,50 @@ namespace PCBMiniFactory.Workflow
 
     public sealed class SilkSettings
     {
-        [DisplayName("Konturbahnen")]
-        [Description("Bahnen parallel zur Kontur, bevor der Rest schraffiert wird. Mehr Bahnen geben glattere Ränder.")]
+        [DisplayName("Contour paths")]
+        [Description("Paths parallel to the contour before the rest is hatched. More paths give smoother edges.")]
         public int ContourPasses { get; set; } = 1;
 
-        [DisplayName("Linienabstand (%)")]
-        [Description("Abstand der Schraffurlinien in Prozent der Laserpunkt-Breite aus dem Maschinenprofil. Unter 100 % überlappen sie, darüber bleiben Lücken.")]
+        [DisplayName("Line spacing (%)")]
+        [Description("Spacing of the hatch lines in percent of the laser spot width from the machine profile. Below 100 % they overlap, above it gaps remain.")]
         public double HatchSpacing { get; set; } = 100;
 
-        [DisplayName("Vorschub (mm/min)")]
+        [DisplayName("Feed rate (mm/min)")]
         public int Feed { get; set; } = 600;
 
-        [DisplayName("Leistung (%)")]
+        [DisplayName("Power (%)")]
         public double Power { get; set; } = 100;
 
         public SilkSettings Clone() => (SilkSettings)MemberwiseClone();
     }
 
-    /// <summary>Lötpastenschablone: Der Laser schneidet die Öffnungen der Pastenlage aus einer Folie.</summary>
+    /// <summary>Solder paste stencil: the laser cuts the openings of the paste layer out of a foil.</summary>
     public sealed class PasteSettings
     {
-        [DisplayName("Öffnungen verkleinern (mm)")]
-        [Description("Verkleinert jede Öffnung auf jeder Seite, damit nicht zu viel Paste aufgetragen wird. 0: wie in den Gerber-Daten.")]
+        [DisplayName("Shrink openings (mm)")]
+        [Description("Shrinks every opening on each side so that not too much paste is applied. 0: as in the Gerber data.")]
         public double Shrink { get; set; } = 0.05;
 
-        [DisplayName("Schnittbreite (mm)")]
-        [Description("Breite des Laserschnitts. Die Bahn liegt um die halbe Breite innen, damit die Öffnung das richtige Maß hat.")]
+        [DisplayName("Kerf width (mm)")]
+        [Description("Width of the laser cut. The path lies half the width inside so that the opening has the right size.")]
         public double Kerf { get; set; } = 0.05;
 
-        [DisplayName("Durchgänge")]
-        [Description("Wie oft jede Kontur geschnitten wird, bis die Folie durch ist.")]
+        [DisplayName("Passes")]
+        [Description("How many times each contour is cut until the foil is cut through.")]
         public int Passes { get; set; } = 2;
 
-        [DisplayName("Löcher für die Passstifte")]
-        [Description("Schneidet auch die Stiftlöcher in die Folie. Dann liegt die Schablone auf denselben Stiften genau über der Platine.")]
+        [DisplayName("Holes for the alignment pins")]
+        [Description("Also cuts the pin holes into the foil. The stencil then lies on the same pins exactly over the board.")]
         public bool CutPinHoles { get; set; } = true;
 
-        [DisplayName("Foliendicke (mm)")]
-        [Description("Die Folie liegt auf der Unterlage. Daraus ergibt sich die Fokushöhe des Lasers.")]
+        [DisplayName("Foil thickness (mm)")]
+        [Description("The foil lies on the bed. This determines the focus height of the laser.")]
         public double FoilThickness { get; set; } = 0.1;
 
-        [DisplayName("Vorschub (mm/min)")]
+        [DisplayName("Feed rate (mm/min)")]
         public int Feed { get; set; } = 300;
 
-        [DisplayName("Leistung (%)")]
+        [DisplayName("Power (%)")]
         public double Power { get; set; } = 100;
 
         public PasteSettings Clone() => (PasteSettings)MemberwiseClone();
@@ -208,42 +208,42 @@ namespace PCBMiniFactory.Workflow
     public sealed class DrillStepSettings
     {
 
-        [DisplayName("Sicherheitsabstand (mm)")]
-        [Description("Höhe über dem Material für Leerfahrten.")]
+        [DisplayName("Safe height (mm)")]
+        [Description("Height above the material for travel moves.")]
         public double TravelHeight { get; set; } = 2;
 
-        [DisplayName("Durchbohren (mm)")]
-        [Description("Wie tief unter die Unterseite des Materials gebohrt wird.")]
+        [DisplayName("Drill through (mm)")]
+        [Description("How deep below the underside of the material to drill.")]
         public double DrillDepth { get; set; } = 1;
 
-        [DisplayName("Eintauchvorschub (mm/min)")]
+        [DisplayName("Plunge feed rate (mm/min)")]
         public int PlungeFeed { get; set; } = 50;
 
-        [DisplayName("Leerfahrt (mm/min)")]
+        [DisplayName("Travel feed rate (mm/min)")]
         public int TravelFeed { get; set; } = 900;
 
         public DrillStepSettings Clone() => (DrillStepSettings)MemberwiseClone();
     }
 
-    /// <summary>Löcher für die Passstifte in den Tisch bohren. Hier liegt kein Rohling, gebohrt wird ab der Unterlage.</summary>
+    /// <summary>Drill holes for the alignment pins into the table. There is no blank here, drilling starts at the bed.</summary>
     public sealed class TableHoleSettings
     {
-        [DisplayName("Höhe über der Unterlage (mm)")]
-        [Description("0: direkt in die Unterlage. Mit Opferplatte deren Stärke.")]
+        [DisplayName("Height above the bed (mm)")]
+        [Description("0: directly into the bed. With a sacrificial board, its thickness.")]
         public double MaterialHeight { get; set; }
 
-        [DisplayName("Sicherheitsabstand (mm)")]
-        [Description("Höhe über dem Material für Leerfahrten.")]
+        [DisplayName("Safe height (mm)")]
+        [Description("Height above the material for travel moves.")]
         public double TravelHeight { get; set; } = 2;
 
-        [DisplayName("Bohrtiefe (mm)")]
-        [Description("Wie tief in die Unterlage gebohrt wird.")]
+        [DisplayName("Drilling depth (mm)")]
+        [Description("How deep to drill into the bed.")]
         public double DrillDepth { get; set; } = 8;
 
-        [DisplayName("Eintauchvorschub (mm/min)")]
+        [DisplayName("Plunge feed rate (mm/min)")]
         public int PlungeFeed { get; set; } = 50;
 
-        [DisplayName("Leerfahrt (mm/min)")]
+        [DisplayName("Travel feed rate (mm/min)")]
         public int TravelFeed { get; set; } = 900;
 
         public TableHoleSettings Clone() => (TableHoleSettings)MemberwiseClone();
@@ -251,40 +251,40 @@ namespace PCBMiniFactory.Workflow
 
     public sealed class OutlineSettings
     {
-        [DisplayName("Fräserdurchmesser (mm)")]
+        [DisplayName("Cutter diameter (mm)")]
         public double ToolDiameter { get; set; } = 1.0;
 
 
-        [DisplayName("Zustellung (mm)")]
-        [Description("Tiefe pro Durchgang.")]
+        [DisplayName("Depth per pass (mm)")]
+        [Description("Depth per pass.")]
         public double DepthPerPass { get; set; } = 0.4;
 
-        [DisplayName("Durchfräsen (mm)")]
-        [Description("Wie tief unter die Unterseite des Materials gefräst wird.")]
+        [DisplayName("Mill through (mm)")]
+        [Description("How deep below the underside of the material to mill.")]
         public double ExtraDepth { get; set; } = 0.2;
 
-        [DisplayName("Haltestege")]
-        [Description("Sollbruchstellen an der Außenkontur, gleichmäßig verteilt. Die Platine bleibt im Rohling hängen und wird danach herausgebrochen. 0: keine.")]
+        [DisplayName("Tabs")]
+        [Description("Break-off points on the outer contour, evenly spaced. The board stays attached to the blank and is broken out afterwards. 0: none.")]
         public int TabCount { get; set; } = 4;
 
-        [DisplayName("Stegbreite (mm)")]
-        [Description("Breite des Materials, das am Steg stehen bleibt.")]
+        [DisplayName("Tab width (mm)")]
+        [Description("Width of the material left standing at the tab.")]
         public double TabWidth { get; set; } = 1.5;
 
-        [DisplayName("Stegstärke (mm)")]
-        [Description("Materialstärke unter dem Steg. Dünn lässt sich leicht brechen; die volle Materialstärke ergibt einen festen Steg.")]
+        [DisplayName("Tab thickness (mm)")]
+        [Description("Material thickness below the tab. Thin is easy to break; the full material thickness gives a solid tab.")]
         public double TabHeight { get; set; } = 0.5;
 
-        [DisplayName("Vorschub (mm/min)")]
+        [DisplayName("Feed rate (mm/min)")]
         public int Feed { get; set; } = 120;
 
-        [DisplayName("Eintauchvorschub (mm/min)")]
+        [DisplayName("Plunge feed rate (mm/min)")]
         public int PlungeFeed { get; set; } = 50;
 
-        [DisplayName("Sicherheitsabstand (mm)")]
+        [DisplayName("Safe height (mm)")]
         public double TravelHeight { get; set; } = 2;
 
-        [DisplayName("Leerfahrt (mm/min)")]
+        [DisplayName("Travel feed rate (mm/min)")]
         public int TravelFeed { get; set; } = 900;
 
         public OutlineSettings Clone() => (OutlineSettings)MemberwiseClone();

@@ -14,42 +14,42 @@ using System.Threading.Tasks;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Direkte Verbindung zum Snapmaker 2.0 über die HTTP-Schnittstelle des Touchscreens (Port 8080), siehe
-    /// docs/Snapmaker-A350T.md. Der Drucker erlaubt nur eine Sitzung: Solange sie besteht, sind Luban, sm2uploader und
-    /// n8n ausgesperrt. Fokus, Messung und Kamera gibt es nur mit dem 10-W-Laser.
+    /// Direct connection to the Snapmaker 2.0 via the HTTP interface of the touchscreen (port 8080), see
+    /// docs/Snapmaker-A350T.md. The printer allows only one session: while it lasts, Luban, sm2uploader and other
+    /// programs are locked out. Focus, measuring and camera are only available with the 10 W laser.
     /// </summary>
     public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, ISpindleHead, IThicknessProbe, IBedCamera, IDetailCamera, IEnclosure
     {
-        /// <summary>JPEG-Stufe: 0 ist am besten (14 s), 5 sieht gleich aus und braucht rund 4 s.</summary>
+        /// <summary>JPEG level: 0 is best (14 s), 5 looks the same and takes about 4 s.</summary>
         private const int PhotoQuality = 5;
 
-        // Feste Bildgröße der Kamera.
+        // Fixed image size of the camera.
         private const int PhotoWidth = 1024, PhotoHeight = 1280;
 
-        /// <summary>Größter Betrag der Fokus-Korrektur in mm; schützt vor Tippfehlern.</summary>
+        /// <summary>Largest amount of the focus correction in mm; protects against typing errors.</summary>
         public const double MaxCorrection = 10;
 
         /// <summary>
-        /// Beim Messen steht der Kopf neben dem Messpunkt, weil er schräg misst (Luban, FileTransferView.tsx:
-        /// 166/√3 − 30 + 19/2 und 10/2).
+        /// When measuring, the head is beside the measuring point because it measures at an angle (Luban, FileTransferView.tsx:
+        /// 166/√3 − 30 + 19/2 and 10/2).
         /// </summary>
         public static readonly Point2D ProbeOffset = new Point2D(166 / Math.Sqrt(3) - 30 + 9.5, 5);
 
-        /// <summary>Maschinen-Z in mm, auf dem der Kopf zum Messpunkt fährt, wenn er tiefer steht.</summary>
+        /// <summary>Machine Z in mm at which the head moves to the measuring point if it is lower.</summary>
         private const double ProbeTravelHeight = 170;
 
         private const string Laser10W = "TOOLHEAD_LASER_2";
 
-        /// <summary>Aufnahmeposition der Kamera (Luban, LASER_10W_TAKE_PHOTO_POSITION) und Arbeitsbereich.</summary>
+        /// <summary>Photo position of the camera (Luban, LASER_10W_TAKE_PHOTO_POSITION) and work area.</summary>
         /// <param name="PhotoHeadroom">
-        /// So viele mm darf die Kamera höher stehen. A350: Der Kopf stand am 23.12.2026 schon auf Z 334; andere sind nicht geprüft.
+        /// The camera may be this many mm higher. A350: the head was already at Z 334 on 2026-12-23; others are untested.
         /// </param>
-        /// <param name="Camera">Lage der Kamera, für Nahaufnahmen; null, wenn sie nicht vermessen ist.</param>
+        /// <param name="Camera">Position of the camera, for close-ups; null if it has not been measured.</param>
         private sealed record Model(string Series, MachinePosition Photo, double SizeX, double SizeY, double PhotoHeadroom = 0, CameraGeometry Camera = null);
 
-        /// <param name="OffsetX">Kamera gegenüber der Kopfposition, mm.</param>
-        /// <param name="ZeroHeight">Maschinen-Z, bei dem die Kamera rechnerisch auf dem Bett läge.</param>
-        /// <param name="DetailZ">Maschinen-Z für Nahaufnahmen auf dem Bett ohne Material.</param>
+        /// <param name="OffsetX">Camera relative to the head position, mm.</param>
+        /// <param name="ZeroHeight">Machine Z at which the camera would theoretically be on the bed.</param>
+        /// <param name="DetailZ">Machine Z for close-ups on the bed without material.</param>
         private sealed record CameraGeometry(double OffsetX, double OffsetY, double ZeroHeight, double DetailZ);
 
         private static readonly Model[] Models =
@@ -57,7 +57,7 @@ namespace PCBMiniFactory.Machine
             new Model("A150", new MachinePosition(155, 82, 150), 160, 160),
             new Model("A250", new MachinePosition(186, 130, 230), 230, 250),
             new Model("A350", new MachinePosition(232, 178, 290), 320, 350, 40,
-                // Aus fünf Fotos zwischen Z 90 und Z 290 bestimmt (23.12.2026), siehe docs/Snapmaker-A350T.md.
+                // Determined from five photos between Z 90 and Z 290 (2026-12-23), see docs/Snapmaker-A350T.md.
                 new CameraGeometry(-60.0, -0.85, 13.2, 120)),
         };
 
@@ -67,17 +67,17 @@ namespace PCBMiniFactory.Machine
         private MachineInfo _info;
         private bool _disposed;
 
-        /// <param name="address">z. B. http://snapmaker.local:8080; ohne Port wird 8080 ergänzt.</param>
+        /// <param name="address">e.g. http://192.168.1.60:8080; without a port, 8080 is added.</param>
         /// <param name="token">
-        /// Fester, am Touchscreen schon bestätigter Token. Ohne Token würde der Drucker einen neuen anlegen und einen
-        /// bestehenden verdrängen, deshalb ist er Pflicht.
+        /// Fixed token already confirmed on the touchscreen. Without a token the printer would create a new one and
+        /// displace an existing one, so it is mandatory.
         /// </param>
-        /// <param name="handler">Nur für Tests.</param>
+        /// <param name="handler">For tests only.</param>
         public SnapmakerConnection(string address, string token, HttpMessageHandler handler = null)
         {
             Address = NormalizeAddress(address);
             if (string.IsNullOrWhiteSpace(token))
-                throw new MachineConnectionException("Für den Snapmaker ist kein Token eingetragen.") { Problem = ConnectionProblem.AccessDenied };
+                throw new MachineConnectionException("No token is entered for the Snapmaker.") { Problem = ConnectionProblem.AccessDenied };
             _token = token.Trim();
             _http = handler == null ? new HttpClient() : new HttpClient(handler);
             _http.BaseAddress = Address;
@@ -93,7 +93,7 @@ namespace PCBMiniFactory.Machine
             string text = (address ?? "").Trim();
             if (text.Length > 0 && !text.Contains("://")) text = "http://" + text;
             if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttp)
-                throw new MachineConnectionException("Die Snapmaker-Adresse „" + address + "“ ist ungültig.");
+                throw new MachineConnectionException("The Snapmaker address “" + address + "” is invalid.");
             return new UriBuilder(Uri.UriSchemeHttp, uri.Host, uri.IsDefaultPort ? 8080 : uri.Port).Uri;
         }
 
@@ -120,7 +120,7 @@ namespace PCBMiniFactory.Machine
             {
                 if (_info == null) return;
                 _info = null;
-                // 401: Der Drucker hat die Sitzung schon selbst verworfen, etwa nach Home. Dann ist er frei.
+                // 401: the printer has already dropped the session itself, e.g. after homing. Then it is free.
                 using var response = await Exchange(() => Form("api/v1/disconnect"), cancel);
                 if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Unauthorized) throw await Error(response);
             }
@@ -169,7 +169,7 @@ namespace PCBMiniFactory.Machine
             {
                 Tool.Laser => "Laser",
                 Tool.Spindle => "CNC",
-                _ => throw new ArgumentException("Der Snapmaker braucht das Werkzeug des Auftrags.", nameof(file)),
+                _ => throw new ArgumentException("The Snapmaker needs the tool of the job.", nameof(file)),
             };
             bool select = mode != UploadMode.Store;
             (await Request(() =>
@@ -187,12 +187,12 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Startet ohne den Ablauf am Touchscreen. Beim Laser vorher <see cref="MoveToFocusAsync"/> aufrufen, sonst
-        /// brennt er auf der Höhe, auf der der Kopf gerade steht.
+        /// Starts without the touchscreen procedure. For the laser call <see cref="MoveToFocusAsync"/> first, otherwise
+        /// it burns at whatever height the head happens to be.
         /// </summary>
         public Task StartAsync(CancellationToken cancel = default) => Command("start_print", cancel);
 
-        // Pause und Stopp warten nicht auf eine laufende Anfrage, etwa ein Foto.
+        // Pause and stop do not wait for a running request, such as a photo.
         public Task PauseAsync(CancellationToken cancel = default) => Command("pause_print", cancel, urgent: true);
 
         public Task ResumeAsync(CancellationToken cancel = default) => Command("resume_print", cancel);
@@ -209,9 +209,9 @@ namespace PCBMiniFactory.Machine
         public async Task<double> MoveToFocusAsync(double materialThickness, double correction = 0, CancellationToken cancel = default)
         {
             if (!double.IsFinite(materialThickness) || materialThickness < 0)
-                throw new ArgumentOutOfRangeException(nameof(materialThickness), "Die Materialstärke darf nicht negativ sein.");
+                throw new ArgumentOutOfRangeException(nameof(materialThickness), "The material thickness must not be negative.");
             if (!(Math.Abs(correction) <= MaxCorrection))
-                throw new ArgumentOutOfRangeException(nameof(correction), "Die Fokus-Korrektur darf höchstens " + MaxCorrection + " mm betragen.");
+                throw new ArgumentOutOfRangeException(nameof(correction), "The focus correction must be at most " + MaxCorrection + " mm.");
             var status = await ReadStatus(cancel);
             double z = Focus(status) + materialThickness + correction;
             RequireReady(status);
@@ -224,22 +224,22 @@ namespace PCBMiniFactory.Machine
             RequireLaser(status);
             return Number(status, "laserFocalLength") is double focus && focus > 0
                 ? focus
-                : throw NotReady("Der Snapmaker meldet keinen Fokus. Bitte den Laser kalibrieren.");
+                : throw NotReady("The Snapmaker reports no focus. Please calibrate the laser.");
         }
 
         // ---- ISpindleHead
 
-        /// <summary>So lange passen Position und Nullpunkt im Status nach G53/G54 womöglich nicht zusammen (gemessen: bis 3 s).</summary>
+        /// <summary>For this long, position and origin in the status may disagree after G53/G54 (measured: up to 3 s).</summary>
         public TimeSpan SettleTime { get; init; } = TimeSpan.FromSeconds(4);
 
         public async Task<MachineStatus> ReadSpindleOriginAsync(CancellationToken cancel = default)
         {
             var status = await ReadStatus(cancel);
-            // Luban kennt „TOOLHEAD_CNC_1“; die stärkere Spindel heißt vermutlich ähnlich.
+            // Luban knows "TOOLHEAD_CNC_1"; the stronger spindle is probably named similarly.
             if (Text(status, "toolHead") is not string head || !head.StartsWith("TOOLHEAD_CNC", StringComparison.Ordinal))
-                throw NotReady("Am Snapmaker ist kein CNC-Modul montiert.");
+                throw NotReady("No CNC module is mounted on the Snapmaker.");
             RequireReady(status);
-            // Nach Home gilt der gesetzte Nullpunkt nicht mehr, ohne dass das Gerät es zeigt. G53 und G54 laden ihn neu.
+            // After homing, the origin set no longer applies, without the device showing it. G53 and G54 load it again.
             await InMachineCoordinates(() => Task.CompletedTask, cancel);
             await Task.Delay(SettleTime, cancel);
             MachinePosition? last = null;
@@ -255,7 +255,7 @@ namespace PCBMiniFactory.Machine
                 }
                 await Task.Delay(SettleTime / 8, cancel);
             }
-            throw NotReady("Der Snapmaker meldet seinen Nullpunkt nicht verlässlich.");
+            throw NotReady("The Snapmaker does not report its origin reliably.");
         }
 
         // ---- IThicknessProbe
@@ -264,7 +264,7 @@ namespace PCBMiniFactory.Machine
             ? ProbeAreaOf(model)
             : null;
 
-        /// <summary>Der Kopf steht beim Messen neben dem Punkt und muss selbst auf dem Bett bleiben.</summary>
+        /// <summary>While measuring, the head is beside the point and has to stay above the bed itself.</summary>
         private static Bounds2D ProbeAreaOf(Model model) => new Bounds2D(0, 0, model.SizeX - ProbeOffset.X, model.SizeY - ProbeOffset.Y);
 
         public async Task<double> MeasureThicknessAsync(Point2D point, CancellationToken cancel = default)
@@ -273,16 +273,16 @@ namespace PCBMiniFactory.Machine
             double x = point.X + ProbeOffset.X, y = point.Y + ProbeOffset.Y;
             var area = ProbeAreaOf(model);
             if (!area.Contains(point))
-                throw new ArgumentOutOfRangeException(nameof(point), "An dieser Stelle kann der Snapmaker nicht messen. Möglich sind X 0 bis "
-                    + Math.Floor(area.MaxX) + " und Y 0 bis " + Math.Floor(area.MaxY) + " mm.");
+                throw new ArgumentOutOfRangeException(nameof(point), "The Snapmaker cannot measure at this point. Possible are X 0 to "
+                    + Math.Floor(area.MaxX) + " and Y 0 to " + Math.Floor(area.MaxY) + " mm.");
             await RequireReadyLaser(cancel);
             if (ToStatus(await ReadStatus(cancel)).MachinePosition is not MachinePosition at)
-                throw NotReady("Der Snapmaker meldet seine Position nicht.");
+                throw NotReady("The Snapmaker does not report its position.");
             double measured = double.NaN;
-            // Wie beim Foto: Der Nullpunkt des Werkstücks darf den Messpunkt nicht verschieben.
+            // As for the photo: the work origin must not shift the measuring point.
             await InMachineCoordinates(async () =>
             {
-                // Nach einem Auftrag steht der Kopf dicht über dem Material; erst hoch, dann zur Seite.
+                // After a job the head is close above the material; first up, then sideways.
                 double clear = Math.Min(ProbeTravelHeight, model.Photo.Z);
                 if (at.Z < clear)
                 {
@@ -293,7 +293,7 @@ namespace PCBMiniFactory.Machine
                     + Uri.EscapeDataString(_token) + "&x=" + Format(x) + "&y=" + Format(y) + "&feedRate=1500"), cancel);
                 var result = await Json(response, cancel);
                 if (Flag(result, "status") != true || Number(result, "thickness") is not double thickness || !double.IsFinite(thickness))
-                    throw new MachineConnectionException("Der Snapmaker konnte die Materialstärke dort nicht messen.");
+                    throw new MachineConnectionException("The Snapmaker could not measure the material thickness there.");
                 measured = thickness;
             }, cancel);
             return measured;
@@ -313,7 +313,7 @@ namespace PCBMiniFactory.Machine
 
         public Task SetFanAsync(bool on, CancellationToken cancel = default) => SetEnclosure("fan", on, cancel);
 
-        /// <summary>Wie Luban: nur das Feld, das sich ändern soll, 0 oder 100 %.</summary>
+        /// <summary>Like Luban: only the field that should change, 0 or 100 %.</summary>
         private async Task SetEnclosure(string field, bool on, CancellationToken cancel) =>
             (await Request(() => Form("api/v1/enclosure", (field, on ? "100" : "0")), cancel)).Dispose();
 
@@ -324,7 +324,7 @@ namespace PCBMiniFactory.Machine
             var model = CurrentModel();
             var at = model.Photo;
             RequirePhotoHeight(model, materialThickness);
-            // Abstand zur Oberfläche wie bei der Kalibrierung, dann gilt deren Umrechnung dort unverändert.
+            // Same distance to the surface as during calibration, so its mapping applies there unchanged.
             double height = at.Z + Math.Min(materialThickness, model.PhotoHeadroom);
             await RequireReadyLaser(cancel);
             var mapping = await ReadMapping(cancel);
@@ -338,17 +338,17 @@ namespace PCBMiniFactory.Machine
             var model = CurrentModel();
             var camera = RequireCamera(model);
             if (!new Bounds2D(0, 0, model.SizeX, model.SizeY).Contains(point))
-                throw new ArgumentOutOfRangeException(nameof(point), "Die Stelle liegt nicht auf dem Bett.");
+                throw new ArgumentOutOfRangeException(nameof(point), "The point is not on the bed.");
             RequirePhotoHeight(model, materialThickness);
             var (x, y) = DetailHead(model, camera, point);
             double height = camera.DetailZ + materialThickness;
             await RequireReadyLaser(cancel);
             if (ToStatus(await ReadStatus(cancel)).MachinePosition is not MachinePosition at)
-                throw NotReady("Der Snapmaker meldet seine Position nicht.");
+                throw NotReady("The Snapmaker does not report its position.");
             var mapping = DetailMapping(await ReadMapping(cancel), model, camera, x, y);
             var jpeg = await Capture(x, y, height, async () =>
             {
-                // Erst hoch, dann zur Seite, zuletzt senkrecht hinunter: Der Kopf streift nichts, was neben der Stelle liegt.
+                // First up, then sideways, finally straight down: the head does not brush anything lying next to the point.
                 if (at.Z < height) await Execute("G0 Z" + Format(height) + " F3000", cancel);
                 await Execute("G0 X" + Format(x) + " Y" + Format(y) + " F3000", cancel);
                 await Execute("M400", cancel);
@@ -369,9 +369,9 @@ namespace PCBMiniFactory.Machine
         }
 
         private CameraGeometry RequireCamera(Model model) =>
-            model.Camera ?? throw NotReady("Für „" + _info.Name + "“ ist die Lage der Kamera nicht vermessen, Detailfotos gehen deshalb nicht.");
+            model.Camera ?? throw NotReady("For “" + _info.Name + "” the camera position has not been measured, so detail photos are not possible.");
 
-        /// <summary>Kopfposition, bei der die Kamera über der Stelle steht, so weit der Kopf auf dem Bett bleibt.</summary>
+        /// <summary>Head position at which the camera is above the point, as far as the head stays above the bed.</summary>
         private static (double X, double Y) DetailHead(Model model, CameraGeometry camera, Point2D point) =>
             (Math.Clamp(point.X - camera.OffsetX, 0, model.SizeX), Math.Clamp(point.Y - camera.OffsetY, 0, model.SizeY));
 
@@ -382,11 +382,11 @@ namespace PCBMiniFactory.Machine
         private static void RequirePhotoHeight(Model model, double materialThickness)
         {
             if (!(materialThickness >= 0 && materialThickness <= Math.Max(model.PhotoHeadroom, 1)))
-                throw new ArgumentOutOfRangeException(nameof(materialThickness), "Bei " + materialThickness.ToString("0.##", CultureInfo.GetCultureInfo("de-DE"))
-                    + " mm Materialstärke kann die Kamera nicht hoch genug fahren. Möglich sind bis " + Math.Max(model.PhotoHeadroom, 1) + " mm.");
+                throw new ArgumentOutOfRangeException(nameof(materialThickness), "With " + materialThickness.ToString("0.##", CultureInfo.InvariantCulture)
+                    + " mm of material the camera cannot move high enough. The limit is " + Math.Max(model.PhotoHeadroom, 1) + " mm.");
         }
 
-        /// <summary>Fährt in Maschinenkoordinaten hin, macht das Foto und holt es ab.</summary>
+        /// <summary>Moves there in machine coordinates, takes the photo and fetches it.</summary>
         private async Task<byte[]> Capture(double x, double y, double height, Func<Task> approach, CancellationToken cancel)
         {
             await InMachineCoordinates(async () =>
@@ -396,7 +396,7 @@ namespace PCBMiniFactory.Machine
                     + Format(x) + "&y=" + Format(y) + "&z=" + Format(height) + "&feedRate=3000&photoQuality=" + PhotoQuality
                     + "&token=" + Uri.EscapeDataString(_token)), cancel);
                 if (Flag(await Json(response, cancel), "status") != true)
-                    throw new MachineConnectionException("Der Snapmaker konnte kein Foto aufnehmen.");
+                    throw new MachineConnectionException("The Snapmaker could not take a photo.");
             }, cancel);
             using var image = await Request(() => Get("api/get_camera_image", "index=0&"), cancel);
             return await image.Content.ReadAsByteArrayAsync(cancel);
@@ -412,7 +412,7 @@ namespace PCBMiniFactory.Machine
             }
             catch (ArgumentException ex)
             {
-                throw new MachineConnectionException("Die Kamera des Snapmaker ist nicht kalibriert.", ex) { Problem = ConnectionProblem.NotReady };
+                throw new MachineConnectionException("The camera of the Snapmaker is not calibrated.", ex) { Problem = ConnectionProblem.NotReady };
             }
         }
 
@@ -421,11 +421,11 @@ namespace PCBMiniFactory.Machine
                 ? list.EnumerateArray().Select(p => new Point2D(Number(p, "x") ?? double.NaN, Number(p, "y") ?? double.NaN)).ToList()
                 : new List<Point2D>();
 
-        // ---- Gemeinsames
+        // ---- Shared
 
         /// <summary>
-        /// Führt eine Bewegung in Maschinenkoordinaten aus. G53 vorher ist auch nötig, damit G54 danach den gespeicherten
-        /// Nullpunkt wirklich lädt: Nach Home hält die Firmware G54 noch für aktiv und ignoriert es sonst.
+        /// Executes a move in machine coordinates. G53 beforehand is also necessary so that G54 afterwards really loads the
+        /// stored origin: after homing, the firmware still considers G54 active and otherwise ignores it.
         /// </summary>
         private async Task InMachineCoordinates(Func<Task> move, CancellationToken cancel)
         {
@@ -436,7 +436,7 @@ namespace PCBMiniFactory.Machine
             }
             finally
             {
-                // Auch nach einem Abbruch zurück auf den Nullpunkt des Werkstücks.
+                // Return to the work origin even after a cancellation.
                 await Execute("G54", CancellationToken.None);
             }
         }
@@ -460,21 +460,21 @@ namespace PCBMiniFactory.Machine
 
         private static void RequireLaser(JsonElement status)
         {
-            if (Text(status, "toolHead") != Laser10W) throw NotReady("Am Snapmaker ist kein 10-W-Laser montiert.");
+            if (Text(status, "toolHead") != Laser10W) throw NotReady("No 10 W laser is mounted on the Snapmaker.");
         }
 
         private static void RequireReady(JsonElement status)
         {
             var s = ToStatus(status);
-            if (s.State != MachineState.Idle) throw NotReady("Der Snapmaker arbeitet gerade (" + s.Text + ").");
-            if (s.Homed != true) throw NotReady("Der Snapmaker ist nicht referenziert. Bitte zuerst Home ausführen.");
+            if (s.State != MachineState.Idle) throw NotReady("The Snapmaker is busy (" + s.Text + ").");
+            if (s.Homed != true) throw NotReady("The Snapmaker is not homed. Please run Home first.");
         }
 
         private Model CurrentModel()
         {
             var info = _info ?? throw NotConnected();
             return Models.FirstOrDefault(m => info.Name.Contains(m.Series, StringComparison.OrdinalIgnoreCase))
-                ?? throw NotReady("Für „" + info.Name + "“ sind Kamera- und Messposition nicht bekannt.");
+                ?? throw NotReady("For “" + info.Name + "” the camera and measuring positions are not known.");
         }
 
         private async Task<MachineInfo> OpenSession(CancellationToken cancel)
@@ -482,7 +482,7 @@ namespace PCBMiniFactory.Machine
             _info = null;
             using var response = await Exchange(() => Form("api/v1/connect"), cancel);
             if (response.StatusCode == HttpStatusCode.Forbidden)
-                throw new MachineConnectionException("Der Snapmaker ist belegt: Eine andere Verbindung hält ihn, z. B. Luban, sm2uploader oder n8n.")
+                throw new MachineConnectionException("The Snapmaker is busy: another connection holds it, e.g. Luban or sm2uploader.")
                     { Problem = ConnectionProblem.Busy };
             if (response.StatusCode == HttpStatusCode.Unauthorized) throw WaitingForAllow();
             if (!response.IsSuccessStatusCode) throw await Error(response);
@@ -494,8 +494,8 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Schickt eine Anfrage in der bestehenden Sitzung. Nach Home oder einem Foto verwirft der Drucker die Sitzung
-        /// (401) und führt die Anfrage nicht aus; dann einmal mit demselben Token neu verbinden und wiederholen.
+        /// Sends a request in the existing session. After homing or a photo the printer drops the session
+        /// (401) and does not execute the request; then reconnect once with the same token and repeat it.
         /// </summary>
         private async Task<HttpResponseMessage> Request(Func<HttpRequestMessage> create, CancellationToken cancel, bool urgent = false)
         {
@@ -529,12 +529,12 @@ namespace PCBMiniFactory.Machine
             }
             catch (HttpRequestException ex)
             {
-                throw new MachineConnectionException("Der Snapmaker unter " + Address + " ist nicht erreichbar: " + ex.Message, ex)
+                throw new MachineConnectionException("The Snapmaker at " + Address + " is not reachable: " + ex.Message, ex)
                     { Problem = ConnectionProblem.Unreachable };
             }
             catch (OperationCanceledException ex) when (!cancel.IsCancellationRequested)
             {
-                throw new MachineConnectionException("Der Snapmaker unter " + Address + " antwortet nicht.", ex) { Problem = ConnectionProblem.Unreachable };
+                throw new MachineConnectionException("The Snapmaker at " + Address + " does not answer.", ex) { Problem = ConnectionProblem.Unreachable };
             }
         }
 
@@ -550,7 +550,7 @@ namespace PCBMiniFactory.Machine
         private static ByteArrayContent Part(string name, byte[] data, string fileName = null)
         {
             var part = new ByteArrayContent(data);
-            // Namen in Anführungszeichen, wie Browser sie senden; .NET ließe sie sonst weg.
+            // Names in quotation marks, as browsers send them; .NET would omit them otherwise.
             part.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data") { Name = "\"" + name + "\"" };
             if (fileName != null) part.Headers.ContentDisposition.FileName = "\"" + fileName.Replace("\"", "") + "\"";
             return part;
@@ -565,7 +565,7 @@ namespace PCBMiniFactory.Machine
             }
             catch (JsonException ex)
             {
-                throw new MachineConnectionException("Der Snapmaker hat unerwartet geantwortet.", ex);
+                throw new MachineConnectionException("The Snapmaker gave an unexpected answer.", ex);
             }
         }
 
@@ -573,15 +573,15 @@ namespace PCBMiniFactory.Machine
         {
             string body = (await response.Content.ReadAsStringAsync()).Trim();
             if (body.Length > 200) body = body.Substring(0, 200) + " …";
-            return new MachineConnectionException("Der Snapmaker meldet Fehler " + (int)response.StatusCode + (body.Length > 0 ? ": " + body : "."));
+            return new MachineConnectionException("The Snapmaker reports error " + (int)response.StatusCode + (body.Length > 0 ? ": " + body : "."));
         }
 
-        private static MachineConnectionException NotConnected() => NotReady("Der Snapmaker ist nicht verbunden.");
+        private static MachineConnectionException NotConnected() => NotReady("The Snapmaker is not connected.");
 
         private static MachineConnectionException NotReady(string message) => new MachineConnectionException(message) { Problem = ConnectionProblem.NotReady };
 
         private static MachineConnectionException WaitingForAllow() =>
-            new MachineConnectionException("Der Snapmaker nimmt den Token nicht an. Eine Abfrage am Touchscreen bitte nicht bestätigen, sondern den Token im Profil prüfen.")
+            new MachineConnectionException("The Snapmaker does not accept the token. Please do not confirm a prompt on the touchscreen, but check the token in the profile.")
                 { Problem = ConnectionProblem.AccessDenied };
 
         private static string Format(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
@@ -607,7 +607,7 @@ namespace PCBMiniFactory.Machine
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is OperationCanceledException)
             {
-                // Beim Schließen nicht mehr zu retten.
+                // Nothing more can be done while closing.
             }
             _disposed = true;
             _http.Dispose();

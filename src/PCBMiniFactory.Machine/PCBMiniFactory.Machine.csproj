@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Maschinenansteuerung hinter Schnittstellen. Kennt nur Core, keine Import- oder Gerber-Typen. -->
+  <!-- Machine control behind interfaces. Knows only Core, no import or Gerber types. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>

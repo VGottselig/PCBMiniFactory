@@ -1,8 +1,8 @@
 #:property TargetFramework=net10.0-windows
 #:property UseWPF=true
 #:property PublishAot=false
-// Zeichnet die Programmsymbole beider Apps: dotnet run tools/app-icons.cs -- <Repo-Ordner>
-// Bis 24 Pixel mit weniger Einzelheiten, sonst verschwimmt es in der Taskleiste.
+// Draws the program icons of both apps: dotnet run tools/app-icons.cs -- <repo folder>
+// Up to 24 pixels with fewer details, otherwise it blurs in the taskbar.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,11 +24,11 @@ thread.Join();
 
 static Brush B(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
 static Pen P(string hex, double width) => new Pen(B(hex), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
-// Dunkle Kachel. Der hellere Rand hebt sie von einer dunklen Taskleiste ab.
+// Dark tile. The lighter edge sets it off from a dark taskbar.
 static void Tile(DrawingContext d, bool small) =>
     d.DrawRoundedRectangle(B("#1F2937"), P("#46556A", small ? 4 : 2), new Rect(3, 3, 94, 94), 22, 22);
 
-// Laserkopf oben, sein Strahl trifft das Motiv bei (x, y).
+// Laser head at the top, its beam hits the motif at (x, y).
 static void Laser(DrawingContext d, bool small, double x, double y)
 {
     d.DrawLine(P("#FF5A4F", small ? 9 : 6), new Point(x, 34), new Point(x, y));
@@ -38,7 +38,7 @@ static void Laser(DrawingContext d, bool small, double x, double y)
     d.Pop();
 }
 
-// Platine: Leiterbahnen mit Lötauge.
+// Board: traces with a pad.
 static void Board(DrawingContext d, bool small)
 {
     Tile(d, small);
@@ -49,7 +49,7 @@ static void Board(DrawingContext d, bool small)
     Laser(d, small, 60, 58);
 }
 
-// SVG: ein Puzzleteil wird ausgeschnitten. Blau, damit es in der Taskleiste nicht wie die Platinen-App aussieht.
+// SVG: a puzzle piece is being cut out. Blue so that it does not look like the board app in the taskbar.
 static void Vector(DrawingContext d, bool small)
 {
     Tile(d, small);

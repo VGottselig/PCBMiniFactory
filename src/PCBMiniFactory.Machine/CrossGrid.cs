@@ -7,8 +7,8 @@ using System.Threading.Tasks;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Gitter aus einzelnen Kreuzen zum Kalibrieren der Kamera: erzeugt den Laserauftrag und findet die Kreuze im Foto wieder.
-    /// Die Kreuze berühren sich nicht, das Papier bleibt also in einem Stück.
+    /// Grid of separate crosses for calibrating the camera: generates the laser job and finds the crosses in the photo again.
+    /// The crosses do not touch, so the paper stays in one piece.
     /// </summary>
     public static class CrossGrid
     {
@@ -30,9 +30,9 @@ namespace PCBMiniFactory.Machine
             return list;
         }
 
-        /// <summary>Auftrag für <see cref="LaserStart"/>.</summary>
-        /// <exception cref="ArgumentException">Ein Wert liegt außerhalb des Erlaubten.</exception>
-        /// <param name="origin">Nullpunkt des Werkstücks auf dem Bett.</param>
+        /// <summary>Job for <see cref="LaserStart"/>.</summary>
+        /// <exception cref="ArgumentException">A value is outside the allowed range.</exception>
+        /// <param name="origin">Work origin on the bed.</param>
         public static GCodeFile Build(MachineProfile profile, Bounds2D bed, Point2D origin, CrossGridSettings settings)
         {
             if (settings.Problem() is string problem) throw new ArgumentException(problem);
@@ -57,9 +57,9 @@ namespace PCBMiniFactory.Machine
             return GCodeFile.Build(p, m => LaserJob.Run(m, new[] { new LaserPass(lines, settings.PaperThickness) }, settings.Feed, constantPower: true));
         }
 
-        /// <summary>Sucht jedes Kreuz im Umkreis von 6 mm. Kreuze, von denen ein Strich fehlt, werden ausgelassen.</summary>
-        /// <param name="pixels">Foto, vier Byte je Bildpunkt (B, G, R, A).</param>
-        /// <param name="mapping">Kalibrierung des Geräts ohne Korrektur.</param>
+        /// <summary>Looks for each cross within 6 mm. Crosses with a missing stroke are skipped.</summary>
+        /// <param name="pixels">Photo, four bytes per pixel (B, G, R, A).</param>
+        /// <param name="mapping">Calibration of the device without correction.</param>
         public static IReadOnlyList<CrossMatch> Find(byte[] pixels, int width, int height, BedMapping mapping, Bounds2D bed)
         {
             const double scale = 5;
@@ -74,7 +74,7 @@ namespace PCBMiniFactory.Machine
                 return flat.Pixels[i + 3] == 0 ? double.NaN : (flat.Pixels[i] + flat.Pixels[i + 1] + flat.Pixels[i + 2]) / 3.0;
             }
 
-            // Wie viel dunkler ein Strich ist als das Papier 1,2 mm daneben; die Mitte des Kreuzes zählt nicht.
+            // How much darker a stroke is than the paper 1.2 mm beside it; the centre of the cross does not count.
             double Stroke(int cx, int cy, bool horizontal)
             {
                 double sum = 0;
@@ -96,7 +96,7 @@ namespace PCBMiniFactory.Machine
                 return double.IsNaN(s) ? double.NegativeInfinity : s;
             }
 
-            // Scheitel der Parabel durch drei Nachbarwerte: genauer als ein Bildpunkt.
+            // Vertex of the parabola through three neighbouring values: more precise than one pixel.
             static double Peak(double l, double m, double r)
             {
                 double q = l - 2 * m + r;
@@ -114,7 +114,7 @@ namespace PCBMiniFactory.Machine
                         double s = Score(cx + dx, cy + dy);
                         if (s > best) (best, bx, by) = (s, dx, dy);
                     }
-                // Am Rand des Suchbereichs ist es meist eine Papierkante.
+                // At the edge of the search area it is usually a paper edge.
                 bool found = Math.Abs(bx) < search && Math.Abs(by) < search
                     && Stroke(cx + bx, cy + by, true) >= minContrast && Stroke(cx + bx, cy + by, false) >= minContrast;
                 if (!found) return (CrossMatch?)null;

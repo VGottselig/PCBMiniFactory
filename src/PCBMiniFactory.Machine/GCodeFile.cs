@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Ein fertiges G-Code-Programm mit Dateikopf, wie es gespeichert wird.</summary>
+    /// <summary>A finished G-code program with file header, as it is saved.</summary>
     public sealed class GCodeFile
     {
         private GCodeFile(IReadOnlyList<string> lines, string extension, GCodeStatistics statistics, IReadOnlyList<int> moveLines)
@@ -19,19 +19,19 @@ namespace PCBMiniFactory.Machine
 
         public IReadOnlyList<string> Lines { get; }
 
-        /// <summary>Dateiendung laut Profil für das verwendete Werkzeug, mit Punkt.</summary>
+        /// <summary>File extension from the profile for the tool used, with the dot.</summary>
         public string Extension { get; }
 
         public GCodeStatistics Statistics { get; }
 
         /// <summary>
-        /// Je Bewegung die Zeile ihres Befehls, ab 1 gezählt, in derselben Reihenfolge wie die Bewegungen einer
-        /// <see cref="SimulatedMachine"/> für denselben Job.
+        /// For each move the line of its command, counted from 1, in the same order as the moves of a
+        /// <see cref="SimulatedMachine"/> for the same job.
         /// </summary>
         public IReadOnlyList<int> MoveLines { get; }
 
-        /// <summary>Führt einen Job aus und setzt den Dateikopf des verwendeten Werkzeugs davor.</summary>
-        /// <param name="origin">Lage des Nullpunkts für den Platzhalter {origin}, wie bei Luban: center, bottom-left …</param>
+        /// <summary>Runs a job and puts the file header of the tool used in front of it.</summary>
+        /// <param name="origin">Position of the origin for the placeholder {origin}, as in Luban: center, bottom-left …</param>
         public static GCodeFile Build(MachineProfile profile, Action<IMachine> job, string origin = "center")
         {
             var body = new GCodeBuffer();
@@ -44,7 +44,7 @@ namespace PCBMiniFactory.Machine
             var header = new List<string>();
             if (!string.IsNullOrWhiteSpace(template))
             {
-                // Die Zeilenzahl hängt nicht vom eingesetzten Wert ab, deshalb zuerst mit Platzhalter zählen.
+                // The number of lines does not depend on the inserted value, so count with the placeholder first.
                 int headerLines = GCodeMachine.Render(template, ("lines", "0")).Count;
                 header = GCodeMachine.Render(template, Values(machine, headerLines + body.Lines.Count, origin));
             }
@@ -53,12 +53,12 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Speichert mit Zeilenende LF und ohne BOM, wie Snapmaker Luban. Mit CRLF erkennt Luban den Dateikopf nicht
-        /// (header_type endet dann auf ein Wagenrücklaufzeichen) und meldet beim Start einen falschen Jobtyp.
+        /// Saves with LF line endings and without a BOM, like Snapmaker Luban. With CRLF, Luban does not recognise the file header
+        /// (header_type then ends with a carriage return) and reports a wrong job type at the start.
         /// </summary>
         public void SaveTo(string path) => File.WriteAllText(path, ToText(), new System.Text.UTF8Encoding(false));
 
-        /// <summary>Der ganze Inhalt mit Zeilenende LF, wie er gespeichert oder hochgeladen wird.</summary>
+        /// <summary>The whole content with LF line endings, as it is saved or uploaded.</summary>
         public string ToText() => string.Join("\n", Lines) + "\n";
 
         private static (string, string)[] Values(GCodeMachine machine, int totalLines, string origin)

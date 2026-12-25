@@ -5,23 +5,23 @@ using System.Collections.Generic;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Perspektivische Umrechnung (Homographie) zwischen Bildpunkten eines Fotos und Punkten auf dem Bett, aus vier
-    /// Punktpaaren. Gilt für die Höhe der Kalibrierung; Linsenverzeichnung und Materialstärke sind nicht enthalten.
+    /// Perspective mapping (homography) between image points of a photo and points on the bed, from four
+    /// point pairs. Valid for the height of the calibration; lens distortion and material thickness are not included.
     /// </summary>
     public sealed class BedMapping
     {
         private readonly double[] _toBed;
         private readonly double[] _toPixel;
         private readonly BedCorrection _correction;
-        // Punkte auf dem Bett so verschoben und gestreckt, wie sie von der Aufnahmeposition der Kalibrierung aus im selben Bildpunkt lägen.
+        // Points on the bed shifted and scaled to where they would share the same image point as seen from the calibration position.
         private readonly double _scale = 1, _shiftX, _shiftY;
 
-        /// <param name="pixels">Vier Bildpunkte.</param>
-        /// <param name="bed">Die zugehörigen Punkte auf dem Bett in mm, gleiche Reihenfolge.</param>
+        /// <param name="pixels">Four image points.</param>
+        /// <param name="bed">The corresponding points on the bed in mm, in the same order.</param>
         public BedMapping(IReadOnlyList<Point2D> pixels, IReadOnlyList<Point2D> bed)
         {
-            if (pixels == null || pixels.Count != 4) throw new ArgumentException("Es werden genau vier Bildpunkte gebraucht.", nameof(pixels));
-            if (bed == null || bed.Count != 4) throw new ArgumentException("Es werden genau vier Punkte auf dem Bett gebraucht.", nameof(bed));
+            if (pixels == null || pixels.Count != 4) throw new ArgumentException("Exactly four image points are required.", nameof(pixels));
+            if (bed == null || bed.Count != 4) throw new ArgumentException("Exactly four points on the bed are required.", nameof(bed));
             _toBed = Solve(pixels, bed);
             _toPixel = Solve(bed, pixels);
             Pixels = pixels;
@@ -34,28 +34,28 @@ namespace PCBMiniFactory.Machine
             (_scale, _shiftX, _shiftY) = (scale, shiftX, shiftY);
         }
 
-        /// <summary>Die vier Bildpunkte der Kalibrierung im Gerät.</summary>
+        /// <summary>The four image points of the calibration in the device.</summary>
         public IReadOnlyList<Point2D> Pixels { get; }
 
-        /// <summary>Dieselbe Umrechnung mit der Korrektur aus dem Kalibriergitter.</summary>
+        /// <summary>The same mapping with the correction from the calibration grid.</summary>
         public BedMapping With(BedCorrection correction) => new BedMapping(this, correction, _scale, _shiftX, _shiftY);
 
         /// <summary>
-        /// Umrechnung für ein Foto von einer anderen Stelle aus. Die Kamera schaut dabei in dieselbe Richtung, also sieht
-        /// jeder Bildpunkt denselben Strahl; mit dem Abstand ändert sich nur der Maßstab um den Punkt unter der Kamera.
+        /// Mapping for a photo taken from another position. The camera looks in the same direction, so every image point
+        /// sees the same ray; the distance only changes the scale around the point below the camera.
         /// </summary>
-        /// <param name="calibratedCamera">Punkt senkrecht unter der Kamera bei der Kalibrierung.</param>
-        /// <param name="calibratedDistance">Ihr Abstand zur Oberfläche dabei, mm.</param>
-        /// <param name="camera">Punkt senkrecht unter der Kamera bei diesem Foto.</param>
-        /// <param name="distance">Ihr Abstand zur Oberfläche dabei, mm.</param>
+        /// <param name="calibratedCamera">Point vertically below the camera during calibration.</param>
+        /// <param name="calibratedDistance">Its distance to the surface at that time, mm.</param>
+        /// <param name="camera">Point vertically below the camera for this photo.</param>
+        /// <param name="distance">Its distance to the surface for this photo, mm.</param>
         public BedMapping From(Point2D calibratedCamera, double calibratedDistance, Point2D camera, double distance)
         {
-            if (!(calibratedDistance > 0 && distance > 0)) throw new ArgumentOutOfRangeException(nameof(distance), "Der Abstand der Kamera muss größer als 0 sein.");
+            if (!(calibratedDistance > 0 && distance > 0)) throw new ArgumentOutOfRangeException(nameof(distance), "The distance of the camera must be greater than 0.");
             double scale = calibratedDistance / distance;
             return new BedMapping(this, _correction, scale, calibratedCamera.X - camera.X * scale, calibratedCamera.Y - camera.Y * scale);
         }
 
-        /// <summary>Kleinster Bereich auf dem Bett, der das ganze Foto enthält.</summary>
+        /// <summary>Smallest area on the bed that contains the whole photo.</summary>
         public Bounds2D Visible(int width, int height)
         {
             var points = new List<Point2D>();
@@ -77,7 +77,7 @@ namespace PCBMiniFactory.Machine
         {
             var seen = Apply(_toBed, pixel);
             if (_correction == null) return seen;
-            // Die Korrektur ist klein und ändert sich langsam; wenige Schritte genügen zum Umkehren.
+            // The correction is small and changes slowly; a few steps are enough to invert it.
             var p = seen;
             for (int i = 0; i < 6; i++)
             {
@@ -96,16 +96,16 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Entzerrt ein Foto zur Draufsicht auf einen Bereich des Betts. Oben im Ergebnis liegt das größte Y. Stellen, die
-        /// das Foto nicht zeigt, bleiben durchsichtig.
+        /// Rectifies a photo to a top view of an area of the bed. The largest Y is at the top of the result. Places the
+        /// photo does not show stay transparent.
         /// </summary>
-        /// <param name="pixels">Vier Byte je Bildpunkt (B, G, R, A), Zeilen ohne Lücken.</param>
-        /// <param name="area">Bereich in Maschinenkoordinaten.</param>
-        /// <param name="pixelsPerMm">Auflösung des Ergebnisses.</param>
-        /// <param name="brightness">Kleiner als 1 dunkelt ab, damit Bahnen auf hellem Material sichtbar bleiben.</param>
+        /// <param name="pixels">Four bytes per pixel (B, G, R, A), rows without gaps.</param>
+        /// <param name="area">Area in machine coordinates.</param>
+        /// <param name="pixelsPerMm">Resolution of the result.</param>
+        /// <param name="brightness">Below 1 darkens so that toolpaths stay visible on bright material.</param>
         public (byte[] Pixels, int Width, int Height) Rectify(byte[] pixels, int width, int height, Bounds2D area, double pixelsPerMm, double brightness = 1)
         {
-            if (pixels == null || pixels.Length != width * height * 4) throw new ArgumentException("Die Bilddaten passen nicht zur Bildgröße.", nameof(pixels));
+            if (pixels == null || pixels.Length != width * height * 4) throw new ArgumentException("The image data does not match the image size.", nameof(pixels));
             int w = (int)Math.Round(area.Width * pixelsPerMm), h = (int)Math.Round(area.Height * pixelsPerMm);
             var result = new byte[w * h * 4];
             System.Threading.Tasks.Parallel.For(0, h, row =>
@@ -135,7 +135,7 @@ namespace PCBMiniFactory.Machine
             return new Point2D((h[0] * p.X + h[1] * p.Y + h[2]) / w, (h[3] * p.X + h[4] * p.Y + h[5]) / w);
         }
 
-        /// <summary>Löst die acht Gleichungen mit Gauß und Spaltenpivot.</summary>
+        /// <summary>Solves the eight equations with Gaussian elimination and column pivoting.</summary>
         private static double[] Solve(IReadOnlyList<Point2D> from, IReadOnlyList<Point2D> to)
         {
             const int n = 8;
@@ -156,7 +156,7 @@ namespace PCBMiniFactory.Machine
                 int pivot = col;
                 for (int row = col + 1; row < n; row++)
                     if (Math.Abs(a[row, col]) > Math.Abs(a[pivot, col])) pivot = row;
-                if (!(Math.Abs(a[pivot, col]) > 1e-9)) throw new ArgumentException("Die vier Punkte spannen keine Fläche auf.");
+                if (!(Math.Abs(a[pivot, col]) > 1e-9)) throw new ArgumentException("The four points do not span an area.");
                 for (int k = 0; k <= n; k++) (a[col, k], a[pivot, k]) = (a[pivot, k], a[col, k]);
                 for (int row = 0; row < n; row++)
                 {

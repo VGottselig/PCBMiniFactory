@@ -8,25 +8,25 @@ using System.Text.Json.Serialization;
 
 namespace PCBMiniFactory.Workflow
 {
-    /// <summary>Was der Laser mit einem Objekt der Zeichnung macht.</summary>
+    /// <summary>What the laser does with an object of the drawing.</summary>
     public enum SvgObjectWork
     {
-        [Description("Gravieren")]
+        [Description("Engrave")]
         Engrave,
 
-        [Description("Schneiden")]
+        [Description("Cut")]
         Cut,
 
-        [Description("Benutzerdefiniert")]
+        [Description("Custom")]
         Custom,
 
-        [Description("Nicht lasern")]
+        [Description("Do not laser")]
         Off,
     }
 
     /// <summary>
-    /// Die Bearbeitung eines Objekts in einem Laserschritt. Wiedererkannt wird es an Art, Farbe, Lage und Länge, nicht an
-    /// seiner Position in der Datei: So bleibt die Zuordnung richtig, wenn Objekte dazukommen, wegfallen oder umsortiert werden.
+    /// The processing of an object in a laser step. It is recognised by kind, colour, position and length, not by
+    /// its position in the file: so the assignment stays right when objects are added, removed or reordered.
     /// </summary>
     public sealed class SvgObjectSetting
     {
@@ -37,27 +37,27 @@ namespace PCBMiniFactory.Workflow
         public double MaxX { get; set; }
         public double MaxY { get; set; }
 
-        /// <summary>Länge aller Linien in mm; unterscheidet verschiedene Formen im selben Rahmen.</summary>
+        /// <summary>Length of all lines in mm; tells apart different shapes within the same bounds.</summary>
         public double Length { get; set; }
 
         public SvgObjectWork Work { get; set; }
 
-        /// <summary>Werte für „Benutzerdefiniert“ bei einer Fläche. Sie bleiben stehen, wenn etwas anderes gewählt wird.</summary>
+        /// <summary>Values for "Custom" of an area. They are kept when something else is selected.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgLaserFillSettings Fill { get; set; }
 
-        /// <summary>Werte für „Benutzerdefiniert“ bei einer Linie.</summary>
+        /// <summary>Values for "Custom" of a line.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SvgLaserLineSettings Lines { get; set; }
 
         [JsonIgnore] public ISvgLaserSection Custom => IsFill ? Fill : Lines;
 
-        /// <summary>Flächen gravieren, Linien schneiden.</summary>
+        /// <summary>Engrave areas, cut lines.</summary>
         private static SvgObjectWork Proposal(bool isFill) => isFill ? SvgObjectWork.Engrave : SvgObjectWork.Cut;
 
         [JsonIgnore] public bool IsProposal => Work == Proposal(IsFill);
 
         internal void ToProposal() => Work = Proposal(IsFill);
 
-        /// <summary>Der Vorschlag für ein Objekt, zu dem noch nichts gewählt ist: Flächen gravieren, Linien schneiden.</summary>
+        /// <summary>The suggestion for an object for which nothing has been chosen yet: engrave areas, cut lines.</summary>
         public static SvgObjectSetting Default(DrawingPath path)
         {
             var b = Bounds2D.Of(path.Subpaths.SelectMany(l => l.Points));
@@ -70,7 +70,7 @@ namespace PCBMiniFactory.Workflow
             };
         }
 
-        /// <summary>Dasselbe Objekt, mit Spielraum für das Runden beim Speichern als SVG.</summary>
+        /// <summary>The same object, with tolerance for rounding when saving as SVG.</summary>
         public bool IsSame(SvgObjectSetting other) =>
             IsFill == other.IsFill
             && Math.Abs(MinX - other.MinX) < Tolerance && Math.Abs(MinY - other.MinY) < Tolerance
@@ -80,7 +80,7 @@ namespace PCBMiniFactory.Workflow
 
         internal const double Tolerance = 0.02;
 
-        /// <summary>Dieselbe Bearbeitung für ein anderes (gleichartiges) Objekt.</summary>
+        /// <summary>The same processing for another object (of the same kind).</summary>
         internal SvgObjectSetting For(SvgObjectSetting target)
         {
             (target.Work, target.Fill, target.Lines) = (Work, SvgObjects.Copy(Fill), SvgObjects.Copy(Lines));
@@ -99,32 +99,32 @@ namespace PCBMiniFactory.Workflow
         }
     }
 
-    /// <summary>Objekte, die mit denselben Werten in einem Zug gelasert werden.</summary>
-    /// <param name="Section">Die fertigen Werte; Material und Vorgaben des Schritts sind schon eingesetzt.</param>
-    /// <param name="Indices">Nummern der Objekte in der Zeichnung.</param>
+    /// <summary>Objects lasered in one go with the same values.</summary>
+    /// <param name="Section">The final values; material and defaults of the step are already filled in.</param>
+    /// <param name="Indices">Numbers of the objects in the drawing.</param>
     public sealed record SvgObjectGroup(ISvgLaserSection Section, IReadOnlyList<int> Indices);
 
-    /// <summary>Welche Bearbeitung jedes Objekt der Zeichnung in einem Laserschritt bekommt.</summary>
+    /// <summary>Which processing each object of the drawing gets in a laser step.</summary>
     public static class SvgObjects
     {
         internal static T Copy<T>(T section) where T : class =>
             section == null ? null : JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(section, SvgSettings.JsonOptions), SvgSettings.JsonOptions);
 
-        /// <summary>Je Objekt der Zeichnung seine Bearbeitung, in deren Reihenfolge: die gewählte, sonst der Vorschlag.</summary>
-        /// <param name="drawing">Die Zeichnung, wie sie in der Datei steht, nicht die platzierte.</param>
+        /// <summary>For each object of the drawing its processing, in the drawing's order: the chosen one, otherwise the suggestion.</summary>
+        /// <param name="drawing">The drawing as it is in the file, not the placed one.</param>
         public static IReadOnlyList<SvgObjectSetting> Resolve(SvgStep step, VectorDrawing drawing, SvgSettings settings)
         {
             var defaults = drawing.Paths.Select(SvgObjectSetting.Default).ToList();
             if (step.Objects == null) return drawing.Paths.Select((p, i) => FromSections(step, p, defaults[i], settings)).ToList();
             if (step.Objects.Count == 0) return defaults;
-            // Nach dem linken Rand vorsortiert, damit auch Zeichnungen mit Tausenden Objekten flüssig bleiben.
+            // Pre-sorted by the left edge so that drawings with thousands of objects stay responsive.
             static long Slot(double x) => (long)Math.Floor(x);
             var known = step.Objects.ToLookup(o => Slot(o.MinX));
             return defaults.Select(d => new[] { Slot(d.MinX), Slot(d.MinX - SvgObjectSetting.Tolerance), Slot(d.MinX + SvgObjectSetting.Tolerance) }.Distinct()
                 .SelectMany(slot => known[slot]).FirstOrDefault(o => o.IsSame(d)) ?? d).ToList();
         }
 
-        /// <summary>Merkt sich die Bearbeitung dieser Objekte; was der Vorschlag ohnehin ergibt, wird nicht gespeichert.</summary>
+        /// <summary>Remembers the processing of these objects; whatever equals the suggestion anyway is not saved.</summary>
         public static void Store(SvgStep step, IEnumerable<SvgObjectSetting> objects)
         {
             step.Objects ??= new List<SvgObjectSetting>();
@@ -135,7 +135,7 @@ namespace PCBMiniFactory.Workflow
             }
         }
 
-        /// <summary>Alle Objekte zurück auf den Vorschlag. Eigene Werte bleiben gespeichert und stehen bei „Benutzerdefiniert“ wieder da.</summary>
+        /// <summary>All objects back to the suggestion. Custom values stay saved and reappear under "Custom".</summary>
         public static void Reset(SvgStep step, VectorDrawing drawing, SvgSettings settings)
         {
             var objects = Resolve(step, drawing, settings);
@@ -143,7 +143,7 @@ namespace PCBMiniFactory.Workflow
             Store(step, objects);
         }
 
-        /// <summary>Ein Objekt wurde verschoben oder umgefärbt: Seine Bearbeitung kommt mit. Die alte bleibt für „Rückgängig“ stehen.</summary>
+        /// <summary>An object was moved or recoloured: its processing comes along. The old one stays for "Undo".</summary>
         public static void Carry(SvgStep step, DrawingPath before, DrawingPath after)
         {
             if (step.Objects == null || before.IsFill != after.IsFill) return;
@@ -153,10 +153,10 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Übernimmt die früheren Bereiche „Flächen“ und „Konturen“ (mit Farbe und Schalter) auf die Objekte dieser Zeichnung.
-        /// Danach wird genau das Gleiche gelasert wie vorher. Eine leere Zeichnung ändert noch nichts.
+        /// Transfers the former sections "Areas" and "Contours" (with colour and switch) to the objects of this drawing.
+        /// Afterwards exactly the same is lasered as before. An empty drawing changes nothing yet.
         /// </summary>
-        /// <returns>True, wenn etwas übernommen wurde.</returns>
+        /// <returns>True if anything was transferred.</returns>
         public static bool Bind(SvgStep step, VectorDrawing drawing, SvgSettings settings)
         {
             if (step.Operation != SvgOperation.Laser || step.Objects != null || drawing.Paths.Count == 0) return false;
@@ -195,7 +195,7 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Stellt ein Objekt um. „Benutzerdefiniert“ beginnt mit dem, was für das Objekt bis dahin galt, oder mit seinen früheren eigenen Werten.
+        /// Changes an object. "Custom" starts with what applied to the object so far, or with its earlier custom values.
         /// </summary>
         public static void Choose(SvgObjectSetting target, SvgObjectWork work, SvgStep step, SvgSettings settings)
         {
@@ -210,8 +210,8 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Die Werte zu „Gravieren“ und „Schneiden“: Flächen werden gefüllt, Linien nachgefahren. Vorschub, Leistung und Durchgänge
-        /// kommen aus dem Material, ohne Material aus dem Schritt.
+        /// The values for "Engrave" and "Cut": areas are filled, lines are traced. Feed rate, power and passes
+        /// come from the material, without a material from the step.
         /// </summary>
         private static ISvgLaserSection Plain(bool fill, bool cut, SvgStep step, SvgSettings settings)
         {
@@ -226,7 +226,7 @@ namespace PCBMiniFactory.Workflow
             return s;
         }
 
-        /// <summary>Die fertigen Werte eines Objekts, oder null, wenn es nicht gelasert wird.</summary>
+        /// <summary>The final values of an object, or null if it is not lasered.</summary>
         public static ISvgLaserSection Effective(SvgObjectSetting o, SvgStep step, SvgSettings settings)
         {
             if (o.Work == SvgObjectWork.Off) return null;
@@ -238,8 +238,8 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Objekte mit gleichen Werten zusammengefasst, in der Reihenfolge, in der sie gefahren werden: erst alles zum Gravieren,
-        /// dann alles zum Schneiden, dort die Gruppe mit dem größten Umriss zuletzt, damit das Teil bis zum Schluss hält.
+        /// Objects with the same values grouped, in the order in which they are run: first everything to engrave,
+        /// then everything to cut, there the group with the largest outline last so that the part holds until the end.
         /// </summary>
         public static IReadOnlyList<SvgObjectGroup> Groups(SvgStep step, VectorDrawing drawing, SvgSettings settings)
         {
@@ -254,12 +254,12 @@ namespace PCBMiniFactory.Workflow
             return groups.Where(g => !Cuts(g.Group)).Concat(groups.Where(g => Cuts(g.Group)).OrderBy(g => g.Size)).Select(g => g.Group).ToList();
         }
 
-        // Eine Gruppe zum Schneiden kann Flächen und Linien mischen; gefahren werden immer Linien.
+        // A group for cutting can mix areas and lines; what is run are always lines.
         private static ISvgLaserSection AsLines(ISvgLaserSection s) => s is SvgLaserFillSettings { Work: SvgLaserWork.Cut }
             ? new SvgLaserLineSettings { Work = SvgLaserWork.Cut, OwnValues = true, Feed = s.Feed, Power = s.Power, Passes = s.Passes, Thickness = s.Thickness, FocusThrough = s.FocusThrough, FocusOffset = s.FocusOffset }
             : s;
 
-        // Beim Schneiden ist es gleich, ob der Umriss zu einer Fläche oder einer Linie gehört.
+        // For cutting it makes no difference whether the outline belongs to an area or a line.
         private static object Key(ISvgLaserSection s) => (s.FocusOffset, s.Work == SvgLaserWork.Cut
             ? (true, false, s.Feed, s.Power, s.Passes, s.Passes <= 1 ? 0 : s.FocusThrough ? -1 : s.Thickness, 0, 0.0)
             : s switch

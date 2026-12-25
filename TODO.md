@@ -1,28 +1,29 @@
-# TODO
+# To do
 
-## Bedienung und Ablauf
+## Operation
 
-- Langlöcher werden nur als Bohrung in ihrer Mitte geliefert.
-- Haltestege liegen gleichmäßig verteilt, nicht gezielt auf geraden Kanten.
-- Einmess-Job für den Werkzeugversatz nach dem Wechsel Laser/Bohrer.
-- Snapmaker: Die Vorlage setzt die Stiftmitte auf den Nullpunkt (0, 0). Ein schon gespeichertes Snapmaker-Profil hat noch die Vorgabe (175, 175).
+- Slots are only delivered as one hole at their centre.
+- Tabs are spread evenly instead of being placed on straight edges.
+- Calibration job for the tool offset after changing between laser and drill.
+- Snapmaker: the template puts the pin centre at the origin (0, 0). A profile saved earlier still has the old default (175, 175).
+- Snapmaker: request the token from the app instead of by hand (`docs/Snapmaker-A350T.md`).
 
-## Laser am Gerät prüfen
+## Check on the machine
 
-Gebaut und mit Tests geprüft, aber noch nicht am Drucker gesehen:
+Built and tested, but not yet seen on the printer:
 
-- Lasern mit Auswahl je Objekt (Gravieren, Schneiden, Benutzerdefiniert).
-- Materialtest aus der Zeichnung, zuerst als Probelauf.
-- Fokustest mit verschiedenen Höhen, zuerst als Probelauf.
-- Anzeige während des Auftrags: Prozent, Restzeit und gelaserte Bahnen in der Vorschau (`JobProgress.cs`).
+- Lasering with a choice per object (engrave, cut, custom).
+- Material test from the drawing, first as a dry run.
+- Focus test with different heights, first as a dry run.
+- Snapmaker: getting a token for the first time, as described in `docs/Snapmaker-A350T.md`.
+- Automatic search for devices in the network from the machine profile.
+- Display during a job: percent, remaining time and lasered paths in the preview (`JobProgress.cs`).
 
-## CNC (ruht)
+## CNC (on hold)
 
-- „CNC starten“ (Bohren und Fräsen) ist gebaut, am Gerät noch nicht geprüft; zuerst als Luftlauf.
-- Später: Z aus der App einmessen (in kleinen Schritten absenken, „hier ist die Oberfläche“ setzen).
+- “Start CNC …” (drilling and milling) is built but not checked on the machine; first as an air run.
+- Later: set Z from the app (lower in small steps, “the surface is here”).
 
 ## GerberTools
 
-- ImageSharp bleibt in Core bei 3.1.12: Ab 3.2 verlangt der Release-Build des direkten Nutzers einen Lizenzschlüssel von Six Labors. Unsere Projekte bekommen 3.2.1 (ohne bekannte Lücken) über `Directory.Packages.props`.
-- Triangle bleibt: Die Panelisierung von GerberTools braucht es. Seine anfälligen Abhängigkeiten fallen mit .NET 10 weg.
-- Neue Hauptversionen noch nicht übernommen: Clipper2 2, System.Drawing.Common 11.
+- Newer major versions not adopted yet: Clipper2 2, System.Drawing.Common 11.

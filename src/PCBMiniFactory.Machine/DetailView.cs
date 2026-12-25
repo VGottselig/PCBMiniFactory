@@ -4,14 +4,14 @@ using System.Collections.Generic;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Was ein Detailfoto zeigen würde, zum Zielen vor der Aufnahme. Bewegt nichts.</summary>
+    /// <summary>What a detail photo would show, for aiming before taking it. Moves nothing.</summary>
     public sealed class DetailView
     {
         private readonly Func<Point2D, BedMapping> _mapping;
         private readonly int _width, _height;
 
-        /// <param name="area">Stellen, die sich wählen lassen, in Maschinenkoordinaten.</param>
-        /// <param name="mapping">Umrechnung des Fotos, das bei dieser Stelle entstünde.</param>
+        /// <param name="area">Points that can be chosen, in machine coordinates.</param>
+        /// <param name="mapping">Mapping of the photo that would be taken at this point.</param>
         public DetailView(Bounds2D area, int width, int height, BedMapping calibration, Func<Point2D, BedMapping> mapping)
         {
             Area = area;
@@ -21,12 +21,12 @@ namespace PCBMiniFactory.Machine
 
         public Bounds2D Area { get; }
 
-        /// <summary>Kalibrierung im Gerät, zu der eine Korrektur passen muss.</summary>
+        /// <summary>Calibration in the device that a correction has to match.</summary>
         public BedMapping Calibration { get; }
 
-        /// <summary>Rand des Fotos auf dem Bett, geschlossen. Am Bettrand rückt er nach innen, weil der Kopf nicht weiter fährt.</summary>
-        /// <param name="point">Gewählte Stelle in Maschinenkoordinaten.</param>
-        /// <param name="correction">Korrektur aus dem Kalibriergitter oder null.</param>
+        /// <summary>Border of the photo on the bed, closed. At the edge of the bed it moves inwards because the head cannot go further.</summary>
+        /// <param name="point">Chosen point in machine coordinates.</param>
+        /// <param name="correction">Correction from the calibration grid, or null.</param>
         public Polyline Outline(Point2D point, BedCorrection correction = null)
         {
             const int steps = 4;

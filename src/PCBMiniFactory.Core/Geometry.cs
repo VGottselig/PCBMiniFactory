@@ -2,12 +2,12 @@ using System.Collections.Generic;
 
 namespace PCBMiniFactory.Core
 {
-    /// <summary>Punkt in Millimetern.</summary>
+    /// <summary>Point in millimetres.</summary>
     public readonly record struct Point2D(double X, double Y);
 
-    /// <summary>Geschlossene Kontur. Der letzte Punkt verbindet sich implizit mit dem ersten; die Umlaufrichtung unterscheidet Fläche und Loch.</summary>
+    /// <summary>Closed contour. The last point connects implicitly to the first; the winding direction tells area from hole.</summary>
     public sealed record Polygon(IReadOnlyList<Point2D> Points);
 
-    /// <summary>Linienzug in Millimetern, der genau in der angegebenen Punktfolge abgefahren wird.</summary>
+    /// <summary>Polyline in millimetres, followed exactly in the given order of points.</summary>
     public sealed record Polyline(IReadOnlyList<Point2D> Points);
 }

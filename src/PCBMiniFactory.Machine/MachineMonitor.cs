@@ -10,19 +10,19 @@ namespace PCBMiniFactory.Machine
         Connecting,
         Connected,
 
-        /// <summary>Belegt oder nicht erreichbar; es wird weiter versucht.</summary>
+        /// <summary>Busy or unreachable; it keeps trying.</summary>
         Waiting,
 
-        /// <summary>Aufgegeben, z. B. falscher Token.</summary>
+        /// <summary>Given up, e.g. wrong token.</summary>
         Failed,
     }
 
-    /// <param name="Status">Nur in <see cref="MonitorPhase.Connected"/>.</param>
+    /// <param name="Status">Only in <see cref="MonitorPhase.Connected"/>.</param>
     public sealed record MonitorState(MonitorPhase Phase, MachineInfo Info = null, MachineStatus Status = null, string Message = "");
 
     /// <summary>
-    /// Hält eine Verbindung offen und fragt den Status regelmäßig ab. Läuft ganz im Hintergrund;
-    /// <see cref="Changed"/> kommt deshalb nicht auf dem Oberflächen-Thread.
+    /// Keeps a connection open and queries the status regularly. Runs entirely in the background;
+    /// <see cref="Changed"/> is therefore not raised on the UI thread.
     /// </summary>
     public sealed class MachineMonitor
     {
@@ -34,8 +34,8 @@ namespace PCBMiniFactory.Machine
         private volatile MonitorState _state = new MonitorState(MonitorPhase.Disconnected);
         private volatile IMachineConnection _connection;
 
-        /// <param name="poll">Abstand der Abfragen, sonst 1 s.</param>
-        /// <param name="retry">Abstand der Versuche, wenn das Gerät belegt oder nicht erreichbar ist, sonst 5 s.</param>
+        /// <param name="poll">Interval of the queries, otherwise 1 s.</param>
+        /// <param name="retry">Interval of the attempts while the device is busy or unreachable, otherwise 5 s.</param>
         public MachineMonitor(TimeSpan? poll = null, TimeSpan? retry = null)
         {
             _poll = poll ?? TimeSpan.FromSeconds(1);
@@ -46,13 +46,13 @@ namespace PCBMiniFactory.Machine
 
         public MonitorState State => _state;
 
-        /// <summary>Ob verbunden ist oder gerade versucht wird zu verbinden.</summary>
+        /// <summary>Whether it is connected or currently trying to connect.</summary>
         public bool IsActive => _state.Phase is MonitorPhase.Connecting or MonitorPhase.Connected or MonitorPhase.Waiting;
 
-        /// <summary>Die offene Verbindung, z. B. zum Hochladen; null, solange keine steht.</summary>
+        /// <summary>The open connection, e.g. for uploading; null while there is none.</summary>
         public IMachineConnection Connection => _state.Phase == MonitorPhase.Connected ? _connection : null;
 
-        /// <summary>Verbindet und bleibt verbunden bis <see cref="StopAsync"/>. Läuft schon eine Verbindung, passiert nichts.</summary>
+        /// <summary>Connects and stays connected until <see cref="StopAsync"/>. Does nothing if a connection is already running.</summary>
         public void Start(IMachineConnection connection)
         {
             lock (_lock)
@@ -66,7 +66,7 @@ namespace PCBMiniFactory.Machine
             }
         }
 
-        /// <summary>Trennt und gibt das Gerät frei.</summary>
+        /// <summary>Disconnects and releases the device.</summary>
         public Task StopAsync()
         {
             lock (_lock)

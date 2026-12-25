@@ -11,8 +11,8 @@ using Xunit;
 namespace PCBMiniFactory.Tests
 {
     /// <summary>
-    /// SVG lasern und fräsen. Die Testdatei ist 60 × 40 mm groß und hat drei Farben: ein schwarzes Rechteck 20 × 10 mm
-    /// (gefüllt), einen roten Kreis mit Radius 8 mm (nur Linie) und eine blaue offene Linie von 20 mm.
+    /// Laser and mill SVG. The test file is 60 × 40 mm and has three colours: a black rectangle of 20 × 10 mm
+    /// (filled), a red circle with radius 8 mm (line only) and a blue open line of 20 mm.
     /// </summary>
     public class SvgTests
     {
@@ -29,7 +29,7 @@ namespace PCBMiniFactory.Tests
             return s;
         }
 
-        /// <summary>Plant einen Bereich mit geänderten Einstellungen.</summary>
+        /// <summary>Plans a section with changed settings.</summary>
         private static StepOutput Plan<T>(Action<T> change, Action<SvgSettings> settings = null, MachineProfile profile = null) where T : ISvgStepSettings, new()
         {
             var s = Settings(settings);
@@ -47,7 +47,7 @@ namespace PCBMiniFactory.Tests
             var drawing = Drawing();
 
             Assert.Equal(new[] { Black, Blue, Red }, drawing.Colors);
-            // Y nach oben: Die Linie bei y = 30 von oben liegt 10 mm über dem unteren Rand.
+            // Y up: the line at y = 30 from the top lies 10 mm above the bottom edge.
             Assert.Equal(5, drawing.Bounds.MinX, 2);
             Assert.Equal(53, drawing.Bounds.MaxX, 1);
             Assert.Equal(10, drawing.Bounds.MinY, 2);
@@ -85,7 +85,7 @@ namespace PCBMiniFactory.Tests
 
             Assert.Equal(Tool.Laser, output.Tool);
             Assert.Equal(4, output.Paths.Count);
-            // Kreis rund 50,3 mm, Linie 20 mm; zwei Durchgänge. Das Rechteck ist eine Fläche.
+            // Circle about 50.3 mm, line 20 mm; two passes. The rectangle is an area.
             Assert.Equal(2 * (2 * Math.PI * 8 + 20), output.PathLength, 0);
         }
 
@@ -102,7 +102,7 @@ namespace PCBMiniFactory.Tests
         public void LaserLines_Engrave_HatchesClosedLines_AndTracesOpenOnes()
         {
             var circle = Plan<SvgLaserLineSettings>(s => { s.Color = Red; s.Work = SvgLaserWork.Engrave; });
-            // Der Kreis mit Radius 8 wird ganz gefüllt: Bahnlänge × Punktbreite ist seine Fläche.
+            // The circle with radius 8 is filled completely: path length × spot width is its area.
             Assert.InRange(circle.PathLength * 0.075, Math.PI * 64 * 0.97, Math.PI * 64 * 1.03);
 
             var line = Plan<SvgLaserLineSettings>(s => { s.Color = Blue; s.Work = SvgLaserWork.Engrave; });
@@ -130,12 +130,12 @@ namespace PCBMiniFactory.Tests
         {
             var s = Settings();
             var step = SvgStep.Create(SvgOperation.Laser);
-            // Die Fläche schneiden, eine Linie gravieren, die andere auslassen.
+            // Cut the area, engrave one line, leave out the other.
             SvgObjects.Store(step, Works(Drawing(), p => p.IsFill ? SvgObjectWork.Cut : p.Color == Red ? SvgObjectWork.Engrave : SvgObjectWork.Off));
 
             var plan = SvgPlanner.Plan(Placed(), step, s, MachineProfile.Default, source: Drawing());
             Assert.Equal(new[] { SvgLaserWork.Engrave, SvgLaserWork.Cut }, plan.Select(o => ((ISvgLaserSection)o.Settings).Work));
-            // Der Kreis wird nachgefahren, das Rechteck an seinem Rand geschnitten.
+            // The circle is traced, the rectangle cut along its edge.
             Assert.Equal(2 * Math.PI * 8, plan[0].Output.PathLength, 0);
             Assert.Equal(60, plan[1].Output.PathLength, 3);
         }
@@ -169,7 +169,7 @@ namespace PCBMiniFactory.Tests
             (circle.Lines.Work, circle.Lines.HatchRest, circle.Lines.OwnValues, circle.Lines.Feed) = (SvgLaserWork.Engrave, true, true, 777);
             SvgObjects.Store(step, new[] { circle });
 
-            // Als SVG gespeichert (gerundet), umsortiert und mit einem neuen Objekt davor.
+            // Saved as SVG (rounded), reordered and with a new object in front.
             string file = System.IO.Path.GetTempFileName();
             try
             {
@@ -182,7 +182,7 @@ namespace PCBMiniFactory.Tests
             }
             finally { System.IO.File.Delete(file); }
 
-            // Verschoben: Die Bearbeitung kommt mit, und die alte Stelle bleibt für „Rückgängig“ bekannt.
+            // Moved: the processing comes along, and the old place stays known for "Undo".
             var moved = SvgEditing.Translate(drawing.Paths[red], new Point2D(5, 7));
             SvgObjects.Carry(step, drawing.Paths[red], moved);
             Assert.Equal(777, SvgObjects.Resolve(step, SvgEditing.Replace(drawing, red, moved), s)[red].Lines.Feed);
@@ -211,12 +211,12 @@ namespace PCBMiniFactory.Tests
                 SvgObjects.Store(s.Steps[1], custom);
                 new SvgObjectFile().Save(A, s);
 
-                // Dieselben Objekte in einer anderen Datei: Vorschlag. In den Einstellungen steht keine Auswahl mehr.
+                // The same objects in another file: suggestion. There are no choices left in the settings.
                 SvgObjectFile.Open(SvgObjectFile.Load(B), drawing, s);
                 Assert.All(s.Steps, step => Assert.All(SvgObjects.Resolve(step, drawing, s), o => Assert.True(o.IsProposal)));
                 Assert.DoesNotContain("777", s.ToJson());
 
-                // Zurück zur ersten, nach Neustart und in anderer Reihenfolge der Schritte. Ein kopierter Schritt fängt hier neu an.
+                // Back to the first one, after a restart and with the steps in a different order. A copied step starts anew here.
                 s = SvgSettings.FromJson(s.ToJson());
                 s.Steps.Reverse();
                 s.Steps.Add(s.Steps[0].Clone());
@@ -225,7 +225,7 @@ namespace PCBMiniFactory.Tests
                 Assert.Equal(777, SvgObjects.Resolve(s.Steps[0], drawing, s)[0].Custom.Feed);
                 Assert.All(s.Steps.Skip(1), step => Assert.Empty(step.Objects));
 
-                // Was zu einem hier unbekannten Schritt gehört, bleibt in der Datei.
+                // Whatever belongs to a step unknown here stays in the file.
                 int id = s.Steps[0].Id;
                 s.Steps.RemoveAt(0);
                 file.Save(A, s);
@@ -278,7 +278,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Objects_CustomStartsWithWhatWasThere_AndKeepsItsValuesWhenSwitchedOff()
         {
-            var s = Settings(x => x.Placement.Material = "Holz");
+            var s = Settings(x => x.Placement.Material = "Wood");
             var step = SvgStep.Create(SvgOperation.Laser);
             var drawing = Drawing();
             foreach (var o in SvgObjects.Resolve(step, drawing, s))
@@ -310,11 +310,11 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(new[] { 1, 0 }, SvgPlanner.Plan(drawing, step, s, MachineProfile.Default).Select(o => o.Objects.Single()));
         }
 
-        // Material, Fläche (Bearbeitung, Schraffur), Linien (Bearbeitung, Schraffur, Farbe)
+        // Material, area (work, hatch), lines (work, hatch, colour)
         [Theory]
-        [InlineData("Holz", SvgLaserWork.Engrave, false, SvgLaserWork.Engrave, false, "Alle")]
-        [InlineData("Holz", SvgLaserWork.Engrave, true, SvgLaserWork.Cut, true, Red)]
-        [InlineData(SvgMaterial.None, SvgLaserWork.Engrave, true, SvgLaserWork.Engrave, true, "Alle")]
+        [InlineData("Wood", SvgLaserWork.Engrave, false, SvgLaserWork.Engrave, false, "All")]
+        [InlineData("Wood", SvgLaserWork.Engrave, true, SvgLaserWork.Cut, true, Red)]
+        [InlineData(SvgMaterial.None, SvgLaserWork.Engrave, true, SvgLaserWork.Engrave, true, "All")]
         [InlineData(SvgMaterial.None, SvgLaserWork.Cut, true, SvgLaserWork.Engrave, false, Blue)]
         public void OldSections_MoveToTheObjects_AndLaserTheSame(string material, SvgLaserWork fillWork, bool fillHatch, SvgLaserWork lineWork, bool lineHatch, string color)
         {
@@ -323,7 +323,7 @@ namespace PCBMiniFactory.Tests
             var lines = new SvgLaserLineSettings { Work = lineWork, HatchRest = lineHatch, Color = color, Feed = 2222, Power = 22, Passes = 2 };
             var step = new SvgStep { Operation = SvgOperation.Laser, LaserFill = fill, LaserLines = lines };
             var placed = SvgPlanner.Place(Drawing(), s.Placement);
-            // Wie bisher: die Bereiche nacheinander, Gravieren zuerst.
+            // As before: the sections one after the other, engraving first.
             var before = new ISvgLaserSection[] { fill, lines }.OrderBy(x => x.Work).Select(x => SvgPlanner.Plan(placed, x, s, MachineProfile.Default)).ToList();
 
             Assert.True(SvgObjects.Bind(step, Drawing(), s));
@@ -346,7 +346,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal((SvgLaserWork.Engrave, SvgLaserWork.Cut), (second.LaserFill.Work, second.LaserLines.Work));
             Assert.DoesNotContain("\"Values\"", s.ToJson());
 
-            // Nur beim ersten Mal: Was danach eingeschaltet wird, bleibt.
+            // Only the first time: whatever is switched on afterwards stays.
             first.LaserLines.HatchRest = true;
             Assert.True(SvgSettings.FromJson(s.ToJson()).Steps[0].LaserLines.HatchRest);
         }
@@ -424,7 +424,7 @@ namespace PCBMiniFactory.Tests
 
             Assert.True(output.Paths.Count > 1);
             Assert.Equal(new[] { 2.5, 2.0 }, cutting.Select(m => Math.Round(m.Z, 3)).Distinct());
-            // Erst die ganze obere Lage, dann die untere.
+            // First the whole upper layer, then the lower one.
             int firstDeep = cutting.FindIndex(m => m.Z < 2.25);
             Assert.True(cutting.Skip(firstDeep).All(m => m.Z < 2.25));
         }
@@ -491,13 +491,13 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(2, s.Steps.Single(x => x.Operation == SvgOperation.MillCut).MillCut.TabCount);
             Assert.Equal(4, s.Placement.MaterialHeight);
             Assert.NotEmpty(s.Presets);
-            // Die alte Form wird nicht wieder geschrieben.
+            // The old form is not written again.
             Assert.DoesNotContain("\"Enabled\": {", s.ToJson());
             var laser = new SvgSettings().Steps[0];
             Assert.Equal((true, false), (laser.LaserFill.Enabled, laser.LaserLines.Enabled));
         }
 
-        /// <summary>Wie die App sie bis zum Umbau geschrieben hat: zwei Laserschritte und ein Haken je Schritt.</summary>
+        /// <summary>As the app wrote them before the conversion: two laser steps and a check mark per step.</summary>
         private const string TwoLaserSteps = @"{
             ""Placement"": { ""Origin"": ""Document"", ""OffsetX"": -13.6, ""OffsetY"": 21.6, ""Scale"": 100, ""MaterialHeight"": 18.2 },
             ""Steps"": [
@@ -514,7 +514,7 @@ namespace PCBMiniFactory.Tests
 
             Assert.True(s.WasMigrated);
             Assert.Equal(new[] { SvgOperation.Laser, SvgOperation.MillEngrave, SvgOperation.MillCut }, s.Steps.Select(x => x.Operation));
-            // Jeder Wert der alten Datei steht am neuen Platz, auch die der Frässchritte.
+            // Every value of the old file is in its new place, including those of the milling steps.
             using var before = System.Text.Json.JsonDocument.Parse(TwoLaserSteps);
             using var after = System.Text.Json.JsonDocument.Parse(s.ToJson());
             var oldSteps = before.RootElement.GetProperty("Steps").EnumerateArray().ToList();
@@ -523,7 +523,7 @@ namespace PCBMiniFactory.Tests
             {
                 string name = oldSteps[old].GetProperty("Operation").GetString();
                 foreach (var value in oldSteps[old].GetProperty(name).EnumerateObject().Where(v => v.Name is not ("Preset" or "LineWidth" or "HatchAngle" or "ConstantPower" or "Side" or "Kerf")))
-                    Assert.Equal(value.Value.ToString(), newSteps[target].GetProperty(name).GetProperty(value.Name).ToString());
+                    Assert.Equal(value.Value.ToString() is "Alle" ? SvgSettings.AllColors : value.Value.ToString(), newSteps[target].GetProperty(name).GetProperty(value.Name).ToString());
                 Assert.False(newSteps[target].TryGetProperty("Enabled", out _));
             }
             Assert.True(s.Steps[0].LaserFill.Enabled && s.Steps[0].LaserLines.Enabled);
@@ -535,7 +535,7 @@ namespace PCBMiniFactory.Tests
         }
 
         [Theory]
-        // Haken der alten Schritte (F: Flächen, L: Linien, klein: ohne Haken) und die Bereiche der neuen Laserschritte.
+        // Check marks of the old steps (F: areas, L: lines, lower case: unchecked) and the sections of the new laser steps.
         [InlineData("FL", "FL")]
         [InlineData("Fl", "F")]
         [InlineData("fL", "L")]
@@ -587,7 +587,7 @@ namespace PCBMiniFactory.Tests
             var both = SvgPlanner.Plan(placed, step, s, MachineProfile.Default);
             Assert.Equal(new[] { SvgLaserWork.Engrave, SvgLaserWork.Cut }, both.Select(o => ((ISvgLaserSection)o.Settings).Work));
 
-            // Die Wiedergabe fährt beide nacheinander, ohne Sprung zurück zum Anfang.
+            // Playback runs both one after the other, without jumping back to the start.
             var moves = StepOutput.Simulate(both.Select(o => o.Output).ToList(), MachineProfile.Default);
             Assert.All(Enumerable.Range(1, moves.Count - 1), i => Assert.Equal(moves[i - 1].To, moves[i].From));
             Assert.Equal(new[] { step.LaserFill.Feed, step.LaserLines.Feed }, moves.Where(m => m.LaserOn && !m.Rapid).Select(m => m.Feed).Distinct());
@@ -608,10 +608,10 @@ namespace PCBMiniFactory.Tests
             (int, double, int) Fill() => SvgPlanner.Speeds(step.LaserFill, settings);
             (int, double, int) Lines() => SvgPlanner.Speeds(step.LaserLines, settings);
 
-            // Ohne Material die eigenen Werte.
+            // Without a material the step's own values.
             Assert.Equal(((1111, 11.0, 0), (2222, 22.0, 0)), (Fill(), Lines()));
 
-            // Flächen werden graviert, Linien geschnitten, ohne dass am Schritt etwas zu ändern ist.
+            // Areas are engraved, lines cut, without changing anything in the step.
             settings.Placement.Material = "Sperrholz";
             Assert.Equal(((1800, 30.0, 0), (250, 90.0, 0)), (Fill(), Lines()));
             var lines = SvgPlanner.Plan(SvgPlanner.Place(Drawing(), settings.Placement), step, settings, MachineProfile.Default)[0].Output.BuildGCode(MachineProfile.Default).Lines;
@@ -626,15 +626,15 @@ namespace PCBMiniFactory.Tests
         {
             void Use(SvgSettings s)
             {
-                s.Materials.Add(new SvgMaterial { Name = "Pappel", EngravePasses = 2, CutPasses = 3 });
-                s.Placement.Material = "Pappel";
+                s.Materials.Add(new SvgMaterial { Name = "Poplar", EngravePasses = 2, CutPasses = 3 });
+                s.Placement.Material = "Poplar";
             }
             StepOutput Lines(SvgLaserWork work) => Plan<SvgLaserLineSettings>(x => { x.Color = Blue; x.Passes = 5; x.Thickness = 3; x.Work = work; }, Use);
             int one = Plan<SvgLaserLineSettings>(x => x.Color = Blue).Paths.Count;
             Assert.Equal((3 * one, 2 * one), (Lines(SvgLaserWork.Cut).Paths.Count, Lines(SvgLaserWork.Engrave).Paths.Count));
             Assert.Equal(2 * Plan<SvgLaserFillSettings>(null).Paths.Count, Plan<SvgLaserFillSettings>(null, Use).Paths.Count);
 
-            // Drei Durchgänge, jeder 1 mm tiefer.
+            // Three passes, each 1 mm deeper.
             var profile = MachineProfile.Default with { LaserFocusHeight = 20 };
             Assert.Equal(new[] { 23.0, 22, 21 }, Lines(SvgLaserWork.Cut).Simulate(profile).Where(m => m.LaserOn).Select(m => m.Z).Distinct());
         }
@@ -653,9 +653,27 @@ namespace PCBMiniFactory.Tests
             Assert.Equal((1, 1), (s.Materials[1].EngravePasses, s.Materials[1].CutPasses));
             Assert.Equal((2, 4), (SvgPlanner.Passes(s.Steps[0].LaserFill, s), SvgPlanner.Passes(s.Steps[0].LaserLines, s)));
 
-            // Nur einmal: Danach zählt, was im Material steht.
+            // Only once: afterwards what is in the material counts.
             s.Materials[0].CutPasses = 1;
             Assert.Equal(1, SvgSettings.FromJson(s.ToJson()).Materials[0].CutPasses);
+        }
+
+        [Fact]
+        public void GermanWordsInOldFiles_AreUnderstood()
+        {
+            const string old = @"{ ""Placement"": { ""Material"": ""Kein Material"" }, ""Materials"": [ { ""Name"": ""Alle"" } ],
+                ""Steps"": [ { ""Operation"": ""Laser"", ""LaserFill"": { ""Color"": ""Alle"" }, ""LaserLines"": { ""Color"": ""#FF0000"" } },
+                             { ""Operation"": ""MillCut"", ""MillCut"": { ""Color"": ""Alle"", ""Preset"": ""Eigene Werte"", ""Feed"": 321 } } ] }";
+
+            var s = SvgSettings.FromJson(old);
+
+            Assert.Equal(SvgMaterial.None, s.Placement.Material);
+            Assert.Null(s.SelectedMaterial);
+            Assert.Equal((SvgSettings.AllColors, "#FF0000"), (s.Steps[0].LaserFill.Color, s.Steps[0].LaserLines.Color));
+            Assert.Equal((SvgSettings.AllColors, SvgPreset.Custom, 321), (s.Steps[1].MillCut.Color, s.Steps[1].MillCut.Preset, s.Steps[1].MillCut.Feed));
+            // A name the user chose is left alone.
+            Assert.Equal("Alle", s.Materials[0].Name);
+            Assert.DoesNotContain("Eigene Werte", s.ToJson());
         }
 
         [Fact]
@@ -665,23 +683,23 @@ namespace PCBMiniFactory.Tests
             var paper = s.Materials[^1];
             s.Placement.Material = "Pappe";
 
-            paper.Name = "Holz"; // gibt es schon
+            paper.Name = "Wood"; // already exists
             s.RenameMaterial(paper, "Pappe");
-            Assert.Equal(("Holz 2", "Holz 2"), (paper.Name, s.Placement.Material));
+            Assert.Equal(("Wood 2", "Wood 2"), (paper.Name, s.Placement.Material));
             Assert.Same(paper, s.SelectedMaterial);
             Assert.NotEqual(SvgMaterial.None, s.UniqueMaterialName(SvgMaterial.None));
 
             s.RemoveMaterial(paper);
             Assert.Null(s.SelectedMaterial);
 
-            s.Placement.Material = "Gibt es nicht";
-            Assert.Contains("Gibt es nicht", Assert.ThrowsAny<Exception>(() => SvgPlanner.Speeds(new SvgLaserFillSettings(), s)).Message);
+            s.Placement.Material = "Does not exist";
+            Assert.Contains("Does not exist", Assert.ThrowsAny<Exception>(() => SvgPlanner.Speeds(new SvgLaserFillSettings(), s)).Message);
         }
 
         [Fact]
         public void LaserPresets_BecomeMaterials_NothingIsLost_NothingLasersDifferently()
         {
-            // So sah die Datei zuletzt aus: Flächen mit der Vorlage „Schneiden“, darunter noch eigene Werte.
+            // This is what the file looked like last: areas with the preset "Schneiden", with own values underneath.
             const string old = @"{ ""Steps"": [ { ""Operation"": ""Laser"",
                 ""LaserFill"": { ""Enabled"": true, ""Preset"": ""Schneiden"", ""Feed"": 2000, ""Power"": 25 },
                 ""LaserLines"": { ""Enabled"": false, ""Preset"": ""Eigene Werte"", ""Feed"": 600, ""Power"": 100 } },
@@ -698,8 +716,8 @@ namespace PCBMiniFactory.Tests
             Assert.Equal((200, 100.0, 0), SvgPlanner.Speeds(s.Steps[0].LaserFill, s));
             Assert.Equal((600, 100.0, 0), SvgPlanner.Speeds(s.Steps[0].LaserLines, s));
             Assert.Equal((400, 0.0, 80), SvgPlanner.Speeds(s.Steps[1].MillCut, s));
-            // Unveränderte Vorgaben fallen weg, geänderte bleiben als Material, ebenso die verdeckten eigenen Werte.
-            Assert.Equal(new[] { "Holz", "Gravieren", "Frühere Werte" }, s.Materials.Select(m => m.Name));
+            // Unchanged defaults are dropped, changed ones stay as a material, as do the hidden own values.
+            Assert.Equal(new[] { "Wood", "Gravieren", "Earlier values" }, s.Materials.Select(m => m.Name));
             Assert.Equal((1700, 60.0, "geändert"), (s.Materials[1].EngraveFeed, s.Materials[1].EngravePower, s.Materials[1].Note));
             Assert.Equal((2000, 25.0, 600, 100.0), (s.Materials[2].EngraveFeed, s.Materials[2].EngravePower, s.Materials[2].CutFeed, s.Materials[2].CutPower));
             Assert.Equal("Holz", Assert.Single(s.Presets).Name);
@@ -711,17 +729,17 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void MillPreset_SuppliesFeed_AndDetachKeepsTheValues()
         {
-            var settings = Settings(s => s.Presets.Add(new SvgPreset { Name = "Halb", Tool = SvgPresetTool.Mill, Feed = 777, PlungeFeed = 44 }));
+            var settings = Settings(s => s.Presets.Add(new SvgPreset { Name = "Half", Tool = SvgPresetTool.Mill, Feed = 777, PlungeFeed = 44 }));
             var step = SvgStep.Create(SvgOperation.MillCut);
-            step.MillCut.Preset = "Halb";
+            step.MillCut.Preset = "Half";
             settings.Steps = new System.Collections.Generic.List<SvgStep> { step };
             Assert.Equal((777, 0.0, 44), SvgPlanner.Speeds(step.MillCut, settings));
 
-            settings.RenamePreset("Halb", "Hälfte");
-            Assert.Equal("Hälfte", step.MillCut.Preset);
-            Assert.Contains("Hälfte", Assert.ThrowsAny<Exception>(() => SvgPlanner.Speeds(step.MillCut, settings)).Message);
+            settings.RenamePreset("Half", "Plywood");
+            Assert.Equal("Plywood", step.MillCut.Preset);
+            Assert.Contains("Plywood", Assert.ThrowsAny<Exception>(() => SvgPlanner.Speeds(step.MillCut, settings)).Message);
 
-            settings.Presets[^1].Name = "Hälfte";
+            settings.Presets[^1].Name = "Plywood";
             settings.DetachPreset(settings.Presets[^1]);
             Assert.Equal((SvgPreset.Custom, 777, 44), (step.MillCut.Preset, step.MillCut.Feed, step.MillCut.PlungeFeed));
         }
@@ -794,7 +812,7 @@ namespace PCBMiniFactory.Tests
             var drawing = Drawing();
             var before = SvgPlanner.Place(drawing, placement).Bounds;
 
-            // Ein Rechteck links unter dem Motiv, auf der Maschine von (0, 0) bis (4, 2).
+            // A rectangle to the lower left of the artwork, on the machine from (0, 0) to (4, 2).
             var a = SvgEditing.ToDocument(new Point2D(0, 0), drawing, placement);
             var b = SvgEditing.ToDocument(new Point2D(4, 2), drawing, placement);
             var changed = SvgEditing.Add(drawing, SvgEditing.CreateShape(ShapeKind.Rectangle, a, b, true, Red));
@@ -859,7 +877,7 @@ namespace PCBMiniFactory.Tests
                 Assert.Equal(new[] { Black, Blue, Red }, back.Colors);
                 Assert.Equal(shapes.Bounds.MinX, back.Bounds.MinX, 2);
                 Assert.Equal(shapes.Bounds.MaxY, back.Bounds.MaxY, 2);
-                // Der Kreis ist ein Vieleck mit höchstens 0,01 mm Abweichung.
+                // The circle is a polygon with at most 0.01 mm deviation.
                 Assert.InRange(Area(SvgPlanner.Fills(back, Red)), Math.PI * 25 - 0.3, Math.PI * 25);
                 Assert.Equal(new[] { false, true, false }.OrderBy(x => x), back.Paths.Select(p => p.IsFill).OrderBy(x => x));
             }

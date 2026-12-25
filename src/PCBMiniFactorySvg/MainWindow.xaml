@@ -37,56 +37,56 @@
         </Style>
     </Window.Resources>
     <DockPanel>
-        <!-- Kopfzeile mit Werkzeugleiste -->
+        <!-- Title bar with toolbar -->
         <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="{x:Static local:Icons.Vector}" Width="24" Height="24" Margin="2,0,8,0"/>
                     <TextBlock Text="PCBMiniFactory SVG" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
                     <Border Width="1" Background="{StaticResource LineBrush}" Margin="0,4,10,4"/>
-                    <Button x:Name="NewButton" Style="{StaticResource ToolButton}" Click="New_Click" ToolTip="Leere Zeichnung anlegen (Strg+N)"
-                            AutomationProperties.Name="Neu">
+                    <Button x:Name="NewButton" Style="{StaticResource ToolButton}" Click="New_Click" ToolTip="New empty drawing (Ctrl+N)"
+                            AutomationProperties.Name="New">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="{x:Static local:Icons.New}" Width="20" Height="20" Margin="0,0,6,0"/>
-                            <TextBlock Text="Neu" VerticalAlignment="Center"/>
+                            <TextBlock Text="New" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="OpenButton" Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="SVG-Grafik öffnen (Strg+O)"
-                            AutomationProperties.Name="SVG öffnen …">
+                    <Button x:Name="OpenButton" Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="Open SVG drawing (Ctrl+O)"
+                            AutomationProperties.Name="Open SVG …">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="{x:Static local:Icons.Folder}" Width="20" Height="20" Margin="0,0,6,0"/>
-                            <TextBlock Text="SVG öffnen …" VerticalAlignment="Center"/>
+                            <TextBlock Text="Open SVG …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="SaveSvgButton" Style="{StaticResource ToolButton}" Click="SaveSvg_Click" ToolTip="Zeichnung als SVG speichern (Strg+S)"
-                            AutomationProperties.Name="SVG speichern …">
+                    <Button x:Name="SaveSvgButton" Style="{StaticResource ToolButton}" Click="SaveSvg_Click" ToolTip="Save drawing as SVG (Ctrl+S)"
+                            AutomationProperties.Name="Save SVG …">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="{x:Static local:Icons.Save}" Width="20" Height="20" Margin="0,0,6,0"/>
-                            <TextBlock Text="SVG speichern …" VerticalAlignment="Center"/>
+                            <TextBlock Text="Save SVG …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Border Width="1" Background="{StaticResource LineBrush}" Margin="8,4,8,4"/>
-                    <Button x:Name="MaterialsButton" Style="{StaticResource ToolButton}" Click="Materials_Click" ToolTip="Materialien und ihre Laserwerte zum Gravieren und Schneiden bearbeiten"
-                            AutomationProperties.Name="Materialien …">
+                    <Button x:Name="MaterialsButton" Style="{StaticResource ToolButton}" Click="Materials_Click" ToolTip="Edit materials and their laser values for engraving and cutting"
+                            AutomationProperties.Name="Materials …">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="{x:Static local:Icons.Materials}" Width="20" Height="20" Margin="0,0,6,0"/>
-                            <TextBlock Text="Materialien …" VerticalAlignment="Center"/>
+                            <TextBlock Text="Materials …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource ToolButton}" Click="MaterialTest_Click" ToolTip="Testmatrix für ein neues Material: Vorschub × Leistung (Gravieren) oder Vorschub × Durchgänge (Schneiden)"
-                            AutomationProperties.Name="Materialtest …">
+                    <Button Style="{StaticResource ToolButton}" Click="MaterialTest_Click" ToolTip="Test matrix for a new material: feed rate × power (engrave) or feed rate × passes (cut)"
+                            AutomationProperties.Name="Material test …">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="{x:Static local:Icons.MaterialTest}" Width="20" Height="20" Margin="0,0,6,0"/>
-                            <TextBlock Text="Materialtest …" VerticalAlignment="Center"/>
+                            <TextBlock Text="Material test …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <local:ConnectionBar x:Name="Connection" Margin="0,0,8,0"/>
-                    <Button Style="{StaticResource ToolButton}" Click="Settings_Click" AutomationProperties.Name="Einstellungen …">
+                    <Button Style="{StaticResource ToolButton}" Click="Settings_Click" AutomationProperties.Name="Settings …">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="{x:Static local:Icons.Settings}" Width="20" Height="20" Margin="0,0,6,0"/>
-                            <TextBlock Text="Einstellungen …" VerticalAlignment="Center"/>
+                            <TextBlock Text="Settings …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -98,14 +98,14 @@
             </DockPanel>
         </Border>
 
-        <!-- Statuszeile -->
+        <!-- Status bar -->
         <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,5">
             <DockPanel>
                 <Button x:Name="OpenFolderButton" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Visibility="Collapsed" Click="OpenFolder_Click"
-                        AutomationProperties.Name="Ordner öffnen">
+                        AutomationProperties.Name="Open folder">
                     <StackPanel Orientation="Horizontal">
                         <Image Source="{x:Static local:Icons.Folder}" Width="18" Height="18" Margin="0,0,6,0"/>
-                        <TextBlock Text="Ordner öffnen" VerticalAlignment="Center"/>
+                        <TextBlock Text="Open folder" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <ProgressBar x:Name="BusyBar" DockPanel.Dock="Right" Width="120" Height="4" IsIndeterminate="True" Margin="12,0" Visibility="Collapsed"/>
@@ -120,65 +120,65 @@
                 <ColumnDefinition Width="320"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Schritte -->
+            <!-- Steps -->
             <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
                 <DockPanel>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,12">
                         <StackPanel>
                             <WrapPanel Margin="0,0,0,10">
                                 <Button x:Name="AddStepButton" Style="{StaticResource FlatButton}" Click="AddStep_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt hinzufügen" ToolTip="Neuen Schritt nach dem gewählten einfügen">
+                                        AutomationProperties.Name="Add step" ToolTip="Insert a new step after the selected one">
                                     <Button.ContextMenu>
                                         <ContextMenu x:Name="AddStepMenu"/>
                                     </Button.ContextMenu>
-                                    <TextBlock Text="+ Schritt"/>
+                                    <TextBlock Text="+ Step"/>
                                 </Button>
                                 <Button x:Name="CopyStepButton" Style="{StaticResource FlatButton}" Click="CopyStep_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt kopieren" ToolTip="Gewählten Schritt mit seinen Einstellungen kopieren, z. B. für eine andere Farbe">
-                                    <TextBlock Text="Kopieren"/>
+                                        AutomationProperties.Name="Copy step" ToolTip="Copy the selected step with its settings, e.g. for another colour">
+                                    <TextBlock Text="Copy"/>
                                 </Button>
                                 <Button x:Name="UpButton" Style="{StaticResource FlatButton}" Click="MoveUp_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt nach oben" ToolTip="Weiter nach oben (Alt+Pfeil hoch)">
+                                        AutomationProperties.Name="Move step up" ToolTip="Move up (Alt+Up)">
                                     <TextBlock Text="▲"/>
                                 </Button>
                                 <Button x:Name="DownButton" Style="{StaticResource FlatButton}" Click="MoveDown_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt nach unten" ToolTip="Weiter nach unten (Alt+Pfeil runter)">
+                                        AutomationProperties.Name="Move step down" ToolTip="Move down (Alt+Down)">
                                     <TextBlock Text="▼"/>
                                 </Button>
                                 <Button x:Name="RemoveStepButton" Style="{StaticResource FlatButton}" Click="RemoveStep_Click" Padding="10,4" Margin="0,0,4,4"
-                                        AutomationProperties.Name="Schritt entfernen" ToolTip="Gewählten Schritt entfernen">
-                                    <TextBlock Text="Entfernen"/>
+                                        AutomationProperties.Name="Remove step" ToolTip="Remove the selected step">
+                                    <TextBlock Text="Remove"/>
                                 </Button>
                             </WrapPanel>
                             <TextBlock x:Name="TotalText" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <Button x:Name="SaveStepButton" Style="{StaticResource PrimaryButton}" Click="SaveStep_Click" IsEnabled="False" Padding="14,8"
-                                    AutomationProperties.Name="Schritt speichern …" ToolTip="G-Code des links gewählten Schritts speichern">
+                                    AutomationProperties.Name="Save step …" ToolTip="Save the G-code of the step selected on the left">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{x:Static local:Icons.SaveLight}" Width="18" Height="18" Margin="0,0,8,0"/>
-                                    <TextBlock Text="Schritt speichern …" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Save step …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="OctoPrintButton" Style="{StaticResource FlatButton}" Click="SendToOctoPrint_Click" Padding="14,6" Margin="0,6,0,0"
                                     Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=SaveStepButton}"
-                                    AutomationProperties.Name="An OctoPrint senden …" ToolTip="Den links gewählten Schritt hochladen (Adresse und Schlüssel im Maschinenprofil)">
+                                    AutomationProperties.Name="Send to OctoPrint …" ToolTip="Upload the step selected on the left (address and key in the machine profile)">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{x:Static local:Icons.Send}" Width="18" Height="18" Margin="0,0,8,0"/>
-                                    <TextBlock x:Name="SendText" Text="An OctoPrint senden …" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SendText" Text="Send to OctoPrint …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="StartLaserButton" Style="{StaticResource FlatButton}" Click="StartLaser_Click" Padding="14,6" Margin="0,6,0,0"
                                     Visibility="Collapsed" IsEnabled="False" ToolTipService.ShowOnDisabled="True"
-                                    AutomationProperties.Name="Laser starten …"
-                                    ToolTip="Startet den links gewählten Schritt. Laser: bei bekannter Materialstärke ohne Messung, wahlweise als Probelauf mit kleiner Leistung. Bohren und Fräsen: Z vorher am Touchscreen einmessen, wahlweise zuerst als Luftlauf. Vorher kommt immer eine Abfrage.">
+                                    AutomationProperties.Name="Start laser …"
+                                    ToolTip="Starts the step selected on the left. Laser: with a known material thickness without measuring, optionally as a dry run at low power. Drilling and milling: set Z on the touchscreen first, optionally as an air run first. You are always asked before it starts.">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{x:Static local:Icons.Start}" Width="18" Height="18" Margin="0,0,8,0"/>
-                                    <TextBlock x:Name="StartText" Text="Laser starten …" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="StartText" Text="Start laser …" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
                     </Border>
                     <ListBox x:Name="StepList" Style="{StaticResource StepList}" 
-                             SelectionChanged="StepList_SelectionChanged" AutomationProperties.Name="Schritte">
+                             SelectionChanged="StepList_SelectionChanged" AutomationProperties.Name="Steps">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel>
@@ -212,7 +212,7 @@
                                         <Grid Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
                                             <ProgressBar Width="28" Height="3" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
                                             <Image Source="{x:Static local:Icons.Warning}" Width="18" Height="18" Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Error}"/>
-                                            <Image Source="{x:Static local:Icons.Check}" Width="18" Height="18" Visibility="{Binding IsSaved, Converter={StaticResource BoolToVisibility}}" ToolTip="Gespeichert"/>
+                                            <Image Source="{x:Static local:Icons.Check}" Width="18" Height="18" Visibility="{Binding IsSaved, Converter={StaticResource BoolToVisibility}}" ToolTip="Saved"/>
                                         </Grid>
                                     </Grid>
                                 </StackPanel>
@@ -222,29 +222,29 @@
                 </DockPanel>
             </Border>
 
-            <!-- Vorschau -->
+            <!-- Preview -->
             <DockPanel Grid.Column="1" Margin="12">
-                <!-- Zeichnen: nur in „Motiv und Lage“ -->
+                <!-- Drawing: only in "Artwork and placement" -->
                 <Border x:Name="EditBar" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="6,4" CornerRadius="6"
                         Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                     <WrapPanel VerticalAlignment="Center">
                         <RadioButton x:Name="MoveTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked" IsChecked="True"
-                                     AutomationProperties.Name="Verschieben" ToolTip="Ganzes Motiv mit der Maus verschieben"><TextBlock Text="Verschieben"/></RadioButton>
+                                     AutomationProperties.Name="Move" ToolTip="Move the whole artwork with the mouse"><TextBlock Text="Move"/></RadioButton>
                         <RadioButton x:Name="SelectTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
-                                     AutomationProperties.Name="Auswählen" ToolTip="Eine Form anklicken; ziehen verschiebt sie, Entf löscht sie"><TextBlock Text="Auswählen"/></RadioButton>
+                                     AutomationProperties.Name="Select" ToolTip="Click a shape; dragging moves it, Del deletes it"><TextBlock Text="Select"/></RadioButton>
                         <RadioButton x:Name="LineTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
-                                     AutomationProperties.Name="Linie" ToolTip="Linie aufziehen"><TextBlock Text="Linie"/></RadioButton>
+                                     AutomationProperties.Name="Line" ToolTip="Draw a line"><TextBlock Text="Line"/></RadioButton>
                         <RadioButton x:Name="RectTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
-                                     AutomationProperties.Name="Rechteck" ToolTip="Rechteck aufziehen"><TextBlock Text="Rechteck"/></RadioButton>
+                                     AutomationProperties.Name="Rectangle" ToolTip="Draw a rectangle"><TextBlock Text="Rectangle"/></RadioButton>
                         <RadioButton x:Name="CircleTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
-                                     AutomationProperties.Name="Kreis" ToolTip="Von der Mitte aus aufziehen"><TextBlock Text="Kreis"/></RadioButton>
+                                     AutomationProperties.Name="Circle" ToolTip="Draw from the centre"><TextBlock Text="Circle"/></RadioButton>
                         <RadioButton x:Name="EllipseTool" GroupName="EditTools" Style="{StaticResource EditTool}" Checked="Tool_Checked"
-                                     AutomationProperties.Name="Oval" ToolTip="Oval in einem Rahmen aufziehen"><TextBlock Text="Oval"/></RadioButton>
+                                     AutomationProperties.Name="Oval" ToolTip="Draw an oval within a frame"><TextBlock Text="Oval"/></RadioButton>
                         <Border Width="1" Background="{StaticResource LineBrush}" Margin="8,2"/>
-                        <CheckBox x:Name="FillCheck" Content="Gefüllt" VerticalAlignment="Center" Margin="2,0,10,0" Click="FillCheck_Click"
-                                  ToolTip="Neue Formen gefüllt zeichnen; ändert auch die ausgewählte Form"/>
+                        <CheckBox x:Name="FillCheck" Content="Filled" VerticalAlignment="Center" Margin="2,0,10,0" Click="FillCheck_Click"
+                                  ToolTip="Draw new shapes filled; also changes the selected shape"/>
                         <ComboBox x:Name="ColorCombo" Width="130" VerticalAlignment="Center" SelectionChanged="ColorCombo_SelectionChanged"
-                                  AutomationProperties.Name="Farbe" ToolTip="Farbe neuer Formen; ändert auch die ausgewählte Form">
+                                  AutomationProperties.Name="Colour" ToolTip="Colour of new shapes; also changes the selected shape">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -256,27 +256,27 @@
                         </ComboBox>
                         <Border Width="1" Background="{StaticResource LineBrush}" Margin="8,2"/>
                         <Button x:Name="DeleteShapeButton" Style="{StaticResource ToolButton}" Click="DeleteShape_Click" IsEnabled="False"
-                                AutomationProperties.Name="Form löschen" ToolTip="Ausgewählte Form löschen (Entf)"><TextBlock Text="Löschen"/></Button>
+                                AutomationProperties.Name="Delete shape" ToolTip="Delete the selected shape (Del)"><TextBlock Text="Delete"/></Button>
                         <Button x:Name="UndoButton" Style="{StaticResource ToolButton}" Click="Undo_Click" IsEnabled="False"
-                                AutomationProperties.Name="Rückgängig" ToolTip="Letzte Änderung an der Zeichnung zurücknehmen (Strg+Z)"><TextBlock Text="Rückgängig"/></Button>
+                                AutomationProperties.Name="Undo" ToolTip="Undo the last change to the drawing (Ctrl+Z)"><TextBlock Text="Undo"/></Button>
                     </WrapPanel>
                 </Border>
-                <!-- Fotos vom Bett: aufnehmen und anzeigen -->
+                <!-- Photos of the bed: take and show -->
                 <local:BedPhotoBar x:Name="Photos" DockPanel.Dock="Bottom" Margin="0,8,0,0"/>
-                <!-- Wiedergabe: Programm Bewegung für Bewegung abspielen -->
+                <!-- Playback: play the program move by move -->
                 <Border x:Name="PlaybackBar" DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="10,6" CornerRadius="6"
                         Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Visibility="Collapsed">
                     <DockPanel>
                         <TextBlock x:Name="PlaybackText" DockPanel.Dock="Right" Width="330" Margin="12,0,0,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource MutedBrush}" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="PlaybackLabel" DockPanel.Dock="Left" Text="Abspielen" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock x:Name="PlaybackLabel" DockPanel.Dock="Left" Text="Playback" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource TextBrush}"/>
                         <Slider x:Name="PlaybackSlider" VerticalAlignment="Center" Minimum="0" SmallChange="1" LargeChange="100"
-                                IsMoveToPointEnabled="True" ValueChanged="PlaybackSlider_ValueChanged" AutomationProperties.Name="Abspielen"
-                                ToolTip="Ziehen oder mit den Pfeiltasten Bewegung für Bewegung abspielen"/>
+                                IsMoveToPointEnabled="True" ValueChanged="PlaybackSlider_ValueChanged" AutomationProperties.Name="Playback"
+                                ToolTip="Drag or use the arrow keys to play move by move"/>
                     </DockPanel>
                 </Border>
                 <Grid>
-                <!-- WinForms liegt immer über WPF; Legende und Hinweise zeichnet deshalb die Vorschau selbst. -->
+                <!-- WinForms is always on top of WPF; the preview therefore draws legend and hints itself. -->
                 <Border CornerRadius="6" Background="#181A1E" Padding="1">
                     <WindowsFormsHost x:Name="Host1">
                         <GdiRender:GdiRenderControl x:Name="Preview"/>
@@ -285,7 +285,7 @@
                 </Grid>
             </DockPanel>
 
-            <!-- Einstellungen des gewählten Schritts -->
+            <!-- Settings of the selected step -->
             <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="16,14,16,0">

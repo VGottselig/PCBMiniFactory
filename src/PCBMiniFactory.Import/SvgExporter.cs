@@ -8,8 +8,8 @@ using System.Text;
 namespace PCBMiniFactory.Import
 {
     /// <summary>
-    /// Schreibt eine Vektorgrafik als SVG in mm. Kurven sind dabei schon Linienzüge. <see cref="SvgImporter.Load"/> liest
-    /// die Datei mit denselben Koordinaten wieder ein.
+    /// Writes a vector drawing as SVG in mm. Curves are already polylines. <see cref="SvgImporter.Load"/> reads
+    /// the file back with the same coordinates.
     /// </summary>
     public static class SvgExporter
     {
@@ -18,8 +18,8 @@ namespace PCBMiniFactory.Import
 
         public static string ToSvg(VectorDrawing drawing)
         {
-            // Die Seite beginnt im Nullpunkt der Grafik, damit der Import dieselben Koordinaten liest. Was links oder
-            // unterhalb liegt, steht außerhalb der Seite, bleibt aber in der Datei.
+            // The page starts at the origin of the drawing so that the import reads the same coordinates. Whatever is to the left
+            // or below lies outside the page but stays in the file.
             var b = drawing.Bounds;
             double width = Math.Max(1, b.IsEmpty ? 0 : b.MaxX), height = Math.Max(1, b.IsEmpty ? 0 : b.MaxY);
             string N(double v) => Math.Round(v, 4).ToString(CultureInfo.InvariantCulture);

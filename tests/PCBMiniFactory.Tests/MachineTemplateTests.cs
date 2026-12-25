@@ -7,7 +7,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Vorlagen für typische Geräte: GRBL-Lasergravierer, GRBL-Fräsen, Marlin mit M3/M5.</summary>
+    /// <summary>Templates for typical devices: GRBL laser engravers, GRBL mills, Marlin with M3/M5.</summary>
     public class MachineTemplateTests
     {
         private static readonly Polyline Square = new Polyline(new List<Point2D>
@@ -75,7 +75,7 @@ namespace PCBMiniFactory.Tests
         {
             var ex = Assert.Throws<InvalidOperationException>(() => Drill(MachineProfile.GrblLaser));
 
-            Assert.Contains("keine Spindel", ex.Message);
+            Assert.Contains("no spindle", ex.Message);
         }
 
         [Fact]
@@ -85,9 +85,9 @@ namespace PCBMiniFactory.Tests
 
             Assert.Contains("M3 S1000", lines);
             Assert.Contains("G4 P3", lines);
-            Assert.Contains("M0 (Spindel montieren)", lines);
+            Assert.Contains("M0 (Mount Spindle)", lines);
             Assert.Contains("G1 Z-0.5", lines);
-            Assert.True(lines.IndexOf("M0 (Spindel montieren)") < lines.IndexOf("M3 S1000"));
+            Assert.True(lines.IndexOf("M0 (Mount Spindle)") < lines.IndexOf("M3 S1000"));
             Assert.DoesNotContain(lines, l => l.StartsWith("G4 P3000") || l.StartsWith("M400") || l.StartsWith("G28"));
         }
 

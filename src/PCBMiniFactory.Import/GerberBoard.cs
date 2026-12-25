@@ -15,7 +15,7 @@ namespace PCBMiniFactory.Import
 {
     using ClipperPolygons = List<List<IntPoint>>;
 
-    /// <summary>Eine geladene Platine aus einem Gerber-Ordner oder einer ZIP-Datei.</summary>
+    /// <summary>A board loaded from a Gerber folder or a ZIP file.</summary>
     public sealed class GerberBoard
     {
         private readonly GerberSet _set;
@@ -34,7 +34,7 @@ namespace PCBMiniFactory.Import
             else if (Directory.Exists(path))
                 set.AddBoardsToSet(Directory.GetFiles(path).ToList(), true, logger);
             else
-                throw new FileNotFoundException("Die Gerber-Daten wurden nicht gefunden.", path);
+                throw new FileNotFoundException("The Gerber data was not found.", path);
             return new GerberBoard(set);
         }
 
@@ -43,7 +43,7 @@ namespace PCBMiniFactory.Import
             return _set.PLSs.Any(l => ToLayerKind(l.Layer) == kind && ToBoardSide(l.Side) == side);
         }
 
-        /// <summary>Kupferflächen einer Seite, vereint und mit den Bohrungen als Löchern.</summary>
+        /// <summary>Copper areas of one side, united and with the drill holes as holes.</summary>
         public IReadOnlyList<Polygon> GetCopperPolygons(BoardSide side)
         {
             var copper = _set.PLSs.First(l => l.Layer == GBoardLayer.Copper && ToBoardSide(l.Side) == side).DisplayShapes;
@@ -55,7 +55,7 @@ namespace PCBMiniFactory.Import
             return ClipperConversion.ToPolygons(polygons);
         }
 
-        /// <summary>Vereinte Flächen einer Lage, leer wenn es die Lage nicht gibt. Bei der Lötstoppmaske sind das die Öffnungen.</summary>
+        /// <summary>United areas of a layer, empty if the layer does not exist. For the solder mask these are the openings.</summary>
         public IReadOnlyList<Polygon> GetLayerPolygons(LayerKind kind, BoardSide side)
         {
             if (kind == LayerKind.Copper)
@@ -70,7 +70,7 @@ namespace PCBMiniFactory.Import
             return shapes.Count == 0 ? Array.Empty<Polygon>() : ClipperConversion.ToPolygons(Union(shapes));
         }
 
-        /// <summary>Platinenkontur mit Aussparungen als Löchern, leer wenn keine Konturlage vorhanden ist.</summary>
+        /// <summary>Board outline with cut-outs as holes, empty if there is no outline layer.</summary>
         public IReadOnlyList<Polygon> GetOutline()
         {
             var shapes = _set.PLSs
@@ -80,7 +80,7 @@ namespace PCBMiniFactory.Import
                 .Select(s => s.toPolygon())
                 .ToList();
             if (shapes.Count == 0) return Array.Empty<Polygon>();
-            // Gerade/ungerade: Die äußere Kontur ist Fläche, eine Kontur darin ein Ausschnitt.
+            // Even/odd: the outer contour is area, a contour inside it is a cut-out.
             var clipper = new Clipper();
             clipper.AddPolygons(shapes, PolyType.ptSubject);
             var result = new ClipperPolygons();
@@ -88,7 +88,7 @@ namespace PCBMiniFactory.Import
             return ClipperConversion.ToPolygons(result);
         }
 
-        /// <summary>Alle Bohrungen aus den Bohrdateien. Langlöcher werden als Bohrung in ihrer Mitte geliefert, mit dem Durchmesser des Werkzeugs.</summary>
+        /// <summary>All holes from the drill files. Slots are returned as one hole at their centre with the diameter of the tool.</summary>
         public IReadOnlyList<Drill> GetDrills()
         {
             var drills = new List<Drill>();
@@ -98,14 +98,14 @@ namespace PCBMiniFactory.Import
                 {
                     var v = shape.Vertices;
                     if (v.Count == 0) continue;
-                    // Die Bohrungen liegen als Kreis-Polygone vor; der letzte Punkt wiederholt beim Schließen den ersten.
+                    // The holes are given as circle polygons; the last point repeats the first when closing.
                     int n = v.Count > 1 && v[0].X == v[^1].X && v[0].Y == v[^1].Y ? v.Count - 1 : v.Count;
                     double cx = 0, cy = 0;
                     for (int i = 0; i < n; i++) { cx += v[i].X; cy += v[i].Y; }
                     cx /= n;
                     cy /= n;
-                    // Die ersten Ecken liegen immer auf einem Bogen, auch beim Langloch. Ihr Umkreis ist das Werkzeug; der
-                    // größte Abstand von der Mitte wäre beim Langloch die halbe Länge.
+                    // The first corners always lie on an arc, for slots as well. Their circumscribed circle is the tool; for a slot, the
+                    // largest distance from the centre would be half its length.
                     double r = n >= 6 ? Circumradius(v[0], v[1], v[2]) : 0;
                     for (int i = 0; r <= 0 && i < n; i++) r = Math.Max(r, Math.Sqrt((v[i].X - cx) * (v[i].X - cx) + (v[i].Y - cy) * (v[i].Y - cy)));
                     drills.Add(new Drill(new Point2D(cx, cy), Math.Round(2 * r, 3)));
@@ -114,7 +114,7 @@ namespace PCBMiniFactory.Import
             return drills;
         }
 
-        /// <summary>Radius des Kreises durch drei Punkte, 0 wenn sie auf einer Geraden liegen.</summary>
+        /// <summary>Radius of the circle through three points, 0 if they lie on a straight line.</summary>
         private static double Circumradius(PointD a, PointD b, PointD c)
         {
             double Length(PointD p, PointD q) => Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y));
@@ -122,7 +122,7 @@ namespace PCBMiniFactory.Import
             return doubleArea < 1e-12 ? 0 : Length(a, b) * Length(b, c) * Length(c, a) / (2 * doubleArea);
         }
 
-        /// <summary>Liest alle Lagen in ein von GerberLibrary unabhängiges Modell.</summary>
+        /// <summary>Reads all layers into a model independent of GerberLibrary.</summary>
         public BoardData ToBoardData(string name = null)
         {
             var layers = new Dictionary<(LayerKind, BoardSide), IReadOnlyList<Polygon>>();
@@ -137,7 +137,7 @@ namespace PCBMiniFactory.Import
             return new BoardData(name ?? "", layers, GetDrills(), GetOutline());
         }
 
-        /// <summary>Lädt Gerber-Daten und liest sie in ein <see cref="BoardData"/>.</summary>
+        /// <summary>Loads Gerber data and reads it into a <see cref="BoardData"/>.</summary>
         public static BoardData LoadBoardData(string path, Action<string> log = null)
         {
             string name = Path.GetFileNameWithoutExtension(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -148,8 +148,8 @@ namespace PCBMiniFactory.Import
             _set.PLSs.Where(l => l.Layer == GBoardLayer.Drill && l.Side == GBoardSide.Both);
 
         /// <summary>
-        /// Vereint die einzelnen Shapes (z. B. Via und Leiterbahn) in der Reihenfolge der Datei. Ausgesparte Shapes (%LPC*%)
-        /// löschen, was bis dahin gezeichnet ist; was danach kommt, bleibt stehen.
+        /// Unites the individual shapes (e.g. via and trace) in file order. Clear shapes (%LPC*%)
+        /// erase what has been drawn so far; whatever follows stays.
         /// </summary>
         private static ClipperPolygons Union(List<PolyLine> shapes)
         {

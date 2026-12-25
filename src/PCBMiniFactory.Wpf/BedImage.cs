@@ -7,17 +7,17 @@ using System.Runtime.InteropServices;
 
 namespace PCBMiniFactory.Wpf
 {
-    /// <summary>Foto des Betts als Draufsicht im Maßstab.</summary>
-    /// <param name="Area">Gezeigter Bereich in Maschinenkoordinaten.</param>
+    /// <summary>Photo of the bed as a top view to scale.</summary>
+    /// <param name="Area">Area shown, in machine coordinates.</param>
     internal sealed record BedImage(Bitmap Image, Bounds2D Area)
     {
-        // Etwas feiner als das Foto (rund 2,9 Punkte je mm).
+        // Slightly finer than the photo (about 2.9 pixels per mm).
         private const double PixelsPerMm = 4;
 
-        // Nahaufnahme: rund 7,5 Punkte je mm.
+        // Close-up: about 7.5 pixels per mm.
         private const double DetailPixelsPerMm = 8;
 
-        /// <exception cref="System.ArgumentException">Die Daten sind kein Bild.</exception>
+        /// <exception cref="System.ArgumentException">The data is not an image.</exception>
         public static (byte[] Pixels, int Width, int Height) Decode(byte[] jpeg)
         {
             using (var stream = new MemoryStream(jpeg))
@@ -32,16 +32,16 @@ namespace PCBMiniFactory.Wpf
             }
         }
 
-        /// <summary>Foto des ganzen Betts, aufbereitet.</summary>
-        /// <exception cref="System.ArgumentException">Die Daten sind kein Bild.</exception>
+        /// <summary>Photo of the whole bed, enhanced.</summary>
+        /// <exception cref="System.ArgumentException">The data is not an image.</exception>
         public static BedImage From(byte[] jpeg, BedMapping mapping, Bounds2D area)
         {
             var (pixels, width, height) = Decode(jpeg);
             return From(mapping.Rectify(PhotoEnhancer.Enhance(pixels, width, height), width, height, area, PixelsPerMm), area);
         }
 
-        /// <summary>Nahaufnahme, aufbereitet und so weit sie auf dem Bett liegt.</summary>
-        /// <exception cref="System.ArgumentException">Die Daten sind kein Bild.</exception>
+        /// <summary>Close-up, enhanced and as far as it lies on the bed.</summary>
+        /// <exception cref="System.ArgumentException">The data is not an image.</exception>
         public static BedImage Detail(byte[] jpeg, BedMapping mapping, Bounds2D bed)
         {
             var (pixels, width, height) = Decode(jpeg);

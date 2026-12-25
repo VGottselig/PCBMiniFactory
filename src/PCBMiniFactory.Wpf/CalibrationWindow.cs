@@ -7,15 +7,15 @@ using System.Windows.Media;
 namespace PCBMiniFactory.Wpf
 {
     /// <summary>
-    /// Abfrage vor dem Kalibriergitter mit einstellbaren Laserwerten. Vorgabe ist Abbrechen, damit Enter nichts startet.
+    /// Prompt before the calibration grid with adjustable laser values. The default is Cancel so that Enter starts nothing.
     /// </summary>
     public sealed class CalibrationWindow : Window
     {
-        /// <param name="settings">Wird direkt bearbeitet.</param>
-        /// <param name="duration">Laufzeit für die gerade eingestellten Werte als Text.</param>
+        /// <param name="settings">Edited directly.</param>
+        /// <param name="duration">Duration for the current values as text.</param>
         public CalibrationWindow(CrossGridSettings settings, int crosses, Func<string> duration)
         {
-            Title = "Kamera kalibrieren";
+            Title = "Calibrate camera";
             Width = 480;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
@@ -23,23 +23,23 @@ namespace PCBMiniFactory.Wpf
             ShowInTaskbar = false;
 
             var panel = new StackPanel { Margin = new Thickness(18) };
-            panel.Children.Add(Text("Der Laser schneidet " + crosses + " kleine Kreuze in Papier, danach fährt der Kopf hoch und macht ein Foto.", 0));
+            panel.Children.Add(Text("The laser cuts " + crosses + " small crosses into paper, then the head moves up and takes a photo.", 0));
             var form = new PropertyForm(settings) { Margin = new Thickness(0, 14, 0, 0) };
             panel.Children.Add(form);
             var summary = Text("", 2);
             summary.FontWeight = FontWeights.SemiBold;
             panel.Children.Add(summary);
-            panel.Children.Add(Text("Vorher prüfen:\n• Zwei A4-Blätter quer aufgelegt, links und rechts gleich viel Rand, Ränder flach befestigt\n"
-                + "• Nichts ragt mehr als 10 mm über die Auflage\n• Gehäuse zu, jemand ist die ganze Zeit dabei", 12));
+            panel.Children.Add(Text("Check first:\n• Two A4 sheets placed crosswise, equal margins left and right, edges fixed flat\n"
+                + "• Nothing sticks up more than 10 mm above the bed\n• Enclosure closed, someone is present the whole time", 12));
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-            var start = Button("Laser starten", "PrimaryButton");
+            var start = Button("Start laser", "PrimaryButton");
             start.Click += (s, e) =>
             {
-                // Der Klick nimmt dem Feld den Fokus und übernimmt seinen Wert; erst danach gilt die Prüfung.
+                // The click takes the focus from the field and applies its value; only then is the check valid.
                 if (settings.Problem() == null) DialogResult = true;
             };
-            var cancel = Button("Abbrechen", "FlatButton");
+            var cancel = Button("Cancel", "FlatButton");
             cancel.IsCancel = true;
             cancel.IsDefault = true;
             buttons.Children.Add(start);
@@ -51,7 +51,7 @@ namespace PCBMiniFactory.Wpf
             {
                 string problem = settings.Problem();
                 start.IsEnabled = problem == null;
-                summary.Text = problem ?? "Es gilt: " + settings.Power + " %, " + settings.Feed + " mm/min, Dauer etwa " + duration();
+                summary.Text = problem ?? "In effect: " + settings.Power + " %, " + settings.Feed + " mm/min, duration about " + duration();
                 summary.Foreground = problem == null ? (Brush)Application.Current.Resources["TextBrush"] : Brushes.Firebrick;
             }
             form.Changed += (s, e) => Update();

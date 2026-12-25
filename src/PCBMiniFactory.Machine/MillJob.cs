@@ -7,18 +7,18 @@ namespace PCBMiniFactory.Machine
 {
     public sealed record MillSettings
     {
-        /// <summary>Z-Höhe der Unterlage.</summary>
+        /// <summary>Z height of the bed.</summary>
         public double ZeroZ { get; init; }
 
         public double MaterialHeight { get; init; } = 1.6;
 
-        /// <summary>Abstand über dem Material für Leerfahrten.</summary>
+        /// <summary>Clearance above the material for travel moves.</summary>
         public double TravelHeight { get; init; } = 2.0;
 
-        /// <summary>Zustellung pro Durchgang.</summary>
+        /// <summary>Depth per pass.</summary>
         public double DepthPerPass { get; init; } = 0.4;
 
-        /// <summary>Wie tief unter die Unterseite des Materials gefräst wird.</summary>
+        /// <summary>How deep below the underside of the material to mill.</summary>
         public double ExtraDepth { get; init; } = 0.2;
 
         public int Feed { get; init; } = 120;
@@ -27,29 +27,29 @@ namespace PCBMiniFactory.Machine
 
         public int TravelFeed { get; init; } = 900;
 
-        /// <summary>Länge eines Haltestegs entlang der Fräsbahn, einschließlich Fräserdurchmesser.</summary>
+        /// <summary>Length of a tab along the milling path, including the cutter diameter.</summary>
         public double TabLength { get; init; }
 
-        /// <summary>Materialstärke, die unter einem Haltesteg stehen bleibt.</summary>
+        /// <summary>Material thickness left standing under a tab.</summary>
         public double TabHeight { get; init; } = 0.5;
 
         /// <summary>
-        /// Lage für Lage: erst alle Linienzüge auf der ersten Tiefe, dann alle auf der nächsten. Für Taschen, deren Bahnen
-        /// nebeneinander liegen; sonst wird jeder Linienzug bis zur Endtiefe gefräst, bevor der nächste kommt.
+        /// Layer by layer: first all polylines at the first depth, then all at the next. For pockets whose paths lie
+        /// side by side; otherwise each polyline is milled to its final depth before the next one follows.
         /// </summary>
         public bool LayerByLayer { get; init; }
     }
 
     /// <summary>
-    /// Fräst Linienzüge in mehreren Durchgängen bis unter das Material. An Haltestegen hebt der Fräser in den
-    /// tiefen Durchgängen auf die Steghöhe an, damit die Platine als Sollbruchstelle im Rohling hängen bleibt.
+    /// Mills polylines in several passes down to below the material. At tabs, the cutter rises to the tab height in the
+    /// deep passes so that the board stays attached in the blank and can be broken out.
     /// </summary>
     public static class MillJob
     {
-        /// <param name="tabs">Je Linienzug die Mitten der Haltestege als Weglänge ab Anfang in mm; null oder leer: keine Stege.</param>
+        /// <param name="tabs">For each polyline the centres of the tabs as distance from the start in mm; null or empty: no tabs.</param>
         public static void Run(IMachine machine, IEnumerable<Polyline> paths, MillSettings settings, IReadOnlyList<IReadOnlyList<double>> tabs = null)
         {
-            if (settings.DepthPerPass <= 0) throw new ArgumentOutOfRangeException(nameof(settings), "Die Zustellung muss größer als 0 sein.");
+            if (settings.DepthPerPass <= 0) throw new ArgumentOutOfRangeException(nameof(settings), "The depth per pass must be greater than 0.");
             IMotion motion = machine.Motion;
             double top = settings.ZeroZ + settings.MaterialHeight;
             double travelZ = top + settings.TravelHeight;
@@ -93,7 +93,7 @@ namespace PCBMiniFactory.Machine
                         foreach (var p in path.Points.Skip(1))
                             motion.MoveTo(p);
                     if (depth <= bottom) break;
-                    // Offene Linienzüge zurück zum Anfang, geschlossene stehen schon dort.
+                    // Open polylines return to the start, closed ones are already there.
                     if (path.Points[^1] != path.Points[0])
                     {
                         motion.SetFeed(settings.TravelFeed);
@@ -140,7 +140,7 @@ namespace PCBMiniFactory.Machine
                 Point2D a = path.Points[i - 1], b = path.Points[i];
                 double length = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
                 if (length <= 0) continue;
-                // Das Segment an den Stegkanten teilen.
+                // Split the segment at the tab edges.
                 var cuts = tabs.SelectMany(t => new[] { t.Start, t.End })
                     .Where(s => s > position && s < position + length)
                     .OrderBy(s => s)

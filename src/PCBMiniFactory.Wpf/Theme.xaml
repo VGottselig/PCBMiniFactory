@@ -101,7 +101,7 @@
         </Setter>
     </Style>
 
-    <!-- Wie FlatButton, bleibt aber gedrückt, bis eine Stelle gewählt ist. -->
+    <!-- Like FlatButton, but stays pressed until a point has been chosen. -->
     <Style x:Key="PanelToggle" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -144,7 +144,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Flache Schaltfläche für die Werkzeugleiste: kein Rahmen, beim Überfahren grau hinterlegt. -->
+    <!-- Flat button for the toolbar: no border, grey background on hover. -->
     <Style x:Key="ToolButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Padding" Value="10,6"/>
@@ -168,8 +168,8 @@
         </Setter>
     </Style>
 
-    <!-- Schrittliste: flache Zeilen, die Auswahl mit hellem Grund und Akzentkante links. -->
-    <!-- Icon eines Schritts, blau beim gewählten -->
+    <!-- Step list: flat rows, the selection with a light background and an accent edge on the left. -->
+    <!-- Icon of a step, blue for the selected one -->
     <Style x:Key="StepIcon" TargetType="Image">
         <Setter Property="Source" Value="{Binding Icon}"/>
         <Setter Property="Width" Value="20"/>

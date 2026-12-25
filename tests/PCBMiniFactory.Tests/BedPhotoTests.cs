@@ -5,10 +5,10 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Bettfoto als Unterlage: Entzerrung und Lage des Nullpunkts. Ohne Maschine.</summary>
+    /// <summary>Bed photo as background: rectification and position of the origin. Without a machine.</summary>
     public class BedPhotoTests
     {
-        // Kalibrierung vom 23.12.2026 (docs/snapmaker/kamera-kalibrierung-2026-12-23.json).
+        // Calibration of 2026-12-23.
         private static readonly BedMapping Mapping = new(
             new Point2D[] { new(363, 508), new(657, 501), new(665, 777), new(370, 782) },
             new Point2D[] { new(122, 228), new(222, 228), new(222, 128), new(122, 128) });
@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Tests
         {
             const int w = 1024, h = 1280;
             var photo = new byte[w * h * 4];
-            // Heller Fleck an der linken oberen Ecke des Kalibrierquadrats, auf dem Bett X 122 / Y 228.
+            // Bright spot at the upper left corner of the calibration square, on the bed X 122 / Y 228.
             for (int y = 505; y <= 511; y++)
                 for (int x = 360; x <= 366; x++)
                     photo[(y * w + x) * 4 + 2] = 200;
@@ -55,7 +55,7 @@ namespace PCBMiniFactory.Tests
         public void Origin_IsTakenOnlyWhenItRepeats()
         {
             var tracker = new OriginTracker();
-            // Der Kopf darf dabei fahren, nur der Nullpunkt muss gleich bleiben.
+            // The head may move meanwhile, only the origin has to stay the same.
             for (int i = 0; i < OriginTracker.Repeats - 1; i++) tracker.Update(Status(i, 2 * i, 102.5, 123.5));
             Assert.Null(tracker.Origin);
             tracker.Update(Status(50, 50, 102.5, 123.5));

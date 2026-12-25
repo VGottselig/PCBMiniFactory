@@ -6,7 +6,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Nahaufnahmen: Umrechnung für eine andere Kameraposition und Aufbereitung. Ohne Maschine.</summary>
+    /// <summary>Close-ups: mapping for another camera position and enhancement. Without a machine.</summary>
     public class DetailPhotoTests
     {
         private static readonly BedMapping Mapping = new(
@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Tests
         private static BedMapping At(double headX, double headY, double z) =>
             Mapping.From(Calibrated, 276.8, new Point2D(headX - 60, headY - 0.85), z - 13.2);
 
-        // Das Ende der gelaserten Linie auf dem Papier, in den Fotos vom 23.12.2026 abgelesen (Kopf X 299,7 / Y 183).
+        // The end of the lasered line on the paper, read from the photos of 2026-12-23 (head X 299.7 / Y 183).
         [Theory]
         [InlineData(200, 356.9, 603.3)]
         [InlineData(150, 300.1, 589.5)]
@@ -64,7 +64,7 @@ namespace PCBMiniFactory.Tests
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
-                    // Links hell, rechts dunkel, bläulich; in der Mitte ein dunkles Teil.
+                    // Bright on the left, dark on the right, bluish; a dark part in the middle.
                     double light = 170 - 90.0 * x / w;
                     if (x > 220 && x < 290 && y > 280 && y < 360) light *= 0.2;
                     int i = (y * w + x) * 4;

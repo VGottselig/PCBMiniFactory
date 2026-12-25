@@ -10,14 +10,14 @@ using Xunit;
 namespace PCBMiniFactory.Tests
 {
     /// <summary>
-    /// Prüft GerberTools an kleinen Dateien, deren Geometrie von Hand nachgerechnet ist: Blenden, Makros, Flächen,
-    /// Polarität, Bohrdateien und die Erkennung der Lagen. Hält fest, worauf wir uns bei der Bibliothek verlassen.
+    /// Checks GerberTools with small files whose geometry has been calculated by hand: apertures, macros, areas,
+    /// polarity, drill files and the detection of the layers. Records what we rely on in the library.
     /// </summary>
     public class GerberGeometryTests
     {
         private const string Head = "%FSLAX46Y46*%\n%MOMM*%\n%LPD*%\n";
 
-        /// <summary>Lädt Dateien (Name, Inhalt) als eine Platine.</summary>
+        /// <summary>Loads files (name, content) as one board.</summary>
         private static BoardData Load(params (string Name, string Text)[] files)
         {
             using var temp = new TestData.TempDirectory();
@@ -39,7 +39,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(maxY, b.MaxY, tolerance);
         }
 
-        // ---------- Blenden und Makros ----------
+        // ---------- Apertures and macros ----------
 
         [Theory]
         [InlineData("C,2", Math.PI, 2, 2)]
@@ -49,7 +49,7 @@ namespace PCBMiniFactory.Tests
         {
             var copper = Copper("%ADD10" + aperture + "*%\nD10*\nX10000000Y20000000D03*\n");
 
-            // Kreise kommen als 20-Eck an, dem fehlen 1,6 % der Fläche.
+            // Circles arrive as 20-gons, which lack 1.6 % of the area.
             Assert.Equal(area, Area(copper), 0.06);
             AssertBounds(copper, 10 - width / 2, 20 - height / 2, 10 + width / 2, 20 + height / 2);
         }
@@ -66,7 +66,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Macro_Outline_KeepsItsCorners()
         {
-            // Rechtwinkliges Dreieck mit den Schenkeln 3 und 4.
+            // Right-angled triangle with legs 3 and 4.
             var copper = Copper("%AMTRI*4,1,3,0,0,3,0,0,4,0,0,0*%\n%ADD10TRI*%\nD10*\nX1000000Y1000000D03*\n");
 
             Assert.Equal(6, Area(copper), 0.01);
@@ -76,7 +76,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Macro_RoundedRectangle_LikeKiCad()
         {
-            // 4 × 2 mm, Eckradius 0,5: Mittelteil, zwei Querbalken und vier Kreise.
+            // 4 × 2 mm, corner radius 0.5: middle part, two cross bars and four circles.
             const string macro = "%AMRR*21,1,4,1,0,0,0*21,1,3,2,0,0,0*1,1,1,1.5,0.5*1,1,1,-1.5,0.5*1,1,1,-1.5,-0.5*1,1,1,1.5,-0.5*%\n";
             var copper = Copper(macro + "%ADD10RR*%\nD10*\nX10000000Y10000000D03*\n");
 
@@ -84,7 +84,7 @@ namespace PCBMiniFactory.Tests
             AssertBounds(copper, 8, 9, 12, 11);
         }
 
-        // ---------- Linien, Flächen, Polarität ----------
+        // ---------- Lines, areas, polarity ----------
 
         [Fact]
         public void Line_IsAsWideAsItsAperture()
@@ -107,7 +107,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Region_WithArc_FollowsTheCircle()
         {
-            // Halbkreis mit Radius 5 über der X-Achse, gegen den Uhrzeigersinn von (10, 0) nach (0, 0).
+            // Semicircle with radius 5 above the X axis, counter-clockwise from (10, 0) to (0, 0).
             var copper = Copper("G75*\nG36*\nX0Y0D02*\nG01*\nX10000000Y0D01*\nG03*\nX0Y0I-5000000J0D01*\nG01*\nG37*\n");
 
             Assert.Equal(Math.PI * 25 / 2, Area(copper), 0.3);
@@ -128,7 +128,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void ClearPolarity_AppliesToLines()
         {
-            // Isolationslinie von 1 mm quer durch eine Fläche von 10 × 10 mm.
+            // Isolation line of 1 mm across an area of 10 × 10 mm.
             var copper = Copper("%ADD10R,10X10*%\n%ADD11C,1*%\nD10*\nX5000000Y5000000D03*\n%LPC*%\nD11*\nX-1000000Y5000000D02*\nX11000000Y5000000D01*\n");
 
             Assert.Equal(90, Area(copper), 0.05);
@@ -143,9 +143,9 @@ namespace PCBMiniFactory.Tests
             AssertBounds(board.Layer(LayerKind.Copper, BoardSide.Top), 25.4 - 1.27, 12.7 - 0.635, 25.4 + 1.27, 12.7 + 0.635);
         }
 
-        // ---------- Bohrdateien ----------
+        // ---------- Drill files ----------
 
-        /// <summary>Kupfer unter allen Bohrungen: GerberTools verwirft Bohrdateien, die keine andere Lage berühren.</summary>
+        /// <summary>Copper below all holes: GerberTools discards drill files that touch no other layer.</summary>
         private const string Plate = Head + "%ADD10R,100X100*%\nD10*\nX0Y0D03*\nM02*\n";
 
         private static IReadOnlyList<Drill> Drills(string text) =>
@@ -174,14 +174,14 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Excellon_MetricTrailingZeros_WithoutDecimalPoint()
         {
-            // TZ: Nullen am Ende stehen da, führende fehlen. 000.000 heißt drei Stellen nach dem Komma.
+            // TZ: trailing zeros are present, leading ones are missing. 000.000 means three decimals.
             AssertDrills(Drills("M48\nMETRIC,TZ,000.000\nT1C0.800\n%\nG90\nG05\nT1\nX5000Y12500\nT0\nM30\n"), (5, 12.5, 0.8));
         }
 
         [Fact]
         public void Excellon_MetricLeadingZeros_WithoutDecimalPoint()
         {
-            // LZ: Nullen am Anfang stehen da, am Ende fehlen sie. 005 heißt 5 mm, 0125 heißt 12,5 mm.
+            // LZ: leading zeros are present, trailing ones are missing. 005 means 5 mm, 0125 means 12.5 mm.
             AssertDrills(Drills("M48\nMETRIC,LZ,000.000\nT1C0.800\n%\nG90\nG05\nT1\nX005Y0125\nT0\nM30\n"), (5, 12.5, 0.8));
         }
 
@@ -202,10 +202,10 @@ namespace PCBMiniFactory.Tests
             AssertDrills(board.Drills, (1, 1, 0.6), (9, 9, 3.2));
         }
 
-        // ---------- Erkennung der Lagen ----------
+        // ---------- Detection of the layers ----------
 
         [Theory]
-        // KiCad mit Protel-Endungen, EasyEDA, KiCad mit .gbr.
+        // KiCad with Protel extensions, EasyEDA, KiCad with .gbr.
         [InlineData("b-F_Cu.gtl", LayerKind.Copper, BoardSide.Top)]
         [InlineData("b-B_Cu.gbl", LayerKind.Copper, BoardSide.Bottom)]
         [InlineData("b-F_Mask.gts", LayerKind.SolderMask, BoardSide.Top)]

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Zweite App auf demselben Kern: SVG-Grafiken lasern oder fräsen. -->
+  <!-- Second app on the same core: laser or mill SVG drawings. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>

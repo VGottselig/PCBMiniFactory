@@ -8,13 +8,13 @@ namespace PCBMiniFactory.Workflow
 {
     public enum ShapeKind
     {
-        [Description("Linie")]
+        [Description("Line")]
         Line,
 
-        [Description("Rechteck")]
+        [Description("Rectangle")]
         Rectangle,
 
-        [Description("Kreis")]
+        [Description("Circle")]
         Circle,
 
         [Description("Oval")]
@@ -22,12 +22,12 @@ namespace PCBMiniFactory.Workflow
     }
 
     /// <summary>
-    /// Einfache Bearbeitung einer Vektorgrafik: Formen anlegen, Pfade treffen, verschieben, löschen. Koordinaten der
-    /// Grafik sind die der Datei; die Maus liefert Maschinenkoordinaten, die über die Lage umgerechnet werden.
+    /// Simple editing of a vector drawing: create shapes, hit, move and delete paths. Coordinates of the
+    /// drawing are those of the file; the mouse supplies machine coordinates, which are converted via the placement.
     /// </summary>
     public static class SvgEditing
     {
-        /// <summary>Bezugspunkt der Lage für diese Grafik, wie in <see cref="SvgPlanner.Place"/>.</summary>
+        /// <summary>Reference point of the placement for this drawing, as in <see cref="SvgPlanner.Place"/>.</summary>
         public static Point2D Reference(VectorDrawing drawing, SvgPlacementSettings placement)
         {
             var b = drawing.Bounds;
@@ -40,7 +40,7 @@ namespace PCBMiniFactory.Workflow
             };
         }
 
-        /// <summary>Punkt auf der Maschine → Punkt in der Grafik.</summary>
+        /// <summary>Point on the machine → point in the drawing.</summary>
         public static Point2D ToDocument(Point2D placed, VectorDrawing drawing, SvgPlacementSettings placement)
         {
             var r = Reference(drawing, placement);
@@ -49,13 +49,13 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Nach einer Änderung der Grafik den Versatz so nachführen, dass alles Unveränderte auf der Maschine liegen bleibt,
-        /// auch wenn sich der Bezugspunkt (linke untere Ecke, Mitte) verschoben hat.
+        /// After a change to the drawing, adjust the offset so that everything unchanged stays in place on the machine,
+        /// even if the reference point (lower left corner, centre) has moved.
         /// </summary>
         public static void KeepInPlace(VectorDrawing before, VectorDrawing after, SvgPlacementSettings placement)
         {
             if (after.Bounds.IsEmpty) return;
-            // Eine leere Grafik hat den Bezugspunkt im Nullpunkt, so wie ToDocument gerechnet hat.
+            // An empty drawing has its reference point at the origin, just as ToDocument calculated.
             var r0 = Reference(before, placement);
             var r1 = Reference(after, placement);
             double f = placement.Scale / 100.0;
@@ -63,9 +63,9 @@ namespace PCBMiniFactory.Workflow
             placement.OffsetY = Math.Round(placement.OffsetY + (r1.Y - r0.Y) * f, 4);
         }
 
-        /// <summary>Eine Form zwischen zwei Punkten (Grafik-Koordinaten). Null, wenn sie keine Ausdehnung hat.</summary>
-        /// <param name="a">Linie: Anfang. Rechteck, Oval: eine Ecke. Kreis: Mitte.</param>
-        /// <param name="b">Linie: Ende. Rechteck, Oval: gegenüberliegende Ecke. Kreis: Punkt auf dem Rand.</param>
+        /// <summary>A shape between two points (drawing coordinates). Null if it has no extent.</summary>
+        /// <param name="a">Line: start. Rectangle, oval: one corner. Circle: centre.</param>
+        /// <param name="b">Line: end. Rectangle, oval: opposite corner. Circle: point on the edge.</param>
         public static DrawingPath CreateShape(ShapeKind kind, Point2D a, Point2D b, bool filled, string color)
         {
             double dx = b.X - a.X, dy = b.Y - a.Y;
@@ -98,7 +98,7 @@ namespace PCBMiniFactory.Workflow
             }
         }
 
-        /// <summary>Geschlossener Linienzug, fein genug für Laser und Fräser (Sehnenfehler unter 0,01 mm).</summary>
+        /// <summary>Closed polyline, fine enough for laser and cutter (chord error below 0.01 mm).</summary>
         public static Polyline Ellipse(Point2D center, double rx, double ry)
         {
             double r = Math.Max(rx, ry);
@@ -114,7 +114,7 @@ namespace PCBMiniFactory.Workflow
             return new Polyline(points);
         }
 
-        /// <summary>Der oberste Pfad unter dem Punkt: in einer Füllung oder nahe an einer Linie. -1: keiner.</summary>
+        /// <summary>The topmost path below the point: inside a fill or close to a line. -1: none.</summary>
         public static int HitTest(VectorDrawing drawing, Point2D p, double tolerance)
         {
             for (int i = drawing.Paths.Count - 1; i >= 0; i--)
@@ -129,7 +129,7 @@ namespace PCBMiniFactory.Workflow
         public static DrawingPath Translate(DrawingPath path, Point2D delta) =>
             path with { Subpaths = path.Subpaths.Select(l => new Polyline(l.Points.Select(q => new Point2D(q.X + delta.X, q.Y + delta.Y)).ToList())).ToList() };
 
-        /// <summary>Gefüllt oder nicht: Linien, die nicht geschlossen sind, bleiben Linien.</summary>
+        /// <summary>Filled or not: lines that are not closed stay lines.</summary>
         public static DrawingPath WithFill(DrawingPath path, bool filled) =>
             filled && !path.Subpaths.All(DrawingPath.IsClosed) ? path : path with { IsFill = filled };
 
@@ -146,7 +146,7 @@ namespace PCBMiniFactory.Workflow
 
         private static bool Inside(DrawingPath path, Point2D p)
         {
-            // Gerade-ungerade über alle Teilpfade: Löcher zählen nicht als getroffen.
+            // Even-odd over all subpaths: holes do not count as hit.
             int crossings = 0;
             foreach (var line in path.Subpaths)
             {

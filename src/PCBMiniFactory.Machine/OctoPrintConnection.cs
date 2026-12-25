@@ -5,12 +5,12 @@ using System.Threading.Tasks;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>OctoPrint oder ein Server mit derselben Upload-Schnittstelle (sm2uploader). Meldet keine Position.</summary>
+    /// <summary>OctoPrint or a server with the same upload interface (sm2uploader). Reports no position.</summary>
     public sealed class OctoPrintConnection : IMachineConnection, IJobControl
     {
         private readonly OctoPrintClient _client;
 
-        /// <param name="handler">Nur für Tests.</param>
+        /// <param name="handler">For tests only.</param>
         public OctoPrintConnection(string baseUrl, string apiKey, HttpMessageHandler handler = null)
         {
             _client = new OctoPrintClient(baseUrl, apiKey, handler);
@@ -27,7 +27,7 @@ namespace PCBMiniFactory.Machine
 
         public Task DisconnectAsync(CancellationToken cancel = default)
         {
-            // OctoPrint kennt keine Sitzung.
+            // OctoPrint has no sessions.
             IsConnected = false;
             return Task.CompletedTask;
         }

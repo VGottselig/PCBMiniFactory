@@ -10,7 +10,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Start des Lasers aus der App: Reihenfolge, Höhe und wann nicht gestartet werden darf. Ohne Maschine.</summary>
+    /// <summary>Starting the laser from the app: order, height and when it must not start. Without a machine.</summary>
     public class LaserStartTests
     {
         private static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(1);
@@ -22,7 +22,7 @@ namespace PCBMiniFactory.Tests
             public MachineState State = MachineState.Idle;
             public bool? Homed = true;
             public double Z = 43, OffsetX = 100, OffsetY = 50;
-            /// <summary>Gemeldete Höhen nach der Fahrt, der Reihe nach; danach die wirkliche.</summary>
+            /// <summary>Heights reported after the move, one after the other; then the real one.</summary>
             public readonly Queue<double> Reported = new();
             public bool Stuck;
             public Action AfterUpload;
@@ -77,7 +77,7 @@ namespace PCBMiniFactory.Tests
 
         private static MachineProfile Profile => MachineProfile.SnapmakerA350T;
 
-        // ---- Ablauf
+        // ---- Procedure
 
         [Fact]
         public async Task Run_MovesToFocus_Uploads_ThenStarts()
@@ -91,7 +91,7 @@ namespace PCBMiniFactory.Tests
         public async Task Run_WaitsUntilTheLaggingStatusSettles()
         {
             var laser = new FakeLaser();
-            // Einzelner Treffer, dann der bekannte Sprung direkt nach G54, dann richtig.
+            // A single match, then the known jump right after G54, then correct.
             foreach (var z in new[] { 43.0, 84.7, 84.7 }) laser.Reported.Enqueue(z);
             await Run(laser);
             Assert.Empty(laser.Reported);
@@ -143,7 +143,7 @@ namespace PCBMiniFactory.Tests
             await Assert.ThrowsAsync<MachineConnectionException>(() => LaserStart.RunAsync(octoPrint, File, 3, 0, cancel: Cancel));
         }
 
-        // ---- Prüfung vor der Abfrage
+        // ---- Check before the prompt
 
         [Fact]
         public async Task Check_GivesHeightAndPlaceOnTheBed_WithoutMoving()
@@ -193,7 +193,7 @@ namespace PCBMiniFactory.Tests
         {
             var a = new[] { Square(0) };
             var b = new[] { Square(20) };
-            // Drittel lassen sich nicht glatt runden; die Summe muss trotzdem 0 sein.
+            // Thirds cannot be rounded evenly; the sum must be 0 nevertheless.
             var file = Build(1, false, new LaserPass(a, 1), new LaserPass(a, 0.6667), new LaserPass(a, 0.3333),
                 new LaserPass(b, 1), new LaserPass(b, 0.6667), new LaserPass(b, 0.3333));
 
@@ -204,7 +204,7 @@ namespace PCBMiniFactory.Tests
             {
                 if (!lines[i].StartsWith("G0 Z") || lines[i].StartsWith("G0 Z0 ")) continue;
                 Assert.Equal(("G91", "G90"), (lines[i - 1], lines[i + 1]));
-                // Nach der Z-Fahrt trägt die nächste Arbeitsbewegung wieder ihre Leistung.
+                // After the Z move the next working move carries its power again.
                 string next = lines.Skip(i + 1).FirstOrDefault(l => l.StartsWith("G1 X") || l.StartsWith("G1 Y"));
                 if (next != null) Assert.Contains(" S255", next);
             }
@@ -238,10 +238,10 @@ namespace PCBMiniFactory.Tests
 
             Assert.Equal("13", Powers((Profile with { LaserDryRunPower = 5 }).ForDirectStart(3, dryRun: true)));
             Assert.Equal("0", Powers((Profile with { LaserDryRunPower = 0 }).ForDirectStart(3, dryRun: true)));
-            // Höchstens 10 %, auch wenn im Profil mehr steht.
+            // At most 10 %, even if the profile says more.
             Assert.Equal("26", Powers((Profile with { LaserDryRunPower = 100 }).ForDirectStart(3, dryRun: true)));
 
-            // Schritte stellen ihre Leistung erst danach ein: 40 % werden auf 3 % begrenzt, 1 % bleibt 1 %.
+            // Steps set their power only afterwards: 40 % is limited to 3 %, 1 % stays 1 %.
             var dry = Profile.ForDirectStart(3, dryRun: true);
             Assert.Equal("8", Powers(dry with { LaserPower = 102 }));
             Assert.Equal("3", Powers(dry with { LaserPower = 3 }));

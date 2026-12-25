@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Fehler bei der Verbindung zu OctoPrint, mit einer Meldung für den Anwender.</summary>
+    /// <summary>Error in the connection to OctoPrint, with a message for the user.</summary>
     public sealed class OctoPrintException : MachineConnectionException
     {
         public OctoPrintException(string message, Exception inner = null) : base(message, inner) { }
@@ -19,19 +19,19 @@ namespace PCBMiniFactory.Machine
     }
 
     /// <summary>
-    /// Lädt G-Code über die REST-API von OctoPrint hoch und startet ihn auf Wunsch
-    /// (POST /api/files/local, Kopfzeile X-Api-Key).
+    /// Uploads G-code via the REST API of OctoPrint and starts it on request
+    /// (POST /api/files/local, header X-Api-Key).
     /// </summary>
     public sealed class OctoPrintClient : IDisposable
     {
         private readonly HttpClient _http;
 
-        /// <param name="baseUrl">z. B. http://octopi.local oder http://192.168.1.50:5000</param>
+        /// <param name="baseUrl">e.g. http://octopi.local or http://192.168.1.50:5000</param>
         /// <param name="apiKey">
-        /// Unter OctoPrint: Einstellungen → Anwendungsschlüssel oder API. Leer: ohne Schlüssel, z. B. für sm2uploader,
-        /// der den Schlüssel als Schalter für seine 3D-Nachbearbeitung liest.
+        /// In OctoPrint: Settings → Application Keys or API. Empty: without a key, e.g. for sm2uploader,
+        /// which reads the key as a switch for its 3D post-processing.
         /// </param>
-        /// <param name="handler">Nur für Tests.</param>
+        /// <param name="handler">For tests only.</param>
         public OctoPrintClient(string baseUrl, string apiKey, HttpMessageHandler handler = null)
         {
             BaseUri = NormalizeUrl(baseUrl);
@@ -43,21 +43,21 @@ namespace PCBMiniFactory.Machine
 
         public Uri BaseUri { get; }
 
-        /// <summary>„octopi.local“ wird zu „http://octopi.local/“; ein abschließender Schrägstrich wird ergänzt.</summary>
+        /// <summary>"octopi.local" becomes "http://octopi.local/"; a trailing slash is added.</summary>
         public static Uri NormalizeUrl(string url)
         {
-            if (string.IsNullOrWhiteSpace(url)) throw new OctoPrintException("Im Maschinenprofil ist keine OctoPrint-Adresse eingetragen.");
+            if (string.IsNullOrWhiteSpace(url)) throw new OctoPrintException("No OctoPrint address is entered in the machine profile.");
             string text = url.Trim();
             if (!text.Contains("://")) text = "http://" + text;
             if (!text.EndsWith("/")) text += "/";
             if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                throw new OctoPrintException("Die OctoPrint-Adresse „" + url + "“ ist ungültig.");
+                throw new OctoPrintException("The OctoPrint address “" + url + "” is invalid.");
             return uri;
         }
 
         /// <summary>
-        /// OctoPrint nimmt standardmäßig nur .gcode, .gco und .g an. Andere Endungen (Snapmaker: .nc, .cnc) werden
-        /// zu .gcode, der Inhalt bleibt gleich.
+        /// By default OctoPrint only accepts .gcode, .gco and .g. Other extensions (Snapmaker: .nc, .cnc) become
+        /// .gcode, the content stays the same.
         /// </summary>
         public static string UploadName(string fileName)
         {
@@ -65,7 +65,7 @@ namespace PCBMiniFactory.Machine
             return ext == ".gcode" || ext == ".gco" || ext == ".g" ? fileName : Path.GetFileNameWithoutExtension(fileName) + ".gcode";
         }
 
-        /// <summary>Prüft Adresse und Schlüssel; liefert z. B. „OctoPrint 1.10.2“.</summary>
+        /// <summary>Checks address and key; returns e.g. "OctoPrint 1.10.2".</summary>
         public async Task<string> GetVersionAsync(CancellationToken cancel = default)
         {
             using var response = await Send(() => _http.GetAsync("api/version", cancel));
@@ -74,8 +74,8 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Ob ein Drucker verbunden und bereit ist (nicht druckend). Ohne Verbindung: false. null: unbekannt, weil der
-        /// Server nur das Hochladen nachbildet (z. B. sm2uploader für den Snapmaker) und keinen Status liefert.
+        /// Whether a printer is connected and ready (not printing). Without a connection: false. null: unknown, because the
+        /// server only imitates uploading (e.g. sm2uploader for the Snapmaker) and provides no status.
         /// </summary>
         public async Task<(bool? Ready, string State)> GetPrinterStateAsync(CancellationToken cancel = default)
         {
@@ -86,7 +86,7 @@ namespace PCBMiniFactory.Machine
             }
             catch (OctoPrintException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
             {
-                return (false, "Kein Drucker mit OctoPrint verbunden");
+                return (false, "No printer connected to OctoPrint");
             }
             catch (OctoPrintException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
             {
@@ -107,28 +107,28 @@ namespace PCBMiniFactory.Machine
             }
         }
 
-        /// <summary>Ergebnis eines Uploads.</summary>
-        /// <param name="Name">Der Name, unter dem der Server die Datei abgelegt hat.</param>
+        /// <summary>Result of an upload.</summary>
+        /// <param name="Name">The name under which the server stored the file.</param>
         /// <param name="NotOnPrinter">
-        /// Nur sm2uploader: Die Datei liegt bei ihm, ist aber nicht auf dem Drucker angekommen (Drucker belegt, offline,
-        /// druckt noch, falsches Modul). Starten dann über dessen Weboberfläche.
+        /// sm2uploader only: it has the file, but the file did not reach the printer (printer busy, offline,
+        /// still printing, wrong module). Start it from its web interface then.
         /// </param>
         public sealed record UploadResult(string Name, bool NotOnPrinter);
 
-        /// <summary>Lädt die Datei in den lokalen Speicher von OctoPrint, wählt sie auf Wunsch aus und startet sie.</summary>
+        /// <summary>Uploads the file to the local storage of OctoPrint, selects it on request and starts it.</summary>
         public async Task<UploadResult> UploadAsync(string fileName, string content, bool select, bool print, CancellationToken cancel = default)
         {
             string name = UploadName(fileName);
             using var form = new MultipartFormDataContent();
             var file = new ByteArrayContent(new UTF8Encoding(false).GetBytes(content));
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            // Namen in Anführungszeichen, wie Browser und curl sie senden; .NET ließe sie sonst weg.
+            // Names in quotation marks, as browsers and curl send them; .NET would omit them otherwise.
             file.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data") { Name = Quote("file"), FileName = Quote(name) };
             form.Add(file);
             form.Add(Field("select", select || print ? "true" : "false"));
             form.Add(Field("print", print ? "true" : "false"));
-            // Nur sm2uploader wertet „mode“ aus: upload legt die Datei auf den Drucker, ohne zu starten; ohne das Feld
-            // bliebe sie nur bei ihm. Echtes OctoPrint ignoriert das Feld.
+            // Only sm2uploader evaluates "mode": upload puts the file on the printer without starting; without the field
+            // it would stay on the server. Real OctoPrint ignores the field.
             form.Add(Field("mode", print ? "print" : "upload"));
 
             using var response = await Send(() => _http.PostAsync("api/files/local", form, cancel));
@@ -149,7 +149,7 @@ namespace PCBMiniFactory.Machine
             }
         }
 
-        /// <summary>Steuert den ausgewählten Auftrag: start, cancel oder pause mit action pause/resume.</summary>
+        /// <summary>Controls the selected job: start, cancel, or pause with action pause/resume.</summary>
         public async Task SendJobCommandAsync(string command, string action = null, CancellationToken cancel = default)
         {
             string json = action == null ? JsonSerializer.Serialize(new { command }) : JsonSerializer.Serialize(new { command, action });
@@ -175,11 +175,11 @@ namespace PCBMiniFactory.Machine
             }
             catch (HttpRequestException ex)
             {
-                throw new OctoPrintException("OctoPrint unter " + BaseUri + " ist nicht erreichbar: " + ex.Message, ex) { Problem = ConnectionProblem.Unreachable };
+                throw new OctoPrintException("OctoPrint at " + BaseUri + " is not reachable: " + ex.Message, ex) { Problem = ConnectionProblem.Unreachable };
             }
             catch (TaskCanceledException ex)
             {
-                throw new OctoPrintException("OctoPrint unter " + BaseUri + " antwortet nicht.", ex) { Problem = ConnectionProblem.Unreachable };
+                throw new OctoPrintException("OctoPrint at " + BaseUri + " does not answer.", ex) { Problem = ConnectionProblem.Unreachable };
             }
             await Check(response);
             return response;
@@ -193,11 +193,11 @@ namespace PCBMiniFactory.Machine
             string detail = ErrorText(body);
             string message = response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "OctoPrint lehnt den API-Schlüssel ab. Bitte im Maschinenprofil prüfen.",
-                HttpStatusCode.Conflict => "OctoPrint kann das gerade nicht ausführen: Der Drucker ist nicht verbunden oder arbeitet gerade.",
-                HttpStatusCode.UnsupportedMediaType => "OctoPrint nimmt diesen Dateityp nicht an.",
-                HttpStatusCode.NotFound => "Unter dieser Adresse läuft kein OctoPrint (404).",
-                _ => "OctoPrint meldet Fehler " + (int)response.StatusCode + ".",
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "OctoPrint rejects the API key. Please check it in the machine profile.",
+                HttpStatusCode.Conflict => "OctoPrint cannot do that right now: the printer is not connected or is busy.",
+                HttpStatusCode.UnsupportedMediaType => "OctoPrint does not accept this file type.",
+                HttpStatusCode.NotFound => "There is no OctoPrint running at this address (404).",
+                _ => "OctoPrint reports error " + (int)response.StatusCode + ".",
             };
             response.Dispose();
             throw new OctoPrintException(detail.Length > 0 ? message + " (" + detail + ")" : message)

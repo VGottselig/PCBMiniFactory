@@ -9,10 +9,10 @@ namespace PCBMiniFactory.Machine
         Spindle,
     }
 
-    /// <summary>Bewegung der Achsen. Koordinaten sind Werkstückkoordinaten in mm, ohne Werkzeugversatz.</summary>
+    /// <summary>Movement of the axes. Coordinates are work coordinates in mm, without tool offset.</summary>
     public interface IMotion
     {
-        /// <summary>Zuletzt angefahrene Position, gerundet wie an die Maschine gesendet.</summary>
+        /// <summary>Last position moved to, rounded as sent to the machine.</summary>
         Point2D Position { get; }
 
         double Z { get; }
@@ -21,10 +21,10 @@ namespace PCBMiniFactory.Machine
 
         void SetFeed(int mmPerMinute);
 
-        /// <summary>Arbeitsbewegung mit dem eingestellten Vorschub.</summary>
+        /// <summary>Working move with the current feed rate.</summary>
         void MoveTo(Point2D target);
 
-        /// <summary>Leerfahrt ohne Bearbeitung, je nach Maschine als Eilgang.</summary>
+        /// <summary>Travel move without machining, as a rapid move depending on the machine.</summary>
         void RapidTo(Point2D target);
 
         void MoveZ(double z);
@@ -42,10 +42,10 @@ namespace PCBMiniFactory.Machine
 
     public interface ILaser
     {
-        /// <summary>Zu Beginn eines Laserjobs: Leistungsart wählen. Konstant: immer die eingestellte Leistung; sonst folgt sie der Geschwindigkeit.</summary>
+        /// <summary>At the start of a laser job: choose the power mode. Constant: always the set power; otherwise it follows the speed.</summary>
         void Begin(bool constantPower);
 
-        /// <summary>Am Ende eines Laserjobs.</summary>
+        /// <summary>At the end of a laser job.</summary>
         void End();
 
         void On();
@@ -72,11 +72,11 @@ namespace PCBMiniFactory.Machine
 
         Tool ActiveTool { get; }
 
-        /// <summary>Wählt das Werkzeug, dessen Versatz ab jetzt auf alle Bewegungen angewendet wird.</summary>
+        /// <summary>Selects the tool whose offset applies to all moves from now on.</summary>
         void SelectTool(Tool tool);
     }
 
-    /// <summary>Ziel für erzeugten G-Code, etwa ein Puffer, eine Datei oder später die serielle Schnittstelle.</summary>
+    /// <summary>Destination for generated G-code, such as a buffer, a file or later the serial port.</summary>
     public interface IGCodeSink
     {
         void Write(string line);

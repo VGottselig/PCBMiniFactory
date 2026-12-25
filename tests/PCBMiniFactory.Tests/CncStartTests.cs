@@ -10,7 +10,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Start von Bohren und Fräsen aus der App: Höhen, Luftlauf und wann nicht gestartet werden darf. Ohne Maschine.</summary>
+    /// <summary>Starting drilling and milling from the app: heights, air run and when it must not start. Without a machine.</summary>
     public class CncStartTests
     {
         private sealed class FakeCnc : IMachineConnection, IJobControl, ISpindleHead
@@ -56,7 +56,7 @@ namespace PCBMiniFactory.Tests
 
         private static MachineProfile Profile => MachineProfile.SnapmakerA350T;
 
-        /// <summary>Zwei Löcher, 1 mm durchgebohrt, 2 mm Sicherheitsabstand.</summary>
+        /// <summary>Two holes, drilled 1 mm through, 2 mm safe distance.</summary>
         private static GCodeFile Build(MachineProfile profile) =>
             GCodeFile.Build(profile, m => DrillJob.Run(m, new[] { new Point2D(5, 5), new Point2D(20, 10) }, new DrillSettings { MaterialHeight = Thickness }));
 
@@ -68,7 +68,7 @@ namespace PCBMiniFactory.Tests
 
         private static Task<CncStartCheck> Check(FakeCnc cnc, Bounds2D? bed = null) => CncStart.CheckAsync(cnc, Build(Profile).Statistics, bed, Cancel);
 
-        // ---- Höhen
+        // ---- Heights
 
         [Fact]
         public void ZeroOnTheBase_IsTheSameFileAsSaved() =>
@@ -79,7 +79,7 @@ namespace PCBMiniFactory.Tests
         {
             var file = Build(SpindleZero.Surface, false);
 
-            // Anfahrt 5 mm und Leerfahrt 2 mm über der Oberfläche, Lochgrund 1 mm unter der Unterseite.
+            // Approach 5 mm and travel 2 mm above the surface, bottom of the hole 1 mm below the underside.
             Assert.Equal(new[] { 5, -2.6, 2, -2.6, 2 }, Heights(file));
             Assert.Equal(-2.6, file.Statistics.MinZ, 6);
             Assert.Contains("M3 P100", file.Lines);
@@ -105,7 +105,7 @@ namespace PCBMiniFactory.Tests
             Assert.DoesNotContain("SpindleDisabled", json);
         }
 
-        // ---- Prüfung und Ablauf
+        // ---- Check and procedure
 
         [Fact]
         public async Task Check_GivesOriginAndPlaceOnTheBed()
@@ -158,7 +158,7 @@ namespace PCBMiniFactory.Tests
             await Assert.ThrowsAsync<MachineConnectionException>(() => CncStart.RunAsync(before, "a.cnc", Build(SpindleZero.Base, false), check, false, null, Cancel));
             Assert.Empty(before.Log);
 
-            // Während des Hochladens am Touchscreen Home gedrückt.
+            // Home pressed on the touchscreen during the upload.
             var during = new FakeCnc();
             check = await Check(during);
             during.AfterUpload = () => during.Origin = default;
@@ -174,7 +174,7 @@ namespace PCBMiniFactory.Tests
             await Assert.ThrowsAsync<MachineConnectionException>(() => CncStart.RunAsync(low, "a.cnc", Build(SpindleZero.Surface, false), check, false, null, Cancel));
             Assert.Empty(low.Log);
 
-            // Eigene Startbefehle im Profil schalten die Spindel ein.
+            // Custom start commands in the profile switch the spindle on.
             var cnc = new FakeCnc();
             var air = Build(CncStart.ProfileFor(Profile with { SpindleStartCommands = "M03 S1000" }, SpindleZero.Base, Thickness, Build(Profile).Statistics, true));
             check = await Check(cnc);
@@ -186,10 +186,10 @@ namespace PCBMiniFactory.Tests
         public async Task SameHeightAfterAToolChange_IsNoticed()
         {
             var check = await Check(new FakeCnc());
-            Assert.True(CncStart.LooksUnmeasured(check, "Bohrer 0,8 mm", 41.7, "Bohrer 0,4 mm"));
-            Assert.False(CncStart.LooksUnmeasured(check, "Bohrer 0,8 mm", 41.7, "Bohrer 0,8 mm"));
-            Assert.False(CncStart.LooksUnmeasured(check, "Bohrer 0,8 mm", 41.2, "Bohrer 0,4 mm"));
-            Assert.False(CncStart.LooksUnmeasured(check, "Bohrer 0,8 mm", null, null));
+            Assert.True(CncStart.LooksUnmeasured(check, "Drill bit 0.8 mm", 41.7, "Drill bit 0.4 mm"));
+            Assert.False(CncStart.LooksUnmeasured(check, "Drill bit 0.8 mm", 41.7, "Drill bit 0.8 mm"));
+            Assert.False(CncStart.LooksUnmeasured(check, "Drill bit 0.8 mm", 41.2, "Drill bit 0.4 mm"));
+            Assert.False(CncStart.LooksUnmeasured(check, "Drill bit 0.8 mm", null, null));
         }
     }
 }

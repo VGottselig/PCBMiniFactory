@@ -3,14 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <DockPanel Margin="0,0,0,6">
-            <Button x:Name="AllButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="8,2" Content="Alle markieren" Click="All_Click"
-                    ToolTip="Alle Objekte markieren (Strg+A in der Liste). Eine Bearbeitung gilt dann für alle."/>
+            <Button x:Name="AllButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="8,2" Content="Mark all" Click="All_Click"
+                    ToolTip="Mark all objects (Ctrl+A in the list). A choice then applies to all of them."/>
             <TextBlock x:Name="CountText" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
         </DockPanel>
         <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4">
             <ListBox x:Name="List" SelectionMode="Extended" MaxHeight="330" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="List_SelectionChanged" PreviewMouseWheel="List_PreviewMouseWheel"
-                     AutomationProperties.Name="Objekte">
+                     AutomationProperties.Name="Objects">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Padding" Value="6,4"/>
@@ -49,9 +49,9 @@
                 </ListBox.ItemTemplate>
             </ListBox>
         </Border>
-        <Button x:Name="ResetButton" Style="{StaticResource FlatButton}" Padding="8,3" Margin="0,6,0,2" HorizontalAlignment="Left" Content="Auf Standard zurücksetzen" Click="Reset_Click"
-                ToolTip="Alle Objekte dieser Zeichnung: Flächen gravieren, Linien schneiden. Eigene Werte bleiben bei „Benutzerdefiniert“ gespeichert."/>
-        <TextBlock Text="Klick in Liste oder Vorschau markiert, mit Strg oder Umschalt mehrere. Eine Auswahl gilt für alle markierten."
+        <Button x:Name="ResetButton" Style="{StaticResource FlatButton}" Padding="8,3" Margin="0,6,0,2" HorizontalAlignment="Left" Content="Reset to default" Click="Reset_Click"
+                ToolTip="All objects of this drawing: engrave areas, cut lines. Custom values stay saved under “Custom”."/>
+        <TextBlock Text="Click in the list or preview to mark, with Ctrl or Shift for several. A choice applies to all marked ones."
                    FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10"/>
     </StackPanel>
 </UserControl>

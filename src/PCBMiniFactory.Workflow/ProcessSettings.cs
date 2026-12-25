@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 namespace PCBMiniFactory.Workflow
 {
     /// <summary>
-    /// Alle Einstellungen der Bearbeitungsschritte. Ober- und Unterseite teilen sich die Einstellungen
-    /// eines Verfahrens, damit beide Seiten gleich belichtet werden.
+    /// All settings of the machining steps. Top and bottom side share the settings
+    /// of a method so that both sides are exposed in the same way.
     /// </summary>
     public sealed class ProcessSettings
     {
@@ -27,10 +27,10 @@ namespace PCBMiniFactory.Workflow
         public PasteSettings Paste { get; set; } = new PasteSettings();
         public OutlineSettings Outline { get; set; } = new OutlineSettings();
 
-        /// <summary>Frühere Häkchen je Schritt. Ohne Wirkung, seit der gewählte Schritt gilt; die Eingaben des Nutzers bleiben in der Datei erhalten.</summary>
+        /// <summary>Former check marks per step. Without effect since the selected step applies; the user's input stays in the file.</summary>
         public System.Collections.Generic.Dictionary<string, bool> EnabledSteps { get; set; } = new System.Collections.Generic.Dictionary<string, bool>();
 
-        /// <summary>Die Einstellungen, die ein Schritt dieser Art verwendet.</summary>
+        /// <summary>The settings used by a step of this kind.</summary>
         public object For(StepKind kind) => kind switch
         {
             StepKind.TableHoles => TableHoles,
@@ -46,16 +46,16 @@ namespace PCBMiniFactory.Workflow
 
         public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
 
-        /// <summary>Unabhängige Kopie, z. B. für eine Berechnung im Hintergrund, während weiter bearbeitet wird.</summary>
+        /// <summary>Independent copy, e.g. for a calculation in the background while editing continues.</summary>
         public ProcessSettings Clone() => FromJson(ToJson());
 
         public static ProcessSettings FromJson(string json) =>
             Normalize(JsonSerializer.Deserialize<ProcessSettings>(Migrate(json), JsonOptions) ?? new ProcessSettings());
 
         /// <summary>
-        /// Ältere Dateien: Das Kupferverfahren „Isolation“ mit Isolationsbreite gibt es nicht mehr. Es wird zu „Negativ“
-        /// mit so vielen Konturbahnen ohne Schraffur, dass die Breite erreicht wird – das gleiche Ergebnis. Ohne diese
-        /// Umstellung wäre der Wert unbekannt und alle Einstellungen gingen beim Laden verloren.
+        /// Older files: the copper method "Isolation" with an isolation width no longer exists. It becomes "Negative"
+        /// with as many contour paths without hatch as needed to reach the width – the same result. Without this
+        /// conversion the value would be unknown and all settings would be lost when loading.
         /// </summary>
         private static string Migrate(string json)
         {
@@ -70,7 +70,7 @@ namespace PCBMiniFactory.Workflow
             if (copper == null) return;
             if ((string)copper["Mode"] != "Isolation")
             {
-                // Vor der Option wurde bei Negativ und Positiv immer schraffiert.
+                // Before the option existed, Negative and Positive were always hatched.
                 copper["HatchRest"] ??= true;
                 return;
             }
@@ -83,8 +83,8 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Früher hatte jeder Schritt auf der Platine seine eigene Materialstärke. Jetzt gilt eine für alle; sie kommt aus
-        /// dem ersten Schritt, der eine hatte, damit ein geänderter Wert nicht verloren geht.
+        /// Every step on the board used to have its own material thickness. Now one applies to all; it comes from
+        /// the first step that had one, so that a changed value is not lost.
         /// </summary>
         private static void MigrateMaterialHeight(System.Text.Json.Nodes.JsonObject root)
         {
@@ -107,7 +107,7 @@ namespace PCBMiniFactory.Workflow
             File.WriteAllText(path, ToJson());
         }
 
-        /// <summary>Lädt die Einstellungen, oder liefert die Vorgaben, wenn die Datei fehlt oder nicht lesbar ist.</summary>
+        /// <summary>Loads the settings, or returns the defaults if the file is missing or unreadable.</summary>
         public static ProcessSettings LoadOrDefault(string path)
         {
             try

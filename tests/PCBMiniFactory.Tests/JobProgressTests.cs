@@ -7,7 +7,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Welche Bahnen eines laufenden Auftrags schon gelasert sind, aus Zeile und Kopfposition des Geräts.</summary>
+    /// <summary>Which paths of a running job have already been lasered, from line and head position of the device.</summary>
     public class JobProgressTests
     {
         private static Polyline Square(double x) => new(new List<Point2D> { new(x, 0), new(x + 10, 0), new(x + 10, 10), new(x, 10), new(x, 0) });
@@ -39,7 +39,7 @@ namespace PCBMiniFactory.Tests
             double x = 0, y = 0;
             for (int i = 0; i < moves.Count; i++)
             {
-                // Kürzer als die Rundung: Dafür steht kein Befehl in der Datei, gezählt wird die Bewegung trotzdem.
+                // Shorter than the rounding: there is no command for it in the file, but the move is counted anyway.
                 if (Math.Abs(moves[i].To.X - moves[i].From.X) + Math.Abs(moves[i].To.Y - moves[i].From.Y) < 0.005) continue;
                 string line = file.Lines[file.MoveLines[i] - 1];
                 Assert.StartsWith(moves[i].Rapid ? "G0" : "G1", line);
@@ -72,13 +72,13 @@ namespace PCBMiniFactory.Tests
         {
             var (file, moves) = Build();
             var progress = new JobProgress(file, moves);
-            // Gelesen ist schon das vierte Quadrat, der Kopf fährt noch die rechte Kante des zweiten.
+            // The fourth square has already been read, the head is still on the right edge of the second.
             int head = moves.ToList().FindIndex(m => m.LaserOn && Math.Abs(m.From.X - 30) < 0.1 && Math.Abs(m.To.X - 30) < 0.1);
             progress.Update(Status(file, file.MoveLines[17], new Point2D(30, 5)));
             Assert.Equal(head + 1, progress.Done);
             progress.Update(Status(file, file.MoveLines[18], new Point2D(5, 10)));
             Assert.Equal(head + 1, progress.Done);
-            // Kopf weit weg von allen Bahnen: Dann zählt die Zeile.
+            // Head far away from all paths: then the line counts.
             progress.Update(Status(file, file.MoveLines[18], new Point2D(200, 200)));
             Assert.Equal(19, progress.Done);
         }
@@ -123,7 +123,7 @@ namespace PCBMiniFactory.Tests
             var progress = new JobProgress(file, moves);
             progress.Update(new MachineStatus(MachineState.Running, "") { CurrentLine = 900, TotalLines = 1000 });
             Assert.Equal(0, progress.Done);
-            // Dieselbe Datei noch einmal: Zuerst steht noch das Ende des vorigen Laufs im Status.
+            // The same file again: at first the status still shows the end of the previous run.
             progress.Update(Status(file, file.Lines.Count));
             Assert.Equal(moves.Count, progress.Done);
             progress.Update(Status(file, file.MoveLines[2]));

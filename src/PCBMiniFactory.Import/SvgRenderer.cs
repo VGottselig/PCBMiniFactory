@@ -15,7 +15,7 @@ namespace PCBMiniFactory.Import
 
             private Region _clip;
             private Matrix _transform;
-            // Fester Schritt von SVG-Einheiten nach mm mit Y nach oben. Getrennt von _transform, weil die Svg-Bibliothek diese waehrend des Zeichnens setzt.
+            // Fixed step from SVG units to mm with Y up. Separate from _transform because the Svg library sets that one while drawing.
             private readonly Matrix _svgToMm;
             private SmoothingMode _smoothingMode;
             private List<List<PointF>> _pathList;
@@ -48,10 +48,10 @@ namespace PCBMiniFactory.Import
             public void DrawImageUnscaled(Image image, Point location)
             {
             }
-            /// <summary>Alle Füllungen und Linien mit Farbe, für <see cref="SvgImporter.Load"/>.</summary>
+            /// <summary>All fills and lines with colour, for <see cref="SvgImporter.Load"/>.</summary>
             public List<PCBMiniFactory.Core.DrawingPath> Paths { get; } = new List<PCBMiniFactory.Core.DrawingPath>();
 
-            // Linien (stroke) gehen nur in Paths ein; PathList enthält wie bisher nur Füllflächen.
+            // Lines (stroke) only go into Paths; PathList contains filled areas only, as before.
             public void DrawPath(Pen pen, GraphicsPath path)
             {
                 if (path.PointCount == 0 || pen.Width <= 0) return;
@@ -90,7 +90,7 @@ namespace PCBMiniFactory.Import
                 }
             }
 
-            /// <summary>Farbe als „#RRGGBB“, null bei unsichtbar. Verläufe und Muster zählen als schwarz.</summary>
+            /// <summary>Colour as "#RRGGBB", null if invisible. Gradients and patterns count as black.</summary>
             private static string ColorOf(Brush brush)
             {
                 if (brush is SolidBrush solid)
@@ -110,7 +110,7 @@ namespace PCBMiniFactory.Import
                 return transformed;
             }
 
-            /// <summary>Teilpfade in mm. Geschlossene enden auf ihrem Anfangspunkt; bei Füllungen ist jeder Teilpfad geschlossen.</summary>
+            /// <summary>Subpaths in mm. Closed ones end at their starting point; for fills every subpath is closed.</summary>
             private List<PCBMiniFactory.Core.Polyline> Subpaths(GraphicsPath path, bool closeOnly)
             {
                 var result = new List<PCBMiniFactory.Core.Polyline>();
@@ -211,7 +211,7 @@ namespace PCBMiniFactory.Import
                 _transform = new Matrix();
                 _svgToMm = new Matrix();
                 _svgToMm.Scale(scale, -scale);
-                // Höhe in Pixeln, auch wenn die Datei sie in mm oder cm angibt; Height selbst wäre nur die Zahl ohne Einheit.
+                // Height in pixels, even if the file gives it in mm or cm; Height itself would be just the number without the unit.
                 _svgToMm.Translate(0, -doc.GetDimensions().Height);
                 doc.Draw(this);
 

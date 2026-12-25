@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Gemeinsame Oberfläche der Apps: Farben und Stile, Einstellungsformular, Maschinendialoge, Icons. -->
+  <!-- Shared user interface of the apps: colours and styles, settings form, machine dialogs, icons. -->
   <PropertyGroup>
     <UseWPF>true</UseWPF>
-    <!-- Für die Vorschau (GdiRenderControl) und die Fotos. -->
+    <!-- For the preview (GdiRenderControl) and the photos. -->
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>

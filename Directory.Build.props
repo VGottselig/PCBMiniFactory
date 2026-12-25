@@ -4,5 +4,15 @@
     <LangVersion>latest</LangVersion>
     <Company>PCBMiniFactory</Company>
     <Product>PCBMiniFactory</Product>
+    <Copyright>Copyright (c) 2019-2026 VGottselig</Copyright>
+    <RepositoryUrl>https://github.com/VGottselig/PCBMiniFactory</RepositoryUrl>
+    <!-- Releases get their version from the tag, see docs/Development.md. -->
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Referenced by GerberLibrary, but neither used nor shipped here: its licence restricts commercial use. -->
+    <PackageReference Include="Triangle" ExcludeAssets="all" />
+  </ItemGroup>
 </Project>

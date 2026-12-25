@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Speichert und lädt Maschinenprofile als JSON.</summary>
+    /// <summary>Saves and loads machine profiles as JSON.</summary>
     public static class MachineProfileStore
     {
         private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
@@ -13,22 +13,21 @@ namespace PCBMiniFactory.Machine
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
 
-        /// <summary>Standardablage: %APPDATA%\PCBMiniFactory\machine-profile.json</summary>
-        public static string DefaultPath =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PCBMiniFactory", "machine-profile.json");
+        /// <summary>Default location: machine-profile.json in <see cref="MachineLibrary.DefaultRoot"/></summary>
+        public static string DefaultPath => Path.Combine(MachineLibrary.DefaultRoot, "machine-profile.json");
 
         public static string ToJson(MachineProfile profile) => JsonSerializer.Serialize(profile, Options);
 
-        /// <summary>Fehlende Einträge erhalten die Standardwerte.</summary>
+        /// <summary>Missing entries get the default values.</summary>
         public static MachineProfile FromJson(string json)
         {
-            var profile = JsonSerializer.Deserialize<MachineProfile>(json, Options) ?? throw new InvalidDataException("Das Profil ist leer.");
+            var profile = JsonSerializer.Deserialize<MachineProfile>(json, Options) ?? throw new InvalidDataException("The profile is empty.");
             return Upgrade(profile, json);
         }
 
         /// <summary>
-        /// Ältere Snapmaker-Profile (vor „Leistung an den Fahrbefehlen“) auf die Luban-Art umstellen. Alle übrigen
-        /// Werte des Anwenders bleiben, nur das feste „M4 S0“ und „origin: center“ werden ersetzt.
+        /// Convert older Snapmaker profiles (before "Power on the move commands") to the Luban style. All other
+        /// values of the user stay; only the fixed "M4 S0" and "origin: center" are replaced.
         /// </summary>
         private static MachineProfile Upgrade(MachineProfile profile, string json)
         {
@@ -39,10 +38,10 @@ namespace PCBMiniFactory.Machine
                 profile = UpgradePowerOnMoves(profile);
             if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.CompactMoves), out _))
                 profile = UpgradeLubanFormat(profile);
-            // Start über sm2uploader überspringt Einrichtung und Materialmessung am Touchscreen: nur hochladen.
+            // Starting via sm2uploader skips setup and material measuring on the touchscreen: only upload.
             if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.OctoPrintRemoteStart), out _))
                 profile = profile with { OctoPrintRemoteStart = false };
-            // Profile vor den Gehäuse-Optionen: Licht und Abzug des Snapmaker-Gehäuses eintragen.
+            // Profiles from before the enclosure options: enter light and exhaust of the Snapmaker enclosure.
             if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.LightOnCommand), out _))
                 profile = profile with { LightOnCommand = MachineProfile.SnapmakerLightOnCommand };
             if (!doc.RootElement.TryGetProperty(nameof(MachineProfile.ExhaustOnCommand), out _))
@@ -51,8 +50,8 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Snapmaker-Profile vor der Luban-Schreibweise: knappe Befehle, G0 mit eigenem Vorschub, zwei Nachkommastellen,
-        /// Ende wie bei Luban, Laserkopf wie in Luban eingestellt. Nur die bisherigen festen Werte werden ersetzt.
+        /// Snapmaker profiles from before the Luban notation: compact commands, G0 with its own feed rate, two decimals,
+        /// end as in Luban, laser head set up as in Luban. Only the previous fixed values are replaced.
         /// </summary>
         private static MachineProfile UpgradeLubanFormat(MachineProfile profile)
         {
@@ -93,7 +92,7 @@ namespace PCBMiniFactory.Machine
 
         public static MachineProfile Load(string path) => FromJson(File.ReadAllText(path));
 
-        /// <summary>Lädt das Profil, falls vorhanden, sonst den Standard.</summary>
+        /// <summary>Loads the profile if there is one, otherwise the default.</summary>
         public static MachineProfile LoadOrDefault(string path) =>
             File.Exists(path) ? Load(path) : MachineProfile.Default;
     }

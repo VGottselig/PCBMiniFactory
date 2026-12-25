@@ -22,10 +22,10 @@ namespace PCBMiniFactory.Core
         Other,
     }
 
-    /// <summary>Eine Bohrung mit Mittelpunkt und Durchmesser in Millimetern.</summary>
+    /// <summary>A hole with centre and diameter in millimetres.</summary>
     public readonly record struct Drill(Point2D Center, double Diameter);
 
-    /// <summary>Achsparalleles Rechteck in Millimetern.</summary>
+    /// <summary>Axis-aligned rectangle in millimetres.</summary>
     public readonly record struct Bounds2D(double MinX, double MinY, double MaxX, double MaxY)
     {
         public double Width => MaxX - MinX;
@@ -55,8 +55,8 @@ namespace PCBMiniFactory.Core
     }
 
     /// <summary>
-    /// Alle Daten einer Platine, die für die Bearbeitung gebraucht werden, unabhängig vom Dateiformat.
-    /// Flächen sind vereint; Löcher haben die entgegengesetzte Umlaufrichtung.
+    /// All data of a board needed for machining, independent of the file format.
+    /// Areas are united; holes have the opposite winding direction.
     /// </summary>
     public sealed class BoardData
     {
@@ -78,10 +78,10 @@ namespace PCBMiniFactory.Core
 
         public IReadOnlyList<Drill> Drills { get; }
 
-        /// <summary>Platinenkontur. Leer, wenn die Daten keine Kontur enthalten.</summary>
+        /// <summary>Board outline. Empty if the data contains no outline.</summary>
         public IReadOnlyList<Polygon> Outline { get; }
 
-        /// <summary>Ausdehnung der Kontur, ohne Kontur die aller Lagen.</summary>
+        /// <summary>Extent of the outline, or of all layers if there is no outline.</summary>
         public Bounds2D Bounds { get; }
 
         public bool HasOutline => Outline.Count > 0;
@@ -91,7 +91,7 @@ namespace PCBMiniFactory.Core
         public IReadOnlyList<Polygon> Layer(LayerKind kind, BoardSide side) =>
             _layers.TryGetValue((kind, side), out var polygons) ? polygons : Array.Empty<Polygon>();
 
-        /// <summary>Hat Kupfer auf der Unterseite und muss deshalb gewendet werden.</summary>
+        /// <summary>Has copper on the bottom side and therefore has to be flipped.</summary>
         public bool IsDoubleSided => HasLayer(LayerKind.Copper, BoardSide.Bottom);
 
         private Bounds2D ComputeBounds()

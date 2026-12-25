@@ -13,8 +13,8 @@ using System.Windows.Controls;
 namespace PCBMiniFactory.Wpf
 {
     /// <summary>
-    /// Bearbeitet ein <see cref="MachineProfile"/>. Die Felder entstehen aus den Eigenschaften des Profils
-    /// mit ihren Attributen Category, DisplayName und Description.
+    /// Edits a <see cref="MachineProfile"/>. The fields are created from the properties of the profile
+    /// with their attributes Category, DisplayName and Description.
     /// </summary>
     public sealed class MachineProfileWindow : Window
     {
@@ -28,7 +28,7 @@ namespace PCBMiniFactory.Wpf
 
         public MachineProfileWindow(MachineProfile profile)
         {
-            Title = "Maschine";
+            Title = "Machine";
             Width = 720;
             Height = 760;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -36,13 +36,13 @@ namespace PCBMiniFactory.Wpf
             Show(profile);
         }
 
-        /// <summary>Das bearbeitete Profil, nach einem Klick auf OK.</summary>
+        /// <summary>The edited profile, after a click on OK.</summary>
         public MachineProfile Result { get; private set; }
 
         private UIElement BuildLayout()
         {
             var form = new StackPanel { Margin = new Thickness(12) };
-            foreach (var group in EditableProperties.GroupBy(p => p.GetCustomAttribute<CategoryAttribute>()?.Category ?? "Allgemein"))
+            foreach (var group in EditableProperties.GroupBy(p => p.GetCustomAttribute<CategoryAttribute>()?.Category ?? "General"))
             {
                 form.Children.Add(new TextBlock
                 {
@@ -57,16 +57,16 @@ namespace PCBMiniFactory.Wpf
             }
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12) };
-            buttons.Children.Add(MakeButton("Laden …", (s, e) => LoadFromFile()));
-            buttons.Children.Add(MakeButton("Speichern unter …", (s, e) => SaveToFile()));
-            // Vorlage wählen: Alle Felder werden mit den Werten der Vorlage gefüllt, auch der Name.
+            buttons.Children.Add(MakeButton("Load …", (s, e) => LoadFromFile()));
+            buttons.Children.Add(MakeButton("Save as …", (s, e) => SaveToFile()));
+            // Choose a template: all fields are filled with the values of the template, including the name.
             var templates = new ComboBox
             {
                 Margin = new Thickness(6, 0, 0, 0),
                 MinWidth = 230,
-                ItemsSource = new[] { "Vorlage laden …" }.Concat(MachineProfile.Templates.Select(t => t.Name)).ToList(),
+                ItemsSource = new[] { "Load template …" }.Concat(MachineProfile.Templates.Select(t => t.Name)).ToList(),
                 SelectedIndex = 0,
-                ToolTip = "Füllt alle Felder mit den Werten der Vorlage. Erst mit OK wird gespeichert.",
+                ToolTip = "Fills all fields with the values of the template. Nothing is saved until OK.",
             };
             templates.SelectionChanged += (s, e) =>
             {
@@ -78,7 +78,7 @@ namespace PCBMiniFactory.Wpf
             var ok = MakeButton("OK", (s, e) => Accept());
             ok.IsDefault = true;
             buttons.Children.Add(ok);
-            var cancel = MakeButton("Abbrechen", (s, e) => DialogResult = false);
+            var cancel = MakeButton("Cancel", (s, e) => DialogResult = false);
             cancel.IsCancel = true;
             buttons.Children.Add(cancel);
 
@@ -90,20 +90,20 @@ namespace PCBMiniFactory.Wpf
         }
 
         /// <summary>
-        /// „Im Netz suchen …“: findet OctoPrint und sm2uploader per Zeroconf und trägt die gewählte Adresse ein.
-        /// Bei sm2uploader wird der Schlüssel geleert, denn er liest ihn als Schalter für seine 3D-Nachbearbeitung.
+        /// "Search network …": finds OctoPrint and sm2uploader via Zeroconf and enters the chosen address.
+        /// For sm2uploader the key is cleared, because it reads it as a switch for its 3D post-processing.
         /// </summary>
         private UIElement BuildOctoPrintSearch()
         {
             var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(200, 4, 0, 4) };
-            var button = new Button { Content = "Im Netz suchen …", Padding = new Thickness(10, 3, 10, 3) };
+            var button = new Button { Content = "Search network …", Padding = new Thickness(10, 3, 10, 3) };
             var info = new TextBlock { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap };
             panel.Children.Add(button);
             panel.Children.Add(info);
             button.Click += async (s, e) =>
             {
                 button.IsEnabled = false;
-                info.Text = "Suche OctoPrint im Netz …";
+                info.Text = "Looking for OctoPrint on the network …";
                 IReadOnlyList<OctoPrintService> found;
                 try
                 {
@@ -111,17 +111,17 @@ namespace PCBMiniFactory.Wpf
                 }
                 catch (Exception ex) when (ex is System.Net.Sockets.SocketException || ex is System.Net.NetworkInformation.NetworkInformationException)
                 {
-                    info.Text = "Suche nicht möglich: " + ex.Message;
+                    info.Text = "Search not possible: " + ex.Message;
                     button.IsEnabled = true;
                     return;
                 }
                 button.IsEnabled = true;
                 if (found.Count == 0)
                 {
-                    info.Text = "Nichts gefunden. OctoPrint (Discovery-Plugin) oder sm2uploader muss sich im selben Netz per Zeroconf melden; sonst Adresse von Hand eintragen.";
+                    info.Text = "Nothing found. OctoPrint (Discovery plugin) or sm2uploader has to announce itself via Zeroconf on the same network; otherwise enter the address by hand.";
                     return;
                 }
-                info.Text = found.Count == 1 ? "1 gefunden." : found.Count + " gefunden.";
+                info.Text = found.Count == 1 ? "1 found." : found.Count + " found.";
                 var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
                 foreach (var service in found)
                 {
@@ -142,11 +142,11 @@ namespace PCBMiniFactory.Wpf
             if (service.IsSm2uploader)
             {
                 _writers[key]("");
-                info.Text = "Eingetragen: " + service.Url + ". sm2uploader braucht keinen Schlüssel.";
+                info.Text = "Entered: " + service.Url + ". sm2uploader needs no key.";
             }
             else
             {
-                info.Text = "Eingetragen: " + service.Url + ". Den API-Schlüssel in OctoPrint unter Einstellungen → Anwendungsschlüssel erzeugen und oben eintragen.";
+                info.Text = "Entered: " + service.Url + ". Create the API key in OctoPrint under Settings → Application Keys and enter it above.";
             }
         }
 
@@ -192,7 +192,7 @@ namespace PCBMiniFactory.Wpf
             };
             if (multiline)
             {
-                // Zwei Zeilen Mindesthöhe, längere Inhalte wie der Dateikopf scrollen innerhalb des Feldes.
+                // Two lines minimum height, longer content such as the file header scrolls inside the field.
                 box.MinHeight = 40;
                 box.MaxHeight = 110;
                 box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -223,8 +223,8 @@ namespace PCBMiniFactory.Wpf
             _writers[property] = value =>
             {
                 var p = (Point2D)value;
-                x.Text = p.X.ToString(CultureInfo.CurrentCulture);
-                y.Text = p.Y.ToString(CultureInfo.CurrentCulture);
+                x.Text = p.X.ToString(CultureInfo.InvariantCulture);
+                y.Text = p.Y.ToString(CultureInfo.InvariantCulture);
             };
             _readers[property] = () => new Point2D(
                 ParseDouble(x.Text, property),
@@ -236,8 +236,8 @@ namespace PCBMiniFactory.Wpf
         {
             null => "",
             string s => s.Replace("\n", Environment.NewLine),
-            double d => d.ToString(CultureInfo.CurrentCulture),
-            IFormattable f => f.ToString(null, CultureInfo.CurrentCulture),
+            double d => d.ToString(CultureInfo.InvariantCulture),
+            IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
             _ => value.ToString(),
         };
 
@@ -254,21 +254,20 @@ namespace PCBMiniFactory.Wpf
                 return ParseDouble(text, property);
             if (type == typeof(double?))
                 return string.IsNullOrWhiteSpace(text) ? null : (object)ParseDouble(text, property);
-            throw new NotSupportedException("Typ " + type.Name + " wird im Dialog nicht unterstützt.");
+            throw new NotSupportedException("Type " + type.Name + " is not supported in the dialog.");
         }
 
         private static int ParseInt(string text, PropertyInfo property)
         {
-            if (int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out int value)) return value;
-            throw new FormatException(Label(property) + ": \"" + text + "\" ist keine ganze Zahl.");
+            if (int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)) return value;
+            throw new FormatException(Label(property) + ": \"" + text + "\" is not a whole number.");
         }
 
         private static double ParseDouble(string text, PropertyInfo property)
         {
             string t = text.Trim();
-            if (double.TryParse(t, NumberStyles.Float, CultureInfo.CurrentCulture, out double value)) return value;
-            if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return value;
-            throw new FormatException(Label(property) + ": \"" + text + "\" ist keine Zahl.");
+            if (double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)) return value;
+            throw new FormatException(Label(property) + ": \"" + text + "\" is not a number.");
         }
 
         private static string Label(PropertyInfo property) =>
@@ -280,10 +279,10 @@ namespace PCBMiniFactory.Wpf
                 _writers[property](property.GetValue(profile));
         }
 
-        /// <summary>Liest alle Felder in ein neues Profil. Wirft eine FormatException bei ungültigen Eingaben.</summary>
+        /// <summary>Reads all fields into a new profile. Throws a FormatException for invalid input.</summary>
         private MachineProfile ReadProfile()
         {
-            // Kopie über JSON, damit auch nicht angezeigte Eigenschaften erhalten bleiben.
+            // Copy via JSON so that properties not shown are kept as well.
             var profile = MachineProfileStore.FromJson(MachineProfileStore.ToJson(MachineProfile.Default));
             foreach (var property in EditableProperties)
                 property.SetValue(profile, _readers[property]());
@@ -299,7 +298,7 @@ namespace PCBMiniFactory.Wpf
             }
             catch (FormatException ex)
             {
-                MessageBox.Show(this, ex.Message, "Ungültige Eingabe", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, ex.Message, "Invalid input", MessageBoxButton.OK, MessageBoxImage.Warning);
                 profile = null;
                 return false;
             }
@@ -314,7 +313,7 @@ namespace PCBMiniFactory.Wpf
 
         private void LoadFromFile()
         {
-            var dialog = new OpenFileDialog { Filter = "Maschinenprofil (*.json)|*.json|Alle Dateien|*.*" };
+            var dialog = new OpenFileDialog { Filter = "Machine profile (*.json)|*.json|All files|*.*" };
             if (dialog.ShowDialog(this) != true) return;
             try
             {
@@ -322,14 +321,14 @@ namespace PCBMiniFactory.Wpf
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is System.Text.Json.JsonException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, "Das Profil konnte nicht geladen werden:\n" + ex.Message, "Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, "The profile could not be loaded:\n" + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
         private void SaveToFile()
         {
             if (!TryReadProfile(out var profile)) return;
-            var dialog = new SaveFileDialog { Filter = "Maschinenprofil (*.json)|*.json", FileName = profile.Name + ".json" };
+            var dialog = new SaveFileDialog { Filter = "Machine profile (*.json)|*.json", FileName = profile.Name + ".json" };
             if (dialog.ShowDialog(this) != true) return;
             try
             {
@@ -337,7 +336,7 @@ namespace PCBMiniFactory.Wpf
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, "Das Profil konnte nicht gespeichert werden:\n" + ex.Message, "Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, "The profile could not be saved:\n" + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }

@@ -7,25 +7,25 @@ using System.Windows;
 namespace PCBMiniFactory.Wpf
 {
     /// <summary>
-    /// „Laser starten“ für beide Apps: Fokus aus dem Gerät lesen, nachfragen, anfahren, hochladen, starten. Braucht eine
-    /// offene Verbindung, damit Pause und Stopp während des Auftrags bereitstehen.
+    /// "Start laser" for both apps: read the focus from the device, ask, move there, upload, start. Needs an
+    /// open connection so that pause and stop are available during the job.
     /// </summary>
     public static class LaserStarter
     {
-        public const string Caption = "Laser starten";
+        public const string Caption = "Start laser";
 
-        /// <param name="name">Dateiname ohne Endung.</param>
-        /// <param name="thickness">Stärke dessen, was unter dem Laser liegt, in mm.</param>
-        /// <param name="build">Erzeugt den G-Code; läuft im Hintergrund, beim Probelauf ein zweites Mal.</param>
-        /// <param name="note">Was für diesen Schritt auf dem Bett liegen muss, oder null.</param>
-        /// <returns>Die gestartete Datei, oder null, wenn nichts gestartet wurde.</returns>
+        /// <param name="name">File name without extension.</param>
+        /// <param name="thickness">Thickness of what lies below the laser, in mm.</param>
+        /// <param name="build">Generates the G-code; runs in the background, a second time for the dry run.</param>
+        /// <param name="note">What has to be on the bed for this step, or null.</param>
+        /// <returns>The started file, or null if nothing was started.</returns>
         public static async Task<GCodeFile> RunAsync(Window owner, ConnectionBar connectionBar, BedPhotoBar photos, MachineProfile profile, string name,
             double thickness, Func<MachineProfile, GCodeFile> build, Action<string> setStatus, string note = null)
         {
             if (photos.IsBusy) return null;
             if (connectionBar.Connection is not IMachineConnection connection)
             {
-                MessageBox.Show(owner, "Bitte zuerst rechts oben verbinden. Die Verbindung bleibt während des Auftrags offen, damit Pause und Stopp bereitstehen.",
+                MessageBox.Show(owner, "Please connect at the top right first. The connection stays open during the job so that pause and stop are available.",
                     Caption, MessageBoxButton.OK, MessageBoxImage.Information);
                 return null;
             }
@@ -33,7 +33,7 @@ namespace PCBMiniFactory.Wpf
             double correction = profile.LaserFocusCorrection;
             string extension = profile.FileExtensionFor(Tool.Laser);
             photos.SetBusy(true);
-            setStatus("Prüfe den Snapmaker …");
+            setStatus("Checking the Snapmaker …");
             try
             {
                 var file = await Task.Run(() => build(profile.ForDirectStart(thickness)));
@@ -43,16 +43,16 @@ namespace PCBMiniFactory.Wpf
                     profile.DryRunPercent(), note) { Owner = owner };
                 if (dialog.ShowDialog() != true)
                 {
-                    setStatus("Start abgebrochen, es wurde nichts bewegt.");
+                    setStatus("Start cancelled, nothing was moved.");
                     return null;
                 }
                 if (dialog.DryRun)
                 {
                     file = await Task.Run(() => build(profile.ForDirectStart(thickness, dryRun: true)));
-                    name += "_Probelauf";
+                    name += "_DryRun";
                 }
                 await LaserStart.RunAsync(connection, new JobFile(name + extension, file.ToText(), Tool.Laser), thickness, correction, setStatus);
-                setStatus((dialog.DryRun ? "Probelauf gestartet: " : "Gestartet: ") + name + extension + " – Pause und Stopp rechts oben");
+                setStatus((dialog.DryRun ? "Dry run started: " : "Started: ") + name + extension + " – pause and stop at the top right");
                 return file;
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException || ex is IOException)

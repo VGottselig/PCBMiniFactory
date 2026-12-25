@@ -10,17 +10,17 @@ using System.Threading.Tasks;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Ein im Netz gefundener OctoPrint-Dienst.</summary>
-    /// <param name="Name">Anzeigename, z. B. „OctoPrint instance on octopi“.</param>
-    /// <param name="Host">Rechnername aus dem SRV-Eintrag, z. B. „octopi.local“.</param>
-    /// <param name="Address">IPv4-Adresse, falls mitgeschickt; sonst die Adresse des Absenders.</param>
-    /// <param name="Txt">TXT-Felder, z. B. path, version, model.</param>
+    /// <summary>An OctoPrint service found on the network.</summary>
+    /// <param name="Name">Display name, e.g. "OctoPrint instance on octopi".</param>
+    /// <param name="Host">Host name from the SRV record, e.g. "octopi.local".</param>
+    /// <param name="Address">IPv4 address if sent along; otherwise the address of the sender.</param>
+    /// <param name="Txt">TXT fields, e.g. path, version, model.</param>
     public sealed record OctoPrintService(string Name, string Host, IPAddress Address, int Port, IReadOnlyDictionary<string, string> Txt)
     {
-        /// <summary>sm2uploader kündigt sich mit model=sm2uploader an; er braucht keinen API-Schlüssel.</summary>
+        /// <summary>sm2uploader announces itself with model=sm2uploader; it needs no API key.</summary>
         public bool IsSm2uploader => Txt.TryGetValue("model", out var model) && model.Contains("sm2uploader", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>Adresse für das Maschinenprofil, mit IP statt .local-Name, weil Windows .local nicht immer auflöst.</summary>
+        /// <summary>Address for the machine profile, with the IP instead of the .local name, because Windows does not always resolve .local.</summary>
         public string Url
         {
             get
@@ -33,20 +33,20 @@ namespace PCBMiniFactory.Machine
     }
 
     /// <summary>
-    /// Sucht OctoPrint per Zeroconf/mDNS (Dienst _octoprint._tcp.local), wie es das Discovery-Plugin von OctoPrint
-    /// ankündigt. Ohne fremde Bibliothek: eine DNS-Anfrage an 224.0.0.251:5353 von einem freien Port, die Antworten
-    /// kommen dann direkt zurück (RFC 6762, Abschnitt 6.7).
+    /// Looks for OctoPrint via Zeroconf/mDNS (service _octoprint._tcp.local), as announced by the Discovery plugin of
+    /// OctoPrint. Without a third-party library: a DNS query to 224.0.0.251:5353 from a free port, the answers
+    /// then come back directly (RFC 6762, section 6.7).
     /// </summary>
     public static class OctoPrintDiscovery
     {
         public const string ServiceType = "_octoprint._tcp.local";
         private static readonly IPEndPoint MulticastEndPoint = new IPEndPoint(IPAddress.Parse("224.0.0.251"), 5353);
 
-        /// <summary>Fragt auf allen IPv4-Schnittstellen und sammelt Antworten bis zum Ablauf der Wartezeit.</summary>
+        /// <summary>Asks on all IPv4 interfaces and collects answers until the waiting time is over.</summary>
         public static async Task<IReadOnlyList<OctoPrintService>> FindAsync(TimeSpan wait, CancellationToken cancel = default) =>
             Collect(await QueryAsync(ServiceType, wait, cancel));
 
-        /// <summary>Schickt die PTR-Anfrage für einen Diensttyp und liefert alle Antwortpakete mit Absender.</summary>
+        /// <summary>Sends the PTR query for a service type and returns all answer packets with their sender.</summary>
         public static async Task<IReadOnlyList<(byte[] Data, IPAddress From)>> QueryAsync(string serviceType, TimeSpan wait, CancellationToken cancel = default)
         {
             byte[] query = BuildQuery(serviceType);
@@ -68,8 +68,8 @@ namespace PCBMiniFactory.Machine
                     }
                     catch (SocketException) { }
                 }
-                // Manche Responder (z. B. Go-Bibliotheken) antworten nur an die Gruppe auf Port 5353, nicht an den
-                // fragenden Port. Deshalb dort mithören; Windows und andere Programme teilen sich den Port.
+                // Some responders (e.g. Go libraries) only answer to the group on port 5353, not to the
+                // asking port. So listen there as well; Windows and other programs share the port.
                 try
                 {
                     var group = new UdpClient(AddressFamily.InterNetwork);
@@ -89,7 +89,7 @@ namespace PCBMiniFactory.Machine
                 {
                     if (senders.Contains(udp))
                     {
-                        // Zweimal fragen: Ein einzelnes Multicast-Paket geht im WLAN gern verloren.
+                        // Ask twice: a single multicast packet easily gets lost on Wi-Fi.
                         try { await udp.SendAsync(query, query.Length, MulticastEndPoint); } catch (SocketException) { }
                         _ = Task.Delay(400, timeout.Token).ContinueWith(t =>
                         {
@@ -128,10 +128,10 @@ namespace PCBMiniFactory.Machine
                 .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
                 .Distinct();
 
-        /// <summary>Eine DNS-Anfrage nach PTR-Einträgen für den Diensttyp.</summary>
+        /// <summary>A DNS query for PTR records of the service type.</summary>
         public static byte[] BuildQuery(string serviceType)
         {
-            var bytes = new List<byte> { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 }; // ID 0, Flags 0, eine Frage
+            var bytes = new List<byte> { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 }; // ID 0, flags 0, one question
             foreach (var label in serviceType.Split('.', StringSplitOptions.RemoveEmptyEntries))
             {
                 var text = Encoding.UTF8.GetBytes(label);
@@ -139,11 +139,11 @@ namespace PCBMiniFactory.Machine
                 bytes.AddRange(text);
             }
             bytes.Add(0);
-            bytes.AddRange(new byte[] { 0, 12, 0x80, 1 }); // Typ PTR, Klasse IN mit QU-Bit: Antwort bitte direkt an den Absender
+            bytes.AddRange(new byte[] { 0, 12, 0x80, 1 }); // Type PTR, class IN with QU bit: please answer directly to the sender
             return bytes.ToArray();
         }
 
-        /// <summary>Wertet die gesammelten Antworten aus; Einträge können über mehrere Pakete verteilt sein.</summary>
+        /// <summary>Evaluates the collected answers; records can be spread over several packets.</summary>
         public static IReadOnlyList<OctoPrintService> Collect(IEnumerable<(byte[] Data, IPAddress From)> packets)
         {
             var instances = new Dictionary<string, IPAddress>(StringComparer.OrdinalIgnoreCase);
@@ -189,10 +189,10 @@ namespace PCBMiniFactory.Machine
             return found.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
-        /// <summary>Ein Eintrag aus einer DNS-Antwort, nur die Felder, die die Suche braucht.</summary>
+        /// <summary>A record from a DNS answer, only the fields the search needs.</summary>
         public sealed record DnsRecord(string Name, int Type, string Text, int Port, IPAddress Address, Dictionary<string, string> Pairs);
 
-        /// <summary>Liest Antwort-, Autoritäts- und Zusatzeinträge eines DNS-Pakets, mit Namenskompression.</summary>
+        /// <summary>Reads answer, authority and additional records of a DNS packet, with name compression.</summary>
         public static List<DnsRecord> Parse(byte[] data)
         {
             int questions = (data[4] << 8) | data[5];
@@ -211,7 +211,7 @@ namespace PCBMiniFactory.Machine
                 int length = (data[pos + 8] << 8) | data[pos + 9];
                 pos += 10;
                 int start = pos;
-                if (start + length > data.Length) throw new ArgumentException("Eintrag länger als das Paket.");
+                if (start + length > data.Length) throw new ArgumentException("Record longer than the packet.");
                 switch (type)
                 {
                     case 12:

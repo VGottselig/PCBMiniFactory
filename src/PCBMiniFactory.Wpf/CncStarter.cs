@@ -6,33 +6,33 @@ using System.Windows;
 
 namespace PCBMiniFactory.Wpf
 {
-    /// <summary>„CNC starten“ für beide Apps: Nullpunkt aus dem Gerät lesen, nachfragen, hochladen, starten.</summary>
+    /// <summary>"Start CNC" for both apps: read the origin from the device, ask, upload, start.</summary>
     public static class CncStarter
     {
-        public const string Caption = "CNC starten";
+        public const string Caption = "Start CNC";
 
-        // Letzter Start in dieser Sitzung, um ein vergessenes Einmessen nach dem Werkzeugwechsel zu bemerken.
+        // Last start in this session, to notice when zeroing was forgotten after a tool change.
         private static (string Tool, double ZeroZ)? _last;
 
-        /// <param name="name">Dateiname ohne Endung.</param>
-        /// <param name="tool">Montiertes Werkzeug, z. B. „Bohrer 0,8 mm“.</param>
-        /// <param name="thickness">Höhe der Materialoberfläche über der Unterlage in mm.</param>
-        /// <param name="build">Erzeugt den G-Code mit Z ab der Unterlage; läuft im Hintergrund.</param>
-        /// <param name="note">Was für diesen Schritt auf dem Bett liegen muss, oder null.</param>
+        /// <param name="name">File name without extension.</param>
+        /// <param name="tool">Mounted tool, e.g. "0.8 mm drill bit".</param>
+        /// <param name="thickness">Height of the material surface above the bed in mm.</param>
+        /// <param name="build">Generates the G-code with Z measured from the bed; runs in the background.</param>
+        /// <param name="note">What has to be on the bed for this step, or null.</param>
         public static async Task RunAsync(Window owner, ConnectionBar connectionBar, BedPhotoBar photos, MachineProfile profile, string name,
             string tool, double thickness, Func<MachineProfile, GCodeFile> build, Action<string> setStatus, string note = null)
         {
             if (photos.IsBusy) return;
             if (connectionBar.Connection is not IMachineConnection connection)
             {
-                MessageBox.Show(owner, "Bitte zuerst rechts oben verbinden. Die Verbindung bleibt während des Auftrags offen, damit Pause und Stopp bereitstehen.",
+                MessageBox.Show(owner, "Please connect at the top right first. The connection stays open during the job so that pause and stop are available.",
                     Caption, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             photos.CancelPick();
             string extension = profile.FileExtensionFor(Tool.Spindle);
             photos.SetBusy(true);
-            setStatus("Lese den Nullpunkt vom Snapmaker, das dauert einige Sekunden …");
+            setStatus("Reading the origin from the Snapmaker, this takes a few seconds …");
             try
             {
                 var plain = await Task.Run(() => build(profile));
@@ -41,14 +41,14 @@ namespace PCBMiniFactory.Wpf
                     BedPhotoBar.Duration(plain.Statistics.EstimatedSeconds), CncStart.LooksUnmeasured(check, tool, _last?.ZeroZ, _last?.Tool), note) { Owner = owner };
                 if (dialog.ShowDialog() != true || dialog.Zero is not SpindleZero zero)
                 {
-                    setStatus("Start abgebrochen, es wurde nichts bewegt.");
+                    setStatus("Start cancelled, nothing was moved.");
                     return;
                 }
                 var file = await Task.Run(() => build(CncStart.ProfileFor(profile, zero, thickness, plain.Statistics, dialog.AirRun)));
-                if (dialog.AirRun) name += "_Luftlauf";
+                if (dialog.AirRun) name += "_AirRun";
                 await CncStart.RunAsync(connection, name + extension, file, check, dialog.AirRun, setStatus);
                 _last = (tool, check.Origin.Z);
-                setStatus((dialog.AirRun ? "Luftlauf gestartet: " : "Gestartet: ") + name + extension + " – Pause und Stopp rechts oben");
+                setStatus((dialog.AirRun ? "Air run started: " : "Started: ") + name + extension + " – pause and stop at the top right");
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException || ex is IOException)
             {

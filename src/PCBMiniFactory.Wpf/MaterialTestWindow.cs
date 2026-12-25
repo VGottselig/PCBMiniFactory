@@ -17,8 +17,8 @@ using System.Windows.Shapes;
 namespace PCBMiniFactory.Wpf
 {
     /// <summary>
-    /// Lasertest für ein neues Material: Matrix Vorschub × Leistung (Gravieren) oder Vorschub × Durchgänge
-    /// (Schneiden) oder Linien auf verschiedenen Höhen (Fokus). Einstellungen werden bei jeder Änderung gespeichert.
+    /// Laser test for a new material: matrix of feed rate × power (engrave) or feed rate × passes
+    /// (cut) or lines at different heights (focus). Settings are saved with every change.
     /// </summary>
     public sealed class MaterialTestWindow : Window
     {
@@ -43,11 +43,11 @@ namespace PCBMiniFactory.Wpf
         private readonly SvgMaterial _material;
         private readonly Func<LaserMaterialTestSettings, bool> _place;
 
-        /// <param name="link">Verbindung des Hauptfensters; steht sie, wird darüber gesendet.</param>
-        /// <param name="material">Das in der Zeichnung gewählte Material oder null; daraus nimmt der Fokustest Vorschub und Leistung.</param>
+        /// <param name="link">Connection of the main window; if it is open, it is used for sending.</param>
+        /// <param name="material">The material selected in the drawing, or null; the focus test takes feed rate and power from it.</param>
         /// <param name="place">
-        /// Legt den Test in die Zeichnung; false, wenn der Nutzer es sich anders überlegt. Lage und Materialstärke kommen dann
-        /// von dort, und gespeichert, gesendet und gestartet wird im Hauptfenster. Ohne: Speichern und Senden gleich hier.
+        /// Places the test in the drawing; false if the user changes their mind. Position and material thickness then come
+        /// from there, and saving, sending and starting happen in the main window. Without it: save and send right here.
         /// </param>
         public MaterialTestWindow(MachineProfile profile, ConnectionBar link = null, string settingsPath = null, Func<LaserMaterialTestSettings, bool> place = null, SvgMaterial material = null)
         {
@@ -57,7 +57,7 @@ namespace PCBMiniFactory.Wpf
             _profile = profile ?? MachineProfile.Default;
             _settingsPath = settingsPath ?? DefaultSettingsPath;
             _store = LaserMaterialTestStore.LoadOrDefault(_settingsPath);
-            Title = "Materialtest Laser – " + _profile.Name;
+            Title = "Laser material test – " + _profile.Name;
             Width = 1100;
             Height = 760;
             MinWidth = 800;
@@ -73,13 +73,13 @@ namespace PCBMiniFactory.Wpf
                 Background = (Brush)Application.Current.Resources["PanelBrush"],
             };
 
-            _save = new Button { Content = _place != null ? "In die Zeichnung legen" : "G-Code speichern …", Style = (Style)Application.Current.Resources["PrimaryButton"], Padding = new Thickness(14, 6, 14, 6) };
+            _save = new Button { Content = _place != null ? "Place in drawing" : "Save G-code …", Style = (Style)Application.Current.Resources["PrimaryButton"], Padding = new Thickness(14, 6, 14, 6) };
             _save.Click += (s, e) => { if (_place != null) Place(); else Save(); };
-            if (_place != null) _save.ToolTip = "Ersetzt die Zeichnung durch den Test. Dort lässt er sich wie jedes Motiv auf dem Foto verschieben, messen und starten.";
+            if (_place != null) _save.ToolTip = "Replaces the drawing with the test. There it can be moved on the photo, measured and started like any artwork.";
             _send = new Button { Content = OctoPrintSender.Caption(_profile) + " …", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(8, 0, 0, 0) };
             _send.Click += async (s, e) => await Send();
             _send.Visibility = _place == null && MachineConnections.IsConfigured(_profile) ? Visibility.Visible : Visibility.Collapsed;
-            var close = new Button { Content = "Schließen", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), IsCancel = true };
+            var close = new Button { Content = "Close", Style = (Style)Application.Current.Resources["FlatButton"], Padding = new Thickness(14, 6, 14, 6), IsCancel = true };
             close.Click += (s, e) => Close();
             var buttons = new DockPanel();
             DockPanel.SetDock(close, Dock.Right);
@@ -96,9 +96,9 @@ namespace PCBMiniFactory.Wpf
                 Padding = new Thickness(16),
                 Child = new Viewbox { Child = _canvas, Stretch = Stretch.Uniform },
             };
-            AutomationProperties.SetName(preview, "Vorschau Materialtest");
+            AutomationProperties.SetName(preview, "Material test preview");
 
-            // Energieband: ein Regler mit zwei Griffen, links schwach (wenig Leistung, schnell), rechts stark.
+            // Energy band: one slider with two handles, weak on the left (low power, fast), strong on the right.
             _band = new RangeSlider(_settings.EnergyMin, _settings.EnergyMax) { VerticalAlignment = VerticalAlignment.Center };
             _band.ValueChanged += (s, e) =>
             {
@@ -108,10 +108,10 @@ namespace PCBMiniFactory.Wpf
             };
             _band.ValueCommitted += (s, e) => TrySaveSettings();
             var muted = (Brush)Application.Current.Resources["MutedBrush"];
-            var bandRow = _bandRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0), ToolTip = "Felder außerhalb des Bands werden nicht gelasert. Energie je Millimeter = Leistung ÷ Vorschub (Schneiden: Durchgänge ÷ Vorschub); links das schwächste Feld der Matrix, rechts das stärkste." };
+            var bandRow = _bandRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0), ToolTip = "Fields outside the band are not lasered. Energy per millimetre = power ÷ feed rate (cutting: passes ÷ feed rate); the weakest field of the matrix on the left, the strongest on the right." };
             DockPanel.SetDock(_bandText, Dock.Left);
-            var weak = new TextBlock { Text = "schwach", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) };
-            var strong = new TextBlock { Text = "stark", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            var weak = new TextBlock { Text = "weak", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) };
+            var strong = new TextBlock { Text = "strong", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             DockPanel.SetDock(weak, Dock.Left);
             DockPanel.SetDock(strong, Dock.Right);
             bandRow.Children.Add(_bandText);
@@ -136,7 +136,7 @@ namespace PCBMiniFactory.Wpf
             grid.Children.Add(right);
             Content = grid;
 
-            // Ein Feld, das gerade bearbeitet wird, übernimmt seinen Wert beim Schließen und wird gespeichert.
+            // A field being edited applies its value when closing and is saved.
             Closing += (s, e) => { System.Windows.Input.Keyboard.ClearFocus(); TrySaveSettings(); };
             BuildForm();
             Update();
@@ -144,7 +144,7 @@ namespace PCBMiniFactory.Wpf
 
         private void BuildForm()
         {
-            // Nur anbieten, was die Maschine kann.
+            // Offer only what the machine can do.
             var hidden = new List<string>();
             if (_place != null || _profile.LaserFocusHeight == null) hidden.Add(nameof(LaserMaterialTestSettings.MaterialHeight));
             if (_place != null)
@@ -160,7 +160,7 @@ namespace PCBMiniFactory.Wpf
                 hidden.AddRange(new[] { nameof(LaserMaterialTestSettings.LineFeed), nameof(LaserMaterialTestSettings.LinePower),
                     nameof(LaserMaterialTestSettings.LabelFeed), nameof(LaserMaterialTestSettings.LabelPower) });
             _bandRow.Visibility = focus ? Visibility.Collapsed : Visibility.Visible;
-            // Das Energieband steht als Regler unter der Vorschau.
+            // The energy band is a slider below the preview.
             hidden.Add(nameof(LaserMaterialTestSettings.EnergyMin));
             hidden.Add(nameof(LaserMaterialTestSettings.EnergyMax));
             _band?.Set(_settings.EnergyMin, _settings.EnergyMax);
@@ -170,7 +170,7 @@ namespace PCBMiniFactory.Wpf
             {
                 if (shown.Kind != _store.Kind)
                 {
-                    // Art gewechselt: die Werte dieser Art bleiben, die gespeicherten der anderen Art erscheinen.
+                    // Kind changed: the values of this kind stay, the saved ones of the other kind appear.
                     var kind = shown.Kind;
                     shown.Kind = _store.Kind;
                     _store.Kind = kind;
@@ -187,12 +187,12 @@ namespace PCBMiniFactory.Wpf
         private void TrySaveSettings()
         {
             try { _store.Save(_settingsPath); }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { _info.Text = "Einstellungen konnten nicht gespeichert werden: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { _info.Text = "Settings could not be saved: " + ex.Message; }
         }
 
         private void Update()
         {
-            _bandText.Text = "Energieband " + _settings.EnergyMin.ToString("0", De) + " – " + _settings.EnergyMax.ToString("0", De) + " %";
+            _bandText.Text = "Energy band " + _settings.EnergyMin.ToString("0", Inv) + " – " + _settings.EnergyMax.ToString("0", Inv) + " %";
             _canvas.Children.Clear();
             _plan = null;
             _gcode = null;
@@ -200,7 +200,7 @@ namespace PCBMiniFactory.Wpf
             {
                 _plan = LaserMaterialTest.Plan(LaserMaterialTest.WithMaterial(_settings, _material), _profile);
                 if (_settings.Kind == MaterialTestKind.Focus && _place == null && _profile.LaserFocusHeight == null)
-                    throw new InvalidOperationException("Als Datei geht der Fokustest nur mit „Fokushöhe über Unterlage“ im Maschinenprofil, sonst bliebe der Laser für alle Linien gleich hoch. In der SVG-App geht er ohne, mit „Laser starten“.");
+                    throw new InvalidOperationException("As a file, the focus test only works with “Focus height above bed” in the machine profile, otherwise the laser would stay at the same height for all lines. In the SVG app it works without, using “Start laser”.");
                 _gcode = _plan.BuildGCode(_profile);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
@@ -218,28 +218,28 @@ namespace PCBMiniFactory.Wpf
             if (_settings.Kind == MaterialTestKind.Focus)
             {
                 double now = _profile.LaserFocusCorrection;
-                _info.Text = _plan.Cells.Count + " Linien · " + (b.MaxX - b.MinX).ToString("0.#", De) + " × " + (b.MaxY - b.MinY).ToString("0.#", De) + " mm · etwa " + Duration(_gcode.Statistics.EstimatedSeconds) + "\n"
-                    + (_material == null ? "" : "Aus dem Material „" + _material.Name + "“, Gravieren: " + _plan.Cells[0].Feed + " mm/min, " + _plan.Cells[0].Power.ToString("0.#", De) + " %. Ein anderes lässt sich unter „Motiv und Lage“ wählen.\n")
-                    + "Oben steht der Laser am höchsten, 0 ist die jetzige Fokushöhe. Am schärfsten ist die schmalste, dunkelste Linie. Liegt sie nicht bei 0, ihren Wert im Maschinenprofil als „Fokus-Korrektur“ eintragen"
-                    + (now == 0 ? "." : ", zur jetzigen Korrektur " + now.ToString("0.##", De) + " mm dazugezählt.")
-                    + (_settings.FocusMin < 0 ? " Der Kopf fährt bis " + (-_plan.Cells.Min(c => c.FocusOffset)).ToString("0.##", De) + " mm tiefer als sonst: Klemmen dürfen nicht im Weg sein." : "");
+                _info.Text = _plan.Cells.Count + " lines · " + (b.MaxX - b.MinX).ToString("0.#", Inv) + " × " + (b.MaxY - b.MinY).ToString("0.#", Inv) + " mm · about " + Duration(_gcode.Statistics.EstimatedSeconds) + "\n"
+                    + (_material == null ? "" : "From the material “" + _material.Name + "”, engrave: " + _plan.Cells[0].Feed + " mm/min, " + _plan.Cells[0].Power.ToString("0.#", Inv) + " %. Select another one under “Artwork and placement”.\n")
+                    + "The laser is highest at the top, 0 is the current focus height. The narrowest, darkest line is the sharpest. If it is not at 0, enter its value as “Focus correction” in the machine profile"
+                    + (now == 0 ? "." : ", added to the current correction of " + now.ToString("0.##", Inv) + " mm.")
+                    + (_settings.FocusMin < 0 ? " The head goes up to " + (-_plan.Cells.Min(c => c.FocusOffset)).ToString("0.##", Inv) + " mm lower than usual: clamps must not be in the way." : "");
                 return;
             }
             int active = _plan.Cells.Count(c => c.Enabled);
-            _info.Text = (active == _plan.Cells.Count ? active + " Felder" : active + " von " + _plan.Cells.Count + " Feldern") + " · " + (b.MaxX - b.MinX).ToString("0.#", De) + " × " + (b.MaxY - b.MinY).ToString("0.#", De) + " mm"
+            _info.Text = (active == _plan.Cells.Count ? active + " fields" : active + " of " + _plan.Cells.Count + " fields") + " · " + (b.MaxX - b.MinX).ToString("0.#", Inv) + " × " + (b.MaxY - b.MinY).ToString("0.#", Inv) + " mm"
                 + (_place != null ? "" : " · X " + Mm(b.MinX) + " … " + Mm(b.MaxX) + ", Y " + Mm(b.MinY) + " … " + Mm(b.MaxY))
-                + " · " + _gcode.Lines.Count.ToString("N0", De) + " Zeilen · etwa " + Duration(_gcode.Statistics.EstimatedSeconds) + "\n"
-                + (cut ? "Zeilen: Vorschub in mm/min (oben der kleinste) · Spalten: Durchgänge mit 100 % Leistung."
-                       : "Zeilen: Vorschub in mm/min (oben der kleinste) · Spalten: Leistung in % (links die kleinste).")
-                + (_settings.Labels ? " Die Ziffern werden zuerst graviert." : "");
+                + " · " + _gcode.Lines.Count.ToString("N0", Inv) + " lines · about " + Duration(_gcode.Statistics.EstimatedSeconds) + "\n"
+                + (cut ? "Rows: feed rate in mm/min (lowest at the top) · columns: passes at 100 % power."
+                       : "Rows: feed rate in mm/min (lowest at the top) · columns: power in % (lowest on the left).")
+                + (_settings.Labels ? " The digits are engraved first." : "");
         }
 
-        private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        private static string Mm(double v) => (Math.Abs(v) < 0.05 ? 0 : v).ToString("0.#", De);
+        private static string Mm(double v) => (Math.Abs(v) < 0.05 ? 0 : v).ToString("0.#", Inv);
 
         private static string Duration(double seconds) =>
-            seconds < 60 ? "unter 1 min" : seconds < 3600 ? Math.Round(seconds / 60) + " min" : (int)(seconds / 3600) + " h " + (int)Math.Round(seconds % 3600 / 60) + " min";
+            seconds < 60 ? "under 1 min" : seconds < 3600 ? Math.Round(seconds / 60) + " min" : (int)(seconds / 3600) + " h " + (int)Math.Round(seconds % 3600 / 60) + " min";
 
         private void Draw()
         {
@@ -263,7 +263,7 @@ namespace PCBMiniFactory.Wpf
                     {
                         X1 = tl.X, Y1 = tl.Y, X2 = end.X, Y2 = end.Y, StrokeThickness = 2,
                         Stroke = new SolidColorBrush(cell.FocusOffset == 0 ? Color.FromRgb(0x5A, 0xAA, 0xFF) : Color.FromRgb(0xF0, 0x8A, 0x24)),
-                        ToolTip = "Höhe " + cell.FocusOffset.ToString("+0.##;-0.##;0", De) + " mm · " + cell.Feed + " mm/min · " + cell.Power.ToString("0.#", De) + " %",
+                        ToolTip = "Height " + cell.FocusOffset.ToString("+0.##;-0.##;0", Inv) + " mm · " + cell.Feed + " mm/min · " + cell.Power.ToString("0.#", Inv) + " %",
                     };
                     _canvas.Children.Add(line);
                     continue;
@@ -275,19 +275,19 @@ namespace PCBMiniFactory.Wpf
                 }
                 else if (cut)
                 {
-                    // Mehr Durchgänge: kräftigerer Umriss.
+                    // More passes: stronger outline.
                     double t = _settings.PassesMax == _settings.PassesMin ? 1 : (cell.Passes - _settings.PassesMin) / (double)(_settings.PassesMax - _settings.PassesMin);
                     shape = new Rectangle { Width = size, Height = size, Stroke = new SolidColorBrush(Color.FromRgb(0xF0, 0x6A, 0x4A)), StrokeThickness = 1 + 4 * t };
                 }
                 else
                 {
-                    // Dunkler je mehr Leistung und je langsamer – nur als Orientierung.
+                    // Darker with more power and lower speed – for orientation only.
                     double energy = cell.Power / 100.0 * Math.Min(1, (double)_settings.SpeedMin / cell.Feed);
                     byte v = (byte)(230 - 200 * Math.Clamp(energy, 0, 1));
                     shape = new Rectangle { Width = size, Height = size, Fill = new SolidColorBrush(Color.FromRgb((byte)(v / 2 + 120), (byte)(v / 2 + 80), (byte)(v / 3 + 40))) };
                 }
-                shape.ToolTip = cell.Feed + " mm/min · " + (cut ? cell.Passes + " Durchgänge, 100 %" : cell.Power.ToString("0.#", De) + " %")
-                    + " · Energie " + cell.Energy.ToString("0", De) + " %" + (cell.Enabled ? "" : " – außerhalb des Bands, wird nicht gelasert");
+                shape.ToolTip = cell.Feed + " mm/min · " + (cut ? cell.Passes + " passes, 100 %" : cell.Power.ToString("0.#", Inv) + " %")
+                    + " · energy " + cell.Energy.ToString("0", Inv) + " %" + (cell.Enabled ? "" : " – outside the band, will not be lasered");
                 Canvas.SetLeft(shape, tl.X);
                 Canvas.SetTop(shape, tl.Y);
                 _canvas.Children.Add(shape);
@@ -298,11 +298,11 @@ namespace PCBMiniFactory.Wpf
                 foreach (var p in line.Points) poly.Points.Add(Map(p));
                 _canvas.Children.Add(poly);
             }
-            // Nullpunkt
+            // Origin
             var origin = Map(new Point2D(0, 0));
             if (origin.X >= 0 && origin.Y <= _canvas.Height + 1)
             {
-                var mark = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(0x9B, 0x6B, 0xF0)), ToolTip = "Nullpunkt" };
+                var mark = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(0x9B, 0x6B, 0xF0)), ToolTip = "Origin" };
                 Canvas.SetLeft(mark, origin.X - 4);
                 Canvas.SetTop(mark, origin.Y - 4);
                 _canvas.Children.Add(mark);
@@ -313,7 +313,7 @@ namespace PCBMiniFactory.Wpf
 
         private void Place()
         {
-            // Ein Feld, das gerade bearbeitet wird, übernimmt seinen Wert erst beim Verlassen.
+            // A field being edited applies its value only when it is left.
             System.Windows.Input.Keyboard.ClearFocus();
             if (_plan != null && _place(_settings.Clone())) Close();
         }
@@ -323,19 +323,19 @@ namespace PCBMiniFactory.Wpf
             if (_gcode == null) return;
             var dialog = new SaveFileDialog
             {
-                Title = "Materialtest speichern",
+                Title = "Save material test",
                 FileName = FileName,
-                Filter = "G-Code (*" + _gcode.Extension + ")|*" + _gcode.Extension + "|Alle Dateien|*.*",
+                Filter = "G-code (*" + _gcode.Extension + ")|*" + _gcode.Extension + "|All files|*.*",
             };
             if (dialog.ShowDialog(this) != true) return;
             try
             {
                 _gcode.SaveTo(dialog.FileName);
-                _info.Text = "Gespeichert: " + dialog.FileName;
+                _info.Text = "Saved: " + dialog.FileName;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, "G-Code konnte nicht gespeichert werden:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, "G-code could not be saved:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

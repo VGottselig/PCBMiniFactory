@@ -8,7 +8,7 @@ using System.Linq;
 
 namespace PCBMiniFactory.Workflow
 {
-    /// <summary>Berechnete Werkzeugwege eines Schritts in Maschinenkoordinaten.</summary>
+    /// <summary>Calculated toolpaths of a step in machine coordinates.</summary>
     public sealed class StepOutput
     {
         private readonly Action<IMachine> _job;
@@ -22,7 +22,7 @@ namespace PCBMiniFactory.Workflow
             Step = step;
         }
 
-        /// <summary>Werkzeugwege ohne Platinenschritt, z. B. für eine SVG-Grafik.</summary>
+        /// <summary>Toolpaths without a board step, e.g. for an SVG drawing.</summary>
         internal StepOutput(Tool tool, IReadOnlyList<Polyline> paths, IReadOnlyList<Drill> holes,
             IReadOnlyList<Polyline> context, double lineWidth, Action<IMachine> job,
             Func<MachineProfile, MachineProfile> adjustProfile = null)
@@ -36,25 +36,25 @@ namespace PCBMiniFactory.Workflow
             _adjustProfile = adjustProfile ?? (p => p);
         }
 
-        /// <summary>Null bei Werkzeugwegen ohne Platinenschritt.</summary>
+        /// <summary>Null for toolpaths without a board step.</summary>
         public ProcessStep Step { get; }
 
-        /// <summary>Bahnen für Laser oder Fräser.</summary>
+        /// <summary>Paths for laser or cutter.</summary>
         public IReadOnlyList<Polyline> Paths { get; }
 
-        /// <summary>Bohrungen in der Reihenfolge, in der sie gebohrt werden.</summary>
+        /// <summary>Holes in the order in which they are drilled.</summary>
         public IReadOnlyList<Drill> Holes { get; }
 
-        /// <summary>Kupfer und Kontur der Seite, die beim Schritt oben liegt, zur Orientierung in der Vorschau.</summary>
+        /// <summary>Copper and outline of the side facing up in this step, for orientation in the preview.</summary>
         public IReadOnlyList<Polyline> Context { get; }
 
-        /// <summary>Werkzeug, mit dem der Schritt gefahren wird.</summary>
+        /// <summary>Tool the step is run with.</summary>
         public Tool Tool { get; internal init; }
 
-        /// <summary>Haltestege beim Ausschneiden, als Stücke der Fräsbahn.</summary>
+        /// <summary>Tabs when cutting out, as pieces of the milling path.</summary>
         public IReadOnlyList<Polyline> Tabs { get; internal init; } = Array.Empty<Polyline>();
 
-        /// <summary>Wirksame Breite einer Bahn in mm: Laserlinie oder Fräser.</summary>
+        /// <summary>Effective width of a path in mm: laser line or cutter.</summary>
         public double LineWidth { get; }
 
         public bool IsEmpty => Paths.Count == 0 && Holes.Count == 0;
@@ -74,35 +74,35 @@ namespace PCBMiniFactory.Workflow
         {
             get
             {
-                var de = CultureInfo.GetCultureInfo("de-DE");
+                var inv = CultureInfo.InvariantCulture;
                 if (Holes.Count > 0 && Holes.All(h => h.Diameter <= 0))
-                    return Holes.Count + (Holes.Count == 1 ? " Loch" : " Löcher");
+                    return Holes.Count + (Holes.Count == 1 ? " hole" : " holes");
                 if (Holes.Count > 0)
                 {
                     var sizes = Holes.GroupBy(h => h.Diameter).OrderBy(g => g.Key)
-                        .Select(g => g.Count() + " × " + g.Key.ToString("0.##", de) + " mm");
-                    return Holes.Count + (Holes.Count == 1 ? " Loch" : " Löcher") + " (" + string.Join(", ", sizes) + ")";
+                        .Select(g => g.Count() + " × " + g.Key.ToString("0.##", inv) + " mm");
+                    return Holes.Count + (Holes.Count == 1 ? " hole" : " holes") + " (" + string.Join(", ", sizes) + ")";
                 }
-                if (Paths.Count == 0) return "nichts zu tun";
-                return Paths.Count.ToString("N0", de) + (Paths.Count == 1 ? " Bahn" : " Bahnen") + ", " + (PathLength / 1000).ToString("0.0", de) + " m";
+                if (Paths.Count == 0) return "nothing to do";
+                return Paths.Count.ToString("N0", inv) + (Paths.Count == 1 ? " path" : " paths") + ", " + (PathLength / 1000).ToString("0.0", inv) + " m";
             }
         }
 
-        /// <summary>Lage des Nullpunkts für den Dateikopf, wie bei Luban: center oder bottom-left.</summary>
+        /// <summary>Position of the origin for the file header, as in Luban: center or bottom-left.</summary>
         public string Origin { get; internal set; } = "center";
 
         public GCodeFile BuildGCode(MachineProfile profile) => GCodeFile.Build(_adjustProfile(profile), _job, Origin);
 
-        /// <summary>Mehrere Schritte als ein Programm, in dieser Reihenfolge, jeder mit seiner Leistung.</summary>
+        /// <summary>Several steps as one program, in this order, each with its own power.</summary>
         public static GCodeFile BuildGCode(IReadOnlyList<StepOutput> outputs, MachineProfile profile)
         {
-            if (outputs == null || outputs.Count == 0) throw new ArgumentException("Es muss mindestens einen Schritt geben.", nameof(outputs));
+            if (outputs == null || outputs.Count == 0) throw new ArgumentException("There must be at least one step.", nameof(outputs));
             return JobSequence.Build(outputs.Select(o => (o._adjustProfile(profile), o._job)).ToList(), outputs[0].Origin);
         }
 
         /// <summary>
-        /// Fährt den Schritt mit der simulierten Maschine ab, für die Wiedergabe in der Vorschau. Ohne Werkzeugversatz,
-        /// damit die Bewegungen genau auf den gezeigten Bahnen liegen.
+        /// Runs the step on the simulated machine, for playback in the preview. Without tool offset,
+        /// so that the moves lie exactly on the paths shown.
         /// </summary>
         public IReadOnlyList<SimulatedMove> Simulate(MachineProfile profile)
         {
@@ -111,7 +111,7 @@ namespace PCBMiniFactory.Workflow
             return machine.Moves;
         }
 
-        /// <summary>Mehrere Schritte nacheinander auf einer simulierten Maschine, passend zu <see cref="BuildGCode(IReadOnlyList{StepOutput}, MachineProfile)"/>.</summary>
+        /// <summary>Several steps in a row on a simulated machine, matching <see cref="BuildGCode(IReadOnlyList{StepOutput}, MachineProfile)"/>.</summary>
         public static IReadOnlyList<SimulatedMove> Simulate(IReadOnlyList<StepOutput> outputs, MachineProfile profile)
         {
             var machine = new SimulatedMachine(profile with { LaserOffset = default, SpindleOffset = default });
@@ -120,7 +120,7 @@ namespace PCBMiniFactory.Workflow
         }
     }
 
-    /// <summary>Berechnet für einen Schritt die Werkzeugwege und den G-Code-Job.</summary>
+    /// <summary>Calculates the toolpaths and the G-code job for a step.</summary>
     public static class StepPlanner
     {
         public static StepOutput Plan(ProcessPlan plan, ProcessStep step, MachineProfile profile, IProgress<double> progress = null)
@@ -169,14 +169,14 @@ namespace PCBMiniFactory.Workflow
                 case StepKind.PasteStencil:
                 {
                     var s = settings.Paste;
-                    if (s.Passes < 1) throw new ArgumentOutOfRangeException(nameof(s.Passes), "Es muss mindestens einen Durchgang geben.");
-                    if (s.Kerf < 0 || s.Shrink < 0) throw new ArgumentOutOfRangeException(nameof(s.Kerf), "Schnittbreite und Verkleinerung dürfen nicht negativ sein.");
-                    // Die Schnittbahn liegt um die halbe Schnittbreite innen, damit die Öffnung ihr Maß behält.
+                    if (s.Passes < 1) throw new ArgumentOutOfRangeException(nameof(s.Passes), "There must be at least one pass.");
+                    if (s.Kerf < 0 || s.Shrink < 0) throw new ArgumentOutOfRangeException(nameof(s.Kerf), "Kerf width and shrinkage must not be negative.");
+                    // The cutting path lies half the kerf width inside so that the opening keeps its size.
                     var openings = PolygonOperations.Offset(board.Layer(LayerKind.Paste, step.Side), -(s.Shrink + s.Kerf / 2));
                     var cuts = placement.Map(PolygonOperations.ToClosedPolylines(openings), step.Side).ToList();
                     if (s.CutPinHoles && placement.Blank != null)
                     {
-                        // Stiftlöcher in Maschinenkoordinaten; sie liegen auf der Achse und werden nicht gespiegelt.
+                        // Pin holes in machine coordinates; they lie on the axis and are not mirrored.
                         double r = Math.Max(0.05, plan.Pins.Diameter / 2 - s.Kerf / 2);
                         foreach (double o in plan.Pins.OffsetsUnder(placement.Blank))
                             cuts.Add(Circle(new Point2D(plan.Pins.Center.X, plan.Pins.Center.Y + o), r));
@@ -195,11 +195,11 @@ namespace PCBMiniFactory.Workflow
                 {
                     var pins = plan.Pins;
                     var s = settings.BlankHoles;
-                    var blank = placement.Blank ?? throw new InvalidOperationException("Kein Rohling gewählt.");
+                    var blank = placement.Blank ?? throw new InvalidOperationException("No blank selected.");
                     var center = new Point2D(pins.Center.X + s.OffsetX, pins.Center.Y + s.OffsetY);
                     var area = placement.BlankAt(center);
                     if (pins.Pins.Any(p => p.X > area.MinX - pins.Diameter && p.X < area.MaxX + pins.Diameter && p.Y > area.MinY - pins.Diameter && p.Y < area.MaxY + pins.Diameter))
-                        throw new InvalidOperationException("Der Rohling würde beim Vorbohren auf einem Passstift liegen. Die Lage zum Vorbohren ändern.");
+                        throw new InvalidOperationException("The blank would lie on an alignment pin during pre-drilling. Change the position for pre-drilling.");
                     var holes = pins.OffsetsUnder(blank).Select(o => new Drill(new Point2D(center.X, center.Y + o), pins.Diameter)).ToList();
                     var outline = PolygonOperations.ToClosedPolylines(new[] { PolygonOperations.Rectangle(area) });
                     return Drilling(step, holes, outline, settings.Job.MaterialHeight, s.TravelHeight, s.DrillDepth, s.PlungeFeed, s.TravelFeed);
@@ -213,17 +213,17 @@ namespace PCBMiniFactory.Workflow
                 case StepKind.Outline:
                 {
                     var s = settings.Outline;
-                    if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
-                    // Fräser außen an der Kontur, in Aussparungen innen. Kleine Konturen zuerst, damit die Platine bis zuletzt hält.
+                    if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "The cutter diameter must be greater than 0.");
+                    // Cutter outside the outline, inside cut-outs. Small contours first so that the board holds until the end.
                     var cut = PolygonOperations.Offset(BoardArea(board), s.ToolDiameter / 2, round: true)
                         .OrderBy(p => Math.Abs(Area(p)))
                         .ToList();
                     var paths = placement.Map(PolygonOperations.ToClosedPolylines(cut), BoardSide.Top);
-                    if (s.TabCount < 0) throw new ArgumentOutOfRangeException(nameof(s.TabCount), "Die Anzahl der Haltestege darf nicht negativ sein.");
-                    if (s.TabCount > 0 && s.TabWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.TabWidth), "Die Stegbreite muss größer als 0 sein.");
+                    if (s.TabCount < 0) throw new ArgumentOutOfRangeException(nameof(s.TabCount), "The number of tabs must not be negative.");
+                    if (s.TabCount > 0 && s.TabWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.TabWidth), "The tab width must be greater than 0.");
                     if (s.TabCount > 0 && (s.TabHeight <= 0 || s.TabHeight > settings.Job.MaterialHeight))
-                        throw new ArgumentOutOfRangeException(nameof(s.TabHeight), "Die Stegstärke muss zwischen 0 und der Materialstärke liegen.");
-                    // Stege nur an Außenkonturen: gleiche Umlaufrichtung wie die größte Kontur. Ausschnitte dürfen herausfallen.
+                        throw new ArgumentOutOfRangeException(nameof(s.TabHeight), "The tab thickness must be between 0 and the material thickness.");
+                    // Tabs only on outer contours: same winding direction as the largest contour. Cut-outs may fall out.
                     double tabLength = s.TabWidth + s.ToolDiameter;
                     double outerSign = cut.Count == 0 ? 1 : Math.Sign(Area(cut[^1]));
                     var tabs = cut.Select((polygon, i) => Math.Sign(Area(polygon)) == outerSign ? TabCenters(paths[i], s.TabCount, tabLength) : Array.Empty<double>())
@@ -250,12 +250,12 @@ namespace PCBMiniFactory.Workflow
             }
         }
 
-        /// <summary>Breite einer Laserlinie; sie gehört zum Gerät und gilt für alle Schritte.</summary>
+        /// <summary>Width of a laser line; it belongs to the device and applies to all steps.</summary>
         internal static double SpotWidth(MachineProfile profile) => profile.LaserSpotWidth > 0
             ? profile.LaserSpotWidth
-            : throw new InvalidOperationException("Die Breite des Laserpunkts im Maschinenprofil muss größer als 0 sein.");
+            : throw new InvalidOperationException("The width of the laser spot in the machine profile must be greater than 0.");
 
-        /// <summary>Füllt eine Fläche: Konturbahnen, innen wahlweise Schraffur.</summary>
+        /// <summary>Fills an area: contour paths, optionally hatch inside.</summary>
         public static IReadOnlyList<Polyline> FillArea(IReadOnlyList<Polygon> area, double width, double hatchAngle, double hatchSpacingPercent,
             int contourPasses = 1, IProgress<double> progress = null, bool hatchRest = true) =>
             OffsetPolyLinesCalculator.Hatch(area, width, hatchAngle, hatchSpacingPercent / 100.0, contourPasses, progress, hatchRest).Passes;
@@ -263,7 +263,7 @@ namespace PCBMiniFactory.Workflow
         private static StepOutput Laser(ProcessStep step, Placement placement, IReadOnlyList<Polyline> paths,
             IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, double materialHeight, bool constantPower, bool alreadyMapped = false)
         {
-            if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "Der Vorschub muss größer als 0 sein.");
+            if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "The feed rate must be greater than 0.");
             var mapped = alreadyMapped ? paths : placement.Map(paths, step.Side);
             double fraction = Math.Clamp(power, 0, 100) / 100.0;
             return new StepOutput(step, mapped, Array.Empty<Drill>(), context, lineWidth,
@@ -272,20 +272,20 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Lack über den Pads mit einem Gravier- oder Kratzfräser abtragen: jede Öffnung von außen nach innen ausräumen,
-        /// ein Durchgang knapp unter der Oberfläche.
+        /// Remove the lacquer over the pads with an engraving or scraping bit: clear each opening from outside to inside,
+        /// one pass just below the surface.
         /// </summary>
         private static StepOutput Scrape(ProcessStep step, Placement placement, IReadOnlyList<Polygon> openings, IReadOnlyList<Polyline> context, MaskSettings s, double materialHeight, MachineProfile profile, IProgress<double> progress)
         {
-            if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
-            if (s.Depth <= 0 || s.Depth >= materialHeight) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Abtragtiefe muss größer als 0 und kleiner als die Materialstärke sein.");
-            if (s.MillFeed <= 0) throw new ArgumentOutOfRangeException(nameof(s.MillFeed), "Der Vorschub muss größer als 0 sein.");
+            if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "The cutter diameter must be greater than 0.");
+            if (s.Depth <= 0 || s.Depth >= materialHeight) throw new ArgumentOutOfRangeException(nameof(s.Depth), "The removal depth must be greater than 0 and smaller than the material thickness.");
+            if (s.MillFeed <= 0) throw new ArgumentOutOfRangeException(nameof(s.MillFeed), "The feed rate must be greater than 0.");
             var paths = placement.Map(FillArea(openings, s.ToolDiameter, profile.HatchAngle, s.HatchSpacing, s.ContourPasses, progress), step.Side);
             var mill = new MillSettings
             {
                 MaterialHeight = materialHeight,
                 TravelHeight = s.TravelHeight,
-                // Genau ein Durchgang: Tiefe gleich Zustellung, unterste Höhe ist die Oberfläche minus Abtragtiefe.
+                // Exactly one pass: depth equals depth per pass, the lowest height is the surface minus the removal depth.
                 DepthPerPass = s.Depth,
                 ExtraDepth = -(materialHeight - s.Depth),
                 Feed = s.MillFeed,
@@ -309,14 +309,14 @@ namespace PCBMiniFactory.Workflow
             return new StepOutput(step, Array.Empty<Polyline>(), holes, context, 0, m => DrillJob.Run(m, centers, drill));
         }
 
-        /// <summary>Kontur der Platine; ohne Konturlage das umschließende Rechteck.</summary>
+        /// <summary>Outline of the board; without an outline layer the bounding rectangle.</summary>
         private static IReadOnlyList<Polygon> BoardArea(BoardData board) =>
             board.HasOutline ? board.Outline : new[] { PolygonOperations.Rectangle(board.Bounds) };
 
         private static IReadOnlyList<Polyline> Context(BoardData board, Placement placement, BoardSide side)
         {
             var polygons = board.Layer(LayerKind.Copper, side).Concat(BoardArea(board));
-            // Nur die Platine; den Rohling zeichnet die Oberfläche selbst, weil er beim Verschieben der Platine liegen bleibt.
+            // Only the board; the user interface draws the blank itself because it stays put when the board is moved.
             return placement.Map(PolygonOperations.ToClosedPolylines(polygons), side);
         }
 
@@ -361,7 +361,7 @@ namespace PCBMiniFactory.Workflow
 
         private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
-        /// <summary>Gleichmäßig verteilte Stegmitten, um eine halbe Teilung versetzt; keine, wenn die Kontur zu kurz ist.</summary>
+        /// <summary>Evenly spaced tab centres, shifted by half a spacing; none if the contour is too short.</summary>
         internal static double[] TabCenters(Polyline path, int count, double tabLength)
         {
             double length = Length(path);
@@ -369,7 +369,7 @@ namespace PCBMiniFactory.Workflow
             return Enumerable.Range(0, count).Select(k => (k + 0.5) * length / count).ToArray();
         }
 
-        /// <summary>Teilstück eines Linienzugs zwischen zwei Weglängen.</summary>
+        /// <summary>Part of a polyline between two distances along it.</summary>
         internal static Polyline Section(Polyline path, double from, double to)
         {
             var points = new List<Point2D>();

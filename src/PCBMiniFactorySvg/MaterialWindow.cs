@@ -9,8 +9,8 @@ using System.Windows.Controls;
 namespace PCBMiniFactorySvg
 {
     /// <summary>
-    /// Materialien mit ihren Laserwerten anlegen, ändern und löschen. Jede Änderung gilt sofort und wird über
-    /// <c>changed</c> gespeichert.
+    /// Create, change and delete materials with their laser values. Every change applies immediately and is saved via
+    /// <c>changed</c>.
     /// </summary>
     public sealed class MaterialWindow : Window
     {
@@ -23,7 +23,7 @@ namespace PCBMiniFactorySvg
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _changed = changed ?? (() => { });
-            Title = "Materialien";
+            Title = "Materials";
             Width = 640;
             Height = 660;
             MinWidth = 520;
@@ -32,13 +32,13 @@ namespace PCBMiniFactorySvg
             Background = (System.Windows.Media.Brush)Application.Current.Resources["PanelBrush"];
 
             _list = new ListBox { Margin = new Thickness(0, 0, 0, 8) };
-            AutomationProperties.SetName(_list, "Materialien");
+            AutomationProperties.SetName(_list, "Materials");
             _list.SelectionChanged += (s, e) => ShowSelected();
 
             var buttons = new WrapPanel();
-            buttons.Children.Add(MakeButton("Neu", (s, e) => Add(new SvgMaterial())));
-            buttons.Children.Add(MakeButton("Kopieren", (s, e) => CopySelected()));
-            buttons.Children.Add(MakeButton("Löschen", (s, e) => DeleteSelected()));
+            buttons.Children.Add(MakeButton("New", (s, e) => Add(new SvgMaterial())));
+            buttons.Children.Add(MakeButton("Copy", (s, e) => CopySelected()));
+            buttons.Children.Add(MakeButton("Delete", (s, e) => DeleteSelected()));
 
             var left = new DockPanel { Margin = new Thickness(12) };
             DockPanel.SetDock(buttons, Dock.Bottom);
@@ -48,7 +48,7 @@ namespace PCBMiniFactorySvg
             _form = new ContentControl { Margin = new Thickness(12), Focusable = false };
             var right = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _form };
 
-            var close = MakeButton("Schließen", (s, e) => Close());
+            var close = MakeButton("Close", (s, e) => Close());
             close.IsCancel = true;
             close.IsDefault = true;
             var bottom = new DockPanel { Margin = new Thickness(12, 0, 12, 12) };
@@ -56,7 +56,7 @@ namespace PCBMiniFactorySvg
             bottom.Children.Add(close);
             bottom.Children.Add(new TextBlock
             {
-                Text = "Gewählt wird das Material unter „Motiv und Lage“. Gute Werte findest du mit dem Materialtest.",
+                Text = "The material is selected under “Artwork and placement”. The material test helps you find good values.",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = (System.Windows.Media.Brush)Application.Current.Resources["MutedBrush"],
                 VerticalAlignment = VerticalAlignment.Center,
@@ -76,7 +76,7 @@ namespace PCBMiniFactorySvg
             Content = grid;
 
             Refresh(_settings.Materials.FirstOrDefault(m => m.Name == _settings.Placement.Material) ?? _settings.Materials.FirstOrDefault());
-            // Ein Feld, das gerade bearbeitet wird, übernimmt seinen Wert beim Schließen.
+            // A field being edited applies its value when closing.
             Closing += (s, e) => System.Windows.Input.Keyboard.ClearFocus();
         }
 
@@ -116,7 +116,7 @@ namespace PCBMiniFactorySvg
                 {
                     _settings.RenameMaterial(material, name);
                     name = material.Name;
-                    // Das Feld kann seinen Wert auch erst beim Wechsel zu einem anderen Eintrag übernehmen.
+                    // The field may also apply its value only when switching to another entry.
                     foreach (var item in _list.Items.OfType<ListBoxItem>().Where(i => i.Tag == material))
                     {
                         item.Content = name;
@@ -146,9 +146,9 @@ namespace PCBMiniFactorySvg
         {
             var material = Selected;
             if (material == null) return;
-            string text = "Material „" + material.Name + "“ mit seinen Werten löschen?"
-                + (_settings.Placement.Material == material.Name ? "\n\nEs ist gerade gewählt. Danach ist kein Material gewählt, und die Laserschritte nehmen ihre eigenen Werte." : "");
-            if (MessageBox.Show(this, text, "Material löschen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            string text = "Delete material “" + material.Name + "” with its values?"
+                + (_settings.Placement.Material == material.Name ? "\n\nIt is currently selected. Afterwards no material is selected and the laser steps use their own values." : "");
+            if (MessageBox.Show(this, text, "Delete material", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             _settings.RemoveMaterial(material);
             _changed();
             Refresh(null);

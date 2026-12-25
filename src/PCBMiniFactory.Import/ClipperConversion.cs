@@ -7,7 +7,7 @@ namespace PCBMiniFactory.Import
 {
     internal static class ClipperConversion
     {
-        // Entspricht der Skalierung von PolyLine.toPolygon in GerberLibrary.
+        // Matches the scaling of PolyLine.toPolygon in GerberLibrary.
         private const double ClipperUnitsPerMm = 1E5;
 
         public static IReadOnlyList<Polygon> ToPolygons(List<List<IntPoint>> polygons)

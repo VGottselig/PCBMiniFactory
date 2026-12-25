@@ -3,10 +3,10 @@ using System.Collections.Generic;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Eine Bewegung der simulierten Maschine, in Maschinenkoordinaten mit Werkzeugversatz.</summary>
+    /// <summary>One move of the simulated machine, in machine coordinates with tool offset.</summary>
     public sealed record SimulatedMove(Point2D From, Point2D To, double Z, bool LaserOn, bool SpindleOn, Tool Tool, int Feed, bool Rapid = false);
 
-    /// <summary>Zeichnet alle Bewegungen und Schaltzustände auf, ohne G-Code zu erzeugen. Für Tests und Vorschau.</summary>
+    /// <summary>Records all moves and switching states without generating G-code. For tests and preview.</summary>
     public sealed class SimulatedMachine : IMachine
     {
         private readonly List<SimulatedMove> _moves = new List<SimulatedMove>();

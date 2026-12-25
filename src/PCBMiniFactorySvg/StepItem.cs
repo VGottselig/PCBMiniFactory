@@ -10,10 +10,10 @@ using System.Windows.Media;
 
 namespace PCBMiniFactorySvg
 {
-    /// <summary>Eine Zeile unter dem Titel: Bereich oder Werkzeug, Farbe und Vorlage.</summary>
+    /// <summary>A line below the title: section or tool, colour and preset.</summary>
     public sealed record StepDetail(string Text, Brush Swatch, Visibility SwatchVisibility);
 
-    /// <summary>Ein Eintrag in der Liste: die Übersicht (Motiv und Lage) oder ein Schritt.</summary>
+    /// <summary>An entry in the list: the overview (Artwork and placement) or a step.</summary>
     public sealed class StepItem : INotifyPropertyChanged
     {
         private string _summary = "";
@@ -34,13 +34,13 @@ namespace PCBMiniFactorySvg
 
         public static StepItem Overview() => new StepItem(null);
 
-        /// <param name="material">Name des gewählten Materials, für die Zeilen unter dem Titel.</param>
-        /// <param name="objects">Bearbeitung je Objekt der Zeichnung in einem Laserschritt.</param>
+        /// <param name="material">Name of the selected material, for the lines below the title.</param>
+        /// <param name="objects">Processing per object of the drawing in a laser step.</param>
         public static StepItem For(SvgStep step, System.Func<string> material, System.Func<SvgStep, IReadOnlyList<SvgObjectSetting>> objects) => new StepItem(step, material, objects);
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        /// <summary>Null bei der Übersicht.</summary>
+        /// <summary>Null for the overview.</summary>
         public SvgStep Step { get; }
 
         public SvgOperation? Operation => Step?.Operation;
@@ -49,16 +49,16 @@ namespace PCBMiniFactorySvg
         public static string NameOf(SvgOperation operation) => operation switch
         {
             SvgOperation.Laser => "Laser",
-            SvgOperation.MillEngrave => "Gravieren",
-            SvgOperation.MillPocket => "Taschen ausräumen",
-            _ => "Ausschneiden",
+            SvgOperation.MillEngrave => "Engrave",
+            SvgOperation.MillPocket => "Clear pockets",
+            _ => "Cut out",
         };
 
-        public static string GroupOf(SvgOperation operation) => SvgPlanner.ToolOf(operation) == Tool.Laser ? "Laser" : "Fräsen";
+        public static string GroupOf(SvgOperation operation) => SvgPlanner.ToolOf(operation) == Tool.Laser ? "Laser" : "Mill";
 
-        public static string NameOf(ISvgLaserSection section) => section.Work == SvgLaserWork.Cut ? "Schneiden" : "Gravieren";
+        public static string NameOf(ISvgLaserSection section) => section.Work == SvgLaserWork.Cut ? "Cut" : "Engrave";
 
-        public string Title => Operation is SvgOperation op ? NameOf(op) : "Motiv und Lage";
+        public string Title => Operation is SvgOperation op ? NameOf(op) : "Artwork and placement";
 
         public ImageSource Icon => Operation switch
         {
@@ -71,7 +71,7 @@ namespace PCBMiniFactorySvg
 
         public ImageSource IconSelected => Icons.Selected(Icon);
 
-        /// <summary>Farbe der Bahnen in der Vorschau.</summary>
+        /// <summary>Colour of the paths in the preview.</summary>
         public Color Color => Operation switch
         {
             null => Color.FromRgb(0x5B, 0x63, 0x70),
@@ -84,10 +84,10 @@ namespace PCBMiniFactorySvg
         private static readonly Color FillColor = Color.FromRgb(0xF0, 0x8A, 0x24);
         private static readonly Color CutColor = Color.FromRgb(0xF5, 0xC2, 0x3A);
 
-        /// <summary>Farbe der Bahnen: im Laserschritt Gravieren und Schneiden verschieden.</summary>
+        /// <summary>Colour of the paths: different for engraving and cutting in the laser step.</summary>
         public Color ColorOf(ISvgStepSettings section) => section is ISvgLaserSection { Work: SvgLaserWork.Cut } ? CutColor : Color;
 
-        /// <summary>Position in der Reihenfolge, ab 1.</summary>
+        /// <summary>Position in the order, from 1.</summary>
         public int Number
         {
             get => _number;
@@ -96,21 +96,21 @@ namespace PCBMiniFactorySvg
 
         public string NumberText => IsOverview ? "" : Number + ".";
 
-        /// <summary>Dateiname ohne Motivname und Endung.</summary>
+        /// <summary>File name without artwork name and extension.</summary>
         public string FileStem => Operation switch
         {
             null => "",
             SvgOperation.Laser => Number + "_Laser",
-            SvgOperation.MillEngrave => Number + "_Fraesen_Gravur",
-            SvgOperation.MillPocket => Number + "_Fraesen_Taschen",
-            _ => Number + "_Fraesen_Ausschneiden",
+            SvgOperation.MillEngrave => Number + "_Mill_engrave",
+            SvgOperation.MillPocket => Number + "_Mill_pockets",
+            _ => Number + "_Mill_cut_out",
         };
 
         public string AutomationName => IsOverview ? Title : NumberText + " " + Title;
         public Tool Tool => Operation is SvgOperation op ? SvgPlanner.ToolOf(op) : Tool.Laser;
-        public string ToolText => IsOverview ? "" : Tool == Tool.Laser ? "Laser" : "Fräser";
+        public string ToolText => IsOverview ? "" : Tool == Tool.Laser ? "Laser" : "Cutter";
 
-        /// <summary>Beim Laser je Bearbeitung eine Zeile mit der Zahl ihrer Objekte, beim Fräser Farbe und Vorlage.</summary>
+        /// <summary>For the laser one line per kind of processing with the number of its objects, for the cutter colour and preset.</summary>
         public IReadOnlyList<StepDetail> Details
         {
             get
@@ -122,15 +122,15 @@ namespace PCBMiniFactorySvg
                     var objects = _objects(Step);
                     if (objects.Count == 0) return System.Array.Empty<StepDetail>();
                     var groups = objects.Where(o => o.Work != SvgObjectWork.Off).GroupBy(o => o.Work).OrderBy(g => g.Key).ToList();
-                    if (groups.Count == 0) return new[] { Line("Kein Objekt wird gelasert") };
+                    if (groups.Count == 0) return new[] { Line("No object is lasered") };
                     string material = _material();
-                    return groups.Select(g => Line(ObjectRow.WorkNames[(int)g.Key] + " · " + g.Count() + (g.Count() == 1 ? " Objekt" : " Objekte")
+                    return groups.Select(g => Line(ObjectRow.WorkNames[(int)g.Key] + " · " + g.Count() + (g.Count() == 1 ? " object" : " objects")
                         + (g.Key == SvgObjectWork.Custom || material == SvgMaterial.None ? "" : " · " + material))).ToList();
                 }
                 return Step.Sections.OfType<ISvgMillSection>().Select(s =>
                 {
                     bool all = s.Color == SvgSettings.AllColors;
-                    return new StepDetail(ToolText + " · " + (all ? "alle Farben" : s.Color) + " · " + (s.Preset == SvgPreset.Custom ? "eigene Werte" : s.Preset),
+                    return new StepDetail(ToolText + " · " + (all ? "all colours" : s.Color) + " · " + (s.Preset == SvgPreset.Custom ? "own values" : s.Preset),
                         all ? Brushes.Transparent : BrushOf(s.Color), all ? Visibility.Collapsed : Visibility.Visible);
                 }).ToList();
             }
@@ -142,10 +142,10 @@ namespace PCBMiniFactorySvg
             catch (System.FormatException) { return Brushes.Transparent; }
         }
 
-        /// <summary>Schon einmal angeklickt: Seine Bahnen folgen dann jeder Änderung an Lage und Material.</summary>
+        /// <summary>Clicked before: its paths then follow every change of position and material.</summary>
         public bool WasOpened { get; set; }
 
-        /// <summary>Werkzeugwege je Gruppe gleicher Werte; leer, wenn es nichts zu tun gibt, null vor der Berechnung.</summary>
+        /// <summary>Toolpaths per group of equal values; empty if there is nothing to do, null before the calculation.</summary>
         public IReadOnlyList<SvgSectionOutput> Outputs { get; set; }
         public IReadOnlyList<SimulatedMove> Moves { get; set; }
         public double[] MoveTimes { get; set; }
@@ -177,23 +177,23 @@ namespace PCBMiniFactorySvg
             set { _isSaved = value; OnChanged(); }
         }
 
-        /// <summary>Nach einer Änderung der Einstellungen: Farbe und Vorlage neu anzeigen.</summary>
+        /// <summary>After a change of the settings: show colour and preset again.</summary>
         public void Refresh()
         {
             OnChanged(nameof(Details));
         }
 
-        /// <summary>Was vor dem Start an der Maschine zu tun ist.</summary>
+        /// <summary>What to do at the machine before starting.</summary>
         public string Instructions => Operation switch
         {
-            null => "SVG öffnen (Knopf oben oder Ziehen und Ablegen) oder mit „Neu“ selbst zeichnen. Werkzeuge über der Vorschau: "
-                + "Verschieben bewegt das ganze Motiv, Auswählen greift einzelne Formen, Linie bis Oval zeichnen neue. "
-                + "Links einen Schritt wählen, um ihn einzustellen, zu speichern oder zu starten; im Laserschritt bekommt jedes Objekt seine eigene Bearbeitung.",
-            SvgOperation.Laser => "Laser montieren. Unten für jedes Objekt wählen, was mit ihm passiert. Gravieren füllt Flächen und fährt Linien nach, Schneiden folgt dem Rand. "
-                + "Alles läuft in einem Durchlauf, Gravieren immer zuerst. Ohne Fokushöhe im Maschinenprofil vorher auf das Material scharf stellen.",
-            SvgOperation.MillEngrave => "Gravierfräser montieren und die Höhe auf die Unterlage einmessen. Fräst entlang der Linien bis zur eingestellten Tiefe.",
-            SvgOperation.MillPocket => "Fräser montieren und die Höhe auf die Unterlage einmessen. Räumt die gefüllten Flächen Lage für Lage bis zur Tiefe aus.",
-            _ => "Fräser montieren, eine Opferplatte unterlegen und die Höhe auf die Unterlage einmessen. Schneidet die Teile aus; sie bleiben an den Haltestegen hängen.",
+            null => "Open an SVG (button at the top or drag and drop) or draw your own with “New”. Tools above the preview: "
+                + "Move moves the whole artwork, Select grabs individual shapes, Line to Oval draw new ones. "
+                + "Select a step on the left to set it up, save or start it; in the laser step every object gets its own processing.",
+            SvgOperation.Laser => "Mount the laser. Choose below what happens to each object. Engrave fills areas and traces lines, Cut follows the edge. "
+                + "Everything runs in one go, engraving always first. Without a focus height in the machine profile, focus on the material first.",
+            SvgOperation.MillEngrave => "Mount an engraving bit and set the height on the bed. Mills along the lines down to the set depth.",
+            SvgOperation.MillPocket => "Mount a cutter and set the height on the bed. Clears the filled areas layer by layer down to the depth.",
+            _ => "Mount a cutter, put a sacrificial board underneath and set the height on the bed. Cuts out the parts; they stay attached at the tabs.",
         };
 
         private void OnChanged([CallerMemberName] string name = null) =>

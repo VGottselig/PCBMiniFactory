@@ -7,8 +7,8 @@ using System.Text.Json;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Verwaltet mehrere Maschinenprofile als einzelne JSON-Dateien und merkt sich die zuletzt gewählte Maschine.
-    /// Ablage: &lt;Wurzel&gt;\machines\*.json und &lt;Wurzel&gt;\settings.json.
+    /// Manages several machine profiles as individual JSON files and remembers the machine selected last.
+    /// Location: &lt;root&gt;\machines\*.json and &lt;root&gt;\settings.json.
     /// </summary>
     public sealed class MachineLibrary
     {
@@ -25,25 +25,49 @@ namespace PCBMiniFactory.Machine
             Root = root;
         }
 
-        /// <summary>Standardablage: %APPDATA%\PCBMiniFactory</summary>
-        public static string DefaultRoot =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PCBMiniFactory");
+        /// <summary>
+        /// Default location: the folder "data" next to the program if it exists (portable version),
+        /// otherwise %APPDATA%\PCBMiniFactory.
+        /// </summary>
+        public static string DefaultRoot { get; } = RootFor(AppContext.BaseDirectory);
+
+        public static string RootFor(string programFolder)
+        {
+            string portable = Path.Combine(programFolder, "data");
+            return Directory.Exists(portable) ? portable
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PCBMiniFactory");
+        }
+
+        /// <summary>
+        /// Path of a settings file in the default location. A file still under its former name is renamed first,
+        /// so nothing the user entered is lost.
+        /// </summary>
+        public static string DataFile(string name, string formerName) => DataFile(DefaultRoot, name, formerName);
+
+        public static string DataFile(string root, string name, string formerName)
+        {
+            string path = Path.Combine(root, name), former = Path.Combine(root, formerName);
+            if (File.Exists(path) || !File.Exists(former)) return path;
+            try { File.Move(former, path); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return former; }
+            return path;
+        }
 
         public string Root { get; }
 
         public string MachinesFolder => Path.Combine(Root, MachinesFolderName);
 
-        /// <summary>Alle Profile, nach Name sortiert.</summary>
+        /// <summary>All profiles, sorted by name.</summary>
         public IReadOnlyList<MachineProfile> Profiles => _profiles;
 
-        /// <summary>Dateien, die nicht gelesen werden konnten, mit Fehlertext.</summary>
+        /// <summary>Files that could not be read, with the error text.</summary>
         public IReadOnlyList<string> LoadErrors => _loadErrors;
 
         public MachineProfile Selected { get; private set; }
 
         /// <summary>
-        /// Öffnet die Bibliothek. Ist sie leer, wird ein bisheriges Einzelprofil übernommen
-        /// und die Vorlagen Marlin und Snapmaker A350T angelegt.
+        /// Opens the library. If it is empty, an existing single profile is taken over
+        /// and the templates Marlin and Snapmaker A350T are created.
         /// </summary>
         public static MachineLibrary Open(string root)
         {
@@ -59,29 +83,29 @@ namespace PCBMiniFactory.Machine
         public MachineProfile Find(string name) =>
             name == null ? null : _profiles.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>Wählt eine Maschine und merkt sich die Auswahl.</summary>
+        /// <summary>Selects a machine and remembers the selection.</summary>
         public void Select(string name)
         {
-            Selected = Find(name) ?? throw new ArgumentException("Unbekannte Maschine: " + name, nameof(name));
+            Selected = Find(name) ?? throw new ArgumentException("Unknown machine: " + name, nameof(name));
             WriteSelectedName(Selected.Name);
         }
 
         /// <summary>
-        /// Speichert ein Profil. Mit <paramref name="previousName"/> wird ein bestehendes Profil ersetzt,
-        /// auch wenn es umbenannt wurde. War es ausgewählt, bleibt es ausgewählt.
+        /// Saves a profile. With <paramref name="previousName"/> an existing profile is replaced,
+        /// even if it was renamed. If it was selected, it stays selected.
         /// </summary>
         public void Save(MachineProfile profile, string previousName = null)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             string name = profile.Name?.Trim();
             if (string.IsNullOrEmpty(name))
-                throw new ArgumentException("Die Maschine braucht einen Namen.", nameof(profile));
+                throw new ArgumentException("The machine needs a name.", nameof(profile));
             profile = profile with { Name = name };
 
             bool renamed = previousName != null && !string.Equals(previousName, name, StringComparison.OrdinalIgnoreCase);
             bool exists = Find(name) != null;
             if (exists && (previousName == null || renamed))
-                throw new ArgumentException("Eine Maschine mit dem Namen \"" + name + "\" gibt es schon.", nameof(profile));
+                throw new ArgumentException("A machine named \"" + name + "\" already exists.", nameof(profile));
 
             bool wasSelected = Selected != null && previousName != null
                 && string.Equals(Selected.Name, previousName, StringComparison.OrdinalIgnoreCase);
@@ -100,12 +124,12 @@ namespace PCBMiniFactory.Machine
                 Selected = Find(Selected.Name);
         }
 
-        /// <summary>Löscht ein Profil. Die letzte Maschine kann nicht gelöscht werden.</summary>
+        /// <summary>Deletes a profile. The last machine cannot be deleted.</summary>
         public void Delete(string name)
         {
-            var profile = Find(name) ?? throw new ArgumentException("Unbekannte Maschine: " + name, nameof(name));
+            var profile = Find(name) ?? throw new ArgumentException("Unknown machine: " + name, nameof(name));
             if (_profiles.Count == 1)
-                throw new InvalidOperationException("Die letzte Maschine kann nicht gelöscht werden.");
+                throw new InvalidOperationException("The last machine cannot be deleted.");
             File.Delete(_paths[profile.Name]);
             bool wasSelected = ReferenceEquals(Selected, profile) || string.Equals(Selected?.Name, profile.Name, StringComparison.OrdinalIgnoreCase);
             Reload();
@@ -115,7 +139,7 @@ namespace PCBMiniFactory.Machine
                 Selected = Find(Selected.Name);
         }
 
-        /// <summary>Freier Name auf Basis eines Vorschlags, z. B. "Neue Maschine 2".</summary>
+        /// <summary>Free name based on a suggestion, e.g. "New machine 2".</summary>
         public string UniqueName(string suggestion)
         {
             if (Find(suggestion) == null) return suggestion;
@@ -165,7 +189,7 @@ namespace PCBMiniFactory.Machine
                         profile = profile with { Name = Path.GetFileNameWithoutExtension(file) };
                     if (_paths.ContainsKey(profile.Name))
                     {
-                        _loadErrors.Add(file + ": Name \"" + profile.Name + "\" ist doppelt vergeben.");
+                        _loadErrors.Add(file + ": the name \"" + profile.Name + "\" is used twice.");
                         continue;
                     }
                     _paths[profile.Name] = file;
@@ -182,7 +206,7 @@ namespace PCBMiniFactory.Machine
         private string UniquePath(string name)
         {
             string safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
-            if (safe.Length == 0) safe = "Maschine";
+            if (safe.Length == 0) safe = "Machine";
             string path = Path.Combine(MachinesFolder, safe + ".json");
             for (int i = 2; File.Exists(path); i++)
                 path = Path.Combine(MachinesFolder, safe + " " + i + ".json");

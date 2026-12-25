@@ -37,10 +37,10 @@ namespace PCBMiniFactory.Tests
             using var temp = new TestData.TempDirectory();
             var library = MachineLibrary.Open(temp.Path);
 
-            library.Save(MachineProfile.Default with { Name = "Werkstatt/Fräse", LaserPower = 42 });
+            library.Save(MachineProfile.Default with { Name = "Workshop/Mill", LaserPower = 42 });
             var reopened = MachineLibrary.Open(temp.Path);
 
-            Assert.Equal(42, reopened.Find("Werkstatt/Fräse").LaserPower);
+            Assert.Equal(42, reopened.Find("Workshop/Mill").LaserPower);
         }
 
         [Fact]
@@ -98,11 +98,11 @@ namespace PCBMiniFactory.Tests
         public void LegacySingleProfile_IsImported()
         {
             using var temp = new TestData.TempDirectory();
-            MachineProfileStore.Save(MachineProfile.Default with { Name = "Alter Umbau", LaserPower = 99 }, Path.Combine(temp.Path, "machine-profile.json"));
+            MachineProfileStore.Save(MachineProfile.Default with { Name = "Old conversion", LaserPower = 99 }, Path.Combine(temp.Path, "machine-profile.json"));
 
             var library = MachineLibrary.Open(temp.Path);
 
-            Assert.Equal("Alter Umbau", library.Selected.Name);
+            Assert.Equal("Old conversion", library.Selected.Name);
             Assert.Equal(99, library.Selected.LaserPower);
             Assert.Equal(3, library.Profiles.Count);
         }
@@ -112,7 +112,7 @@ namespace PCBMiniFactory.Tests
         {
             using var temp = new TestData.TempDirectory();
             var library = MachineLibrary.Open(temp.Path);
-            File.WriteAllText(Path.Combine(library.MachinesFolder, "kaputt.json"), "{ kein json");
+            File.WriteAllText(Path.Combine(library.MachinesFolder, "broken.json"), "{ not json");
 
             var reopened = MachineLibrary.Open(temp.Path);
 
@@ -121,14 +121,42 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
+        public void DataFile_TakesOverTheFormerName_OnlyOnce()
+        {
+            using var temp = new TestData.TempDirectory();
+            string former = Path.Combine(temp.Path, "alt.json"), current = Path.Combine(temp.Path, "new.json");
+            File.WriteAllText(former, "1");
+
+            Assert.Equal(current, MachineLibrary.DataFile(temp.Path, "new.json", "alt.json"));
+            Assert.Equal("1", File.ReadAllText(current));
+            Assert.False(File.Exists(former));
+
+            // The current file is never overwritten.
+            File.WriteAllText(former, "2");
+            Assert.Equal(current, MachineLibrary.DataFile(temp.Path, "new.json", "alt.json"));
+            Assert.Equal("1", File.ReadAllText(current));
+        }
+
+        [Fact]
+        public void PortableVersion_KeepsItsSettingsNextToTheProgram()
+        {
+            using var temp = new TestData.TempDirectory();
+            Assert.EndsWith("PCBMiniFactory", MachineLibrary.RootFor(temp.Path));
+
+            string data = Path.Combine(temp.Path, "data");
+            Directory.CreateDirectory(data);
+            Assert.Equal(data, MachineLibrary.RootFor(temp.Path));
+        }
+
+        [Fact]
         public void UniqueName_AddsNumber()
         {
             using var temp = new TestData.TempDirectory();
             var library = MachineLibrary.Open(temp.Path);
 
-            Assert.Equal("Neue Maschine", library.UniqueName("Neue Maschine"));
-            library.Save(MachineProfile.Default with { Name = "Neue Maschine" });
-            Assert.Equal("Neue Maschine 2", library.UniqueName("Neue Maschine"));
+            Assert.Equal("New machine", library.UniqueName("New machine"));
+            library.Save(MachineProfile.Default with { Name = "New machine" });
+            Assert.Equal("New machine 2", library.UniqueName("New machine"));
         }
     }
 }

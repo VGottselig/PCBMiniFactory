@@ -15,13 +15,13 @@ namespace PCBMiniFactory.Tests
     {
         private static readonly Lazy<BoardData> FullBoard = new Lazy<BoardData>(() => GerberBoard.LoadBoardData(TestData.Fixture("full_board")));
 
-        /// <summary>Pads und Bohrungen der Testplatine in Gerber-Koordinaten. Die Platine ist 20 × 15 mm, Mitte (10, 7,5).</summary>
+        /// <summary>Pads and holes of the test board in Gerber coordinates. The board is 20 × 15 mm, centre (10, 7.5).</summary>
         private static readonly Point2D[] Pads = { new(5, 5), new(15, 5), new(15, 10), new(5, 10) };
 
-        /// <summary>Standard-Stifte: Mitte (175, 175), ein Paar mit 90 mm Abstand, 3 mm.</summary>
+        /// <summary>Default pins: centre (175, 175), one pair with 90 mm distance, 3 mm.</summary>
         private static readonly PinLayout Pins = PinLayout.From(MachineProfile.Default);
 
-        /// <summary>Gerber-Koordinate der Oberseite auf der Maschine: Platinenmitte auf die Stiftmitte.</summary>
+        /// <summary>Gerber coordinate of the top side on the machine: board centre to pin centre.</summary>
         private static Point2D Top(Point2D p) => new Point2D(p.X - 10 + 175, p.Y - 7.5 + 175);
 
         private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
@@ -41,12 +41,12 @@ namespace PCBMiniFactory.Tests
             return StepPlanner.Plan(plan, step, profile ?? MachineProfile.Default);
         }
 
-        // ---------- Direkt starten ----------
+        // ---------- Starting directly ----------
 
         [Fact]
         public void DirectStart_KeepsFocusOnTheSurfaceOfEveryLaserStep()
         {
-            // Der Kopf steht beim Start schon auf der Oberfläche; jede andere Höhe als 0 wäre unscharf oder eine Kollision.
+            // The head is already on the surface at the start; any height other than 0 would be out of focus or a collision.
             var plan = Plan(s => { s.Job.MaterialHeight = 1.6; s.Paste.FoilThickness = 0.12; });
             var steps = plan.Steps.Where(s => s.ToolFor(plan.Settings) == Tool.Laser).ToList();
 
@@ -101,7 +101,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(15, b.MaxY, 1);
         }
 
-        // ---------- Schritte ----------
+        // ---------- Steps ----------
 
         [Fact]
         public void Plan_HasPreparationFirst_ThenStepsInWorkingOrder()
@@ -130,7 +130,7 @@ namespace PCBMiniFactory.Tests
             {
                 foreach (var file in Directory.GetFiles(TestData.Fixture("full_board")))
                     File.Copy(file, Path.Combine(temp.Path, Path.GetFileName(file)));
-                // Beschriftung und Paste auch auf der Unterseite.
+                // Silkscreen and paste on the bottom side as well.
                 File.Copy(TestData.Fixture("full_board", "board.gto"), Path.Combine(temp.Path, "board.gbo"));
                 File.Copy(TestData.Fixture("full_board", "board.gtp"), Path.Combine(temp.Path, "board.gbp"));
 
@@ -144,7 +144,7 @@ namespace PCBMiniFactory.Tests
                 Assert.Equal(new[] { BoardSide.Top, BoardSide.Bottom }, silk);
                 Assert.Equal(new[] { BoardSide.Top, BoardSide.Bottom }, paste);
 
-                // Die Beschriftung unten liegt gespiegelt: Linie von x = 2 bis 8 wird zu x = 12 bis 18.
+                // The bottom silkscreen is mirrored: the line from x = 2 to 8 becomes x = 12 to 18.
                 var bottom = StepPlanner.Plan(plan, plan.Steps.Single(s => s.Kind == StepKind.Silk && s.Side == BoardSide.Bottom), MachineProfile.Default);
                 var xs = bottom.Paths.SelectMany(p => p.Points).Select(p => p.X).ToList();
                 Assert.InRange(xs.Min(), 175 - 10 + 12 - 0.2, 175 - 10 + 12 + 0.2);
@@ -160,11 +160,11 @@ namespace PCBMiniFactory.Tests
             Assert.All(steps.Where(s => s.IsPreparation), s => Assert.Equal(0, s.Number));
             var board = steps.Where(s => !s.IsPreparation).ToList();
             Assert.Equal(Enumerable.Range(1, board.Count), board.Select(s => s.Number));
-            Assert.Equal("01_Kupfer_oben", board[0].FileStem);
-            Assert.Equal("00_Rohling_vorbohren", steps[1].FileStem);
+            Assert.Equal("01_Copper_top", board[0].FileStem);
+            Assert.Equal("00_Pre-drill_blank", steps[1].FileStem);
         }
 
-        // ---------- Stifte und Rohlinge ----------
+        // ---------- Pins and blanks ----------
 
         [Fact]
         public void Pins_AreSymmetricAroundCenter()
@@ -179,9 +179,9 @@ namespace PCBMiniFactory.Tests
             var blanks = PinLayout.ParseBlanks("160 x 100; 80×100\n50 X 160 mm; 12,5x30");
 
             Assert.Equal(new[] { new Blank(160, 100), new Blank(80, 100), new Blank(50, 160), new Blank(12.5, 30) }, blanks);
-            Assert.Equal(new[] { 90.0, 150.0 }, PinLayout.ParseNumbers("90; 150", "Stiftabstände"));
+            Assert.Equal(new[] { 90.0, 150.0 }, PinLayout.ParseNumbers("90; 150", "Pin distances"));
             Assert.Throws<FormatException>(() => PinLayout.ParseBlanks("160 mal 100"));
-            Assert.Throws<FormatException>(() => PinLayout.ParseNumbers("90; -5", "Stiftabstände"));
+            Assert.Throws<FormatException>(() => PinLayout.ParseNumbers("90; -5", "Pin distances"));
         }
 
         [Fact]
@@ -196,7 +196,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Blank_UsableAreaEndsBeforeTheInnerPins()
         {
-            // Stifte bei ±45, Radius 1,5, Abstand 1: entlang der Achse 2 · 42,5 = 85 mm.
+            // Pins at ±45, radius 1.5, distance 1: along the axis 2 · 42.5 = 85 mm.
             Assert.Equal((158.0, 85.0), Pins.UsableSize(new Blank(160, 100)));
             Assert.Equal((48.0, 85.0), Pins.UsableSize(new Blank(50, 160)));
         }
@@ -205,7 +205,7 @@ namespace PCBMiniFactory.Tests
         public void Blank_ChoosesSmallestThatFits_AndRotatesIfNeeded()
         {
             Assert.Equal((new Blank(80, 100), false), Pins.BestFit(21, 16));
-            // 30 breit und 120 lang passt nur gedreht, als 120 × 30 auf 160 × 100.
+            // 30 wide and 120 long only fits rotated, as 120 × 30 on 160 × 100.
             Assert.Equal((new Blank(160, 100), true), Pins.BestFit(30, 120));
             Assert.Null(Pins.BestFit(170, 90));
         }
@@ -218,10 +218,10 @@ namespace PCBMiniFactory.Tests
 
             var tooSmall = new PinLayout(Pins.Center, new[] { 90.0 }, 3, new[] { new Blank(15, 100) });
             var plan = ProcessPlan.Create(FullBoard.Value, new ProcessSettings { Job = { Blank = new Blank(15, 100).Name } }, tooSmall);
-            Assert.Contains("ragt über den Rohling", plan.Placement.FitProblem);
+            Assert.Contains("extends beyond the blank", plan.Placement.FitProblem);
         }
 
-        // ---------- Lage ----------
+        // ---------- Position ----------
 
         [Fact]
         public void Placement_PutsBoardCenterOnPinCenter()
@@ -240,7 +240,7 @@ namespace PCBMiniFactory.Tests
 
             foreach (var p in Pads)
             {
-                // Nach dem Wenden um die Stiftachse liegt ein Punkt der Oberseite dort, wo die Unterseite ihn erwartet.
+                // After flipping around the pin axis, a point of the top side lies where the bottom side expects it.
                 Point2D top = placement.Map(p, BoardSide.Top);
                 Point2D bottom = placement.Map(p, BoardSide.Bottom);
                 Assert.Equal(2 * 175 - top.X, bottom.X, 9);
@@ -253,7 +253,7 @@ namespace PCBMiniFactory.Tests
         {
             var placement = Plan(s => s.Job.Rotate = true).Placement;
 
-            // Rechte Kante der Platine (x = 20) zeigt nach dem Drehen nach oben.
+            // The right edge of the board (x = 20) faces up after rotating.
             Assert.Equal(185, placement.Map(new Point2D(20, 7.5), BoardSide.Top).Y, 9);
             Assert.Equal(175, placement.Map(new Point2D(20, 7.5), BoardSide.Top).X, 9);
             Assert.Equal(15 + 1, placement.BoardWidth, 9);
@@ -266,7 +266,7 @@ namespace PCBMiniFactory.Tests
             var placement = Plan(s => { s.Job.Blank = new Blank(160, 100).Name; s.Job.OffsetX = 40; s.Job.OffsetY = -5; }).Placement;
 
             Assert.Equal(new Point2D(215, 170), placement.Map(new Point2D(10, 7.5), BoardSide.Top));
-            // Nach dem Wenden um die Stiftachse liegt die Platine auf der anderen Seite.
+            // After flipping around the pin axis the board lies on the other side.
             Assert.Equal(new Point2D(135, 170), placement.Map(new Point2D(10, 7.5), BoardSide.Bottom));
             foreach (var p in Pads)
                 Assert.Equal(2 * 175 - placement.Map(p, BoardSide.Top).X, placement.Map(p, BoardSide.Bottom).X, 9);
@@ -276,13 +276,13 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Placement_Offset_BesideTheAxis_AllowsBoardsLongerThanThePinGap()
         {
-            // Neben der Stiftachse ist der Rohling 160 × 100 fast auf ganzer Länge frei: 98 statt 85 mm.
+            // Beside the pin axis the 160 × 100 blank is free over almost its whole length: 98 instead of 85 mm.
             var pins = Pins;
             var blank = new Blank(160, 100);
 
             Assert.Null(pins.FitProblem(blank, new Bounds2D(10, -47, 50, 47)));
-            Assert.Contains("Passstift", pins.FitProblem(blank, new Bounds2D(-20, -47, 20, 47)));
-            Assert.Contains("ragt", pins.FitProblem(blank, new Bounds2D(60, -10, 90, 10)));
+            Assert.Contains("alignment pin", pins.FitProblem(blank, new Bounds2D(-20, -47, 20, 47)));
+            Assert.Contains("extends beyond", pins.FitProblem(blank, new Bounds2D(60, -10, 90, 10)));
         }
 
         [Fact]
@@ -290,7 +290,7 @@ namespace PCBMiniFactory.Tests
         {
             var placement = Plan(s => { s.Job.Blank = new Blank(160, 100).Name; s.Job.OffsetY = 40; }).Placement;
 
-            Assert.Contains("Passstift", placement.FitProblem);
+            Assert.Contains("alignment pin", placement.FitProblem);
         }
 
         [Fact]
@@ -323,14 +323,14 @@ namespace PCBMiniFactory.Tests
                 {
                     Assert.InRange(p.X, blank.MinX, blank.MaxX);
                     Assert.InRange(p.Y, blank.MinY, blank.MaxY);
-                    // Die Schablone schneidet die Stiftlöcher absichtlich mit.
+                    // The stencil cuts the pin holes too, on purpose.
                     if (step.Kind != StepKind.PasteStencil)
                         Assert.True(Pins.Pins.Min(pin => Distance(pin, p)) > 1.5 + 1, step + ": " + p);
                 });
             }
         }
 
-        // ---------- Vorbereitung ----------
+        // ---------- Preparation ----------
 
         [Fact]
         public void TableHoles_DrillAllPins()
@@ -347,7 +347,7 @@ namespace PCBMiniFactory.Tests
             var output = Output(Plan(s => { s.BlankHoles.OffsetX = -85; s.BlankHoles.OffsetY = 3; }), StepKind.BlankHoles);
 
             Assert.Equal(new[] { new Point2D(90, 133), new Point2D(90, 223) }, output.Holes.Select(h => h.Center));
-            Assert.Equal("2 Löcher (2 × 3 mm)", output.Summary);
+            Assert.Equal("2 holes (2 × 3 mm)", output.Summary);
         }
 
         [Fact]
@@ -357,10 +357,10 @@ namespace PCBMiniFactory.Tests
             var step = plan.Steps.Single(s => s.Kind == StepKind.BlankHoles);
 
             var ex = Assert.Throws<InvalidOperationException>(() => StepPlanner.Plan(plan, step, MachineProfile.Default));
-            Assert.Contains("Passstift", ex.Message);
+            Assert.Contains("alignment pin", ex.Message);
         }
 
-        // ---------- Werkzeugwege ----------
+        // ---------- Toolpaths ----------
 
         [Fact]
         public void Copper_BottomIsMirrored()
@@ -375,21 +375,21 @@ namespace PCBMiniFactory.Tests
             var area = PolygonOperations.Difference(board.HasOutline ? board.Outline : new[] { PolygonOperations.Rectangle(board.Bounds) },
                 board.Layer(LayerKind.Copper, BoardSide.Bottom));
             var unmirrored = StepPlanner.FillArea(area, MachineProfile.Default.LaserSpotWidth, 0, s.HatchSpacing, s.ContourPasses, hatchRest: s.HatchRest);
-            // Gespiegelt an der Stiftachse x = 175.
+            // Mirrored at the pin axis x = 175.
             var expected = unmirrored.SelectMany(p => p.Points).Select(p => new Point2D(175 - (p.X - 10), p.Y - 7.5 + 175));
             var actual = bottom.Paths.SelectMany(p => p.Points).ToList();
             Assert.Equal(expected.Count(), actual.Count);
             Assert.All(expected.Zip(actual), e => Assert.True(Distance(e.First, e.Second) < 1e-9));
         }
 
-        /// <summary>Fläche um das Kupfer, wie bei „Negativ“: ein Rahmen um die Leiter, ohne die Leiter.</summary>
+        /// <summary>Area around the copper, as with "Negative": a frame around the traces, without the traces.</summary>
         private static IReadOnlyList<Polygon> Negative(Bounds2D frame, params Polygon[] copper) =>
             PolygonOperations.Difference(new[] { PolygonOperations.Rectangle(frame) }, copper);
 
         [Fact]
         public void Copper_Negative_ExposesNarrowGapBetweenTracksCompletely()
         {
-            // Zwei Leiterbahnen mit 0,3 mm Abstand, 5 Konturbahnen à 0,1 mm, mit Schraffur: Der Spalt muss ganz belichtet werden.
+            // Two traces with 0.3 mm spacing, 5 contour paths of 0.1 mm, with hatch: the gap must be exposed completely.
             var a = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(10, 1), new Point2D(0, 1) });
             var b = new Polygon(new[] { new Point2D(0, 1.3), new Point2D(10, 1.3), new Point2D(10, 2.3), new Point2D(0, 2.3) });
 
@@ -400,12 +400,12 @@ namespace PCBMiniFactory.Tests
                 for (double y = 1.005; y < 1.3; y += 0.01)
                 {
                     var p = new Point2D(x, y);
-                    Assert.True(passes.Min(l => DistanceToLine(l, p)) <= 0.05 + 0.01, $"Spalt bei {p} bleibt unbelichtet.");
+                    Assert.True(passes.Min(l => DistanceToLine(l, p)) <= 0.05 + 0.01, $"Gap at {p} stays unexposed.");
                 }
             }
-            // Und keine Bahn reicht mit ihrer Breite ins Kupfer.
+            // And no path reaches into the copper with its width.
             foreach (var p in passes.SelectMany(l => l.Points))
-                Assert.False(p.X > 0.06 && p.X < 9.94 && ((p.Y > 0.05 && p.Y < 0.95) || (p.Y > 1.35 && p.Y < 2.25)), $"Bahn im Kupfer bei {p}.");
+                Assert.False(p.X > 0.06 && p.X < 9.94 && ((p.Y > 0.05 && p.Y < 0.95) || (p.Y > 1.35 && p.Y < 2.25)), $"Path in the copper at {p}.");
         }
 
         [Fact]
@@ -415,14 +415,14 @@ namespace PCBMiniFactory.Tests
 
             var passes = OffsetPolyLinesCalculator.Hatch(Negative(new Bounds2D(-3, -3, 7, 7), pad), 0.1, 0, contourPasses: 5, hatchRest: false).Passes;
 
-            // Die innerste Bahn liegt eine halbe Linienbreite neben dem Pad.
+            // The innermost path lies half a line width beside the pad.
             Assert.Equal(0.05, passes.Min(l => DistanceToLine(l, new Point2D(4, 2))), 3);
         }
 
         [Fact]
         public void Copper_Negative_RingsRunRoundAroundCornersWithoutStrands()
         {
-            // Eine Bahn um ein eckiges Pad: an der Ecke genau eine halbe Breite entfernt (rund, keine Spitze), keine Stränge.
+            // One path around an angular pad: exactly half a width away at the corner (round, no spike), no strands.
             var pad = new Polygon(new[] { new Point2D(0, 0), new Point2D(4, 0), new Point2D(4, 4), new Point2D(0, 4) });
 
             foreach (int n in new[] { 1, 2 })
@@ -430,9 +430,9 @@ namespace PCBMiniFactory.Tests
                 var passes = OffsetPolyLinesCalculator.Hatch(Negative(new Bounds2D(-3, -3, 7, 7), pad), 0.1, 0, contourPasses: n, hatchRest: false).Passes;
 
                 Assert.All(passes, l => Assert.Equal(l.Points[0], l.Points[^1]));
-                // Der Bogen ist ein Vieleck mit Ecken auf dem Kreis; die Sehnen liegen bis 1 % des Radius innen.
+                // The arc is a polygon with corners on the circle; the chords lie up to 1 % of the radius inside.
                 Assert.InRange(passes.Min(l => DistanceToLine(l, new Point2D(4, 4))), 0.049, 0.0501);
-                // Kein Punkt einer Bahn weiter als n Breiten vom Pad, außer am Rahmen.
+                // No point of a path further than n widths from the pad, except at the frame.
                 var ring = passes.Where(l => l.Points.All(p => p.X > -1 && p.X < 5 && p.Y > -1 && p.Y < 5)).SelectMany(l => l.Points);
                 Assert.All(ring, p => Assert.True(DistanceToLine(new Polyline(pad.Points.Append(pad.Points[0]).ToList()), p) < n * 0.1 + 1e-3));
             }
@@ -441,7 +441,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Copper_Negative_WithoutHatch_LeavesTheRestAlone()
         {
-            // 3 Konturbahnen à 0,1 mm um das Pad: Nichts weiter als 0,3 mm vom Pad bzw. vom Rahmen, mitten im Rest keine Bahn.
+            // 3 contour paths of 0.1 mm around the pad: nothing further than 0.3 mm from the pad or the frame, no path in the middle of the rest.
             var pad = new Polygon(new[] { new Point2D(0, 0), new Point2D(4, 0), new Point2D(4, 4), new Point2D(0, 4) });
             var area = Negative(new Bounds2D(-5, -5, 9, 9), pad);
 
@@ -450,8 +450,8 @@ namespace PCBMiniFactory.Tests
 
             Assert.Equal(6, rings.Count);
             Assert.All(rings, l => Assert.Equal(l.Points[0], l.Points[^1]));
-            Assert.True(rings.Min(l => DistanceToLine(l, new Point2D(-2.5, 2))) > 1, "Mitten im Rest darf keine Bahn liegen.");
-            Assert.True(hatched.Count > rings.Count + 50, "Mit Schraffur kommen die Linien im Rest dazu.");
+            Assert.True(rings.Min(l => DistanceToLine(l, new Point2D(-2.5, 2))) > 1, "There must be no path in the middle of the rest.");
+            Assert.True(hatched.Count > rings.Count + 50, "With hatch, the lines in the rest are added.");
             Assert.True(hatched.Min(l => DistanceToLine(l, new Point2D(-2.5, 2))) <= 0.05 + 1e-6);
         }
 
@@ -463,7 +463,7 @@ namespace PCBMiniFactory.Tests
             var settings = ProcessSettings.FromJson(json);
 
             Assert.Equal(CopperMode.ClearAll, settings.Copper.Mode);
-            // 0,25 mm Isolation bei 0,075 mm Laserpunkt.
+            // 0.25 mm isolation with a 0.075 mm laser spot.
             Assert.Equal(4, settings.Copper.ContourPasses);
             Assert.False(settings.Copper.HatchRest);
             Assert.Equal(250, settings.Copper.Feed);
@@ -473,7 +473,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Settings_OldFileWithoutHatchOption_KeepsHatching()
         {
-            // Vor der Option „Rest schraffieren“ wurde bei Positiv und Negativ immer schraffiert.
+            // Before the option "Hatch the rest" existed, Positive and Negative were always hatched.
             var settings = ProcessSettings.FromJson("{ \"Copper\": { \"Mode\": \"Positive\", \"ContourPasses\": 1 } }");
 
             Assert.Equal(CopperMode.Positive, settings.Copper.Mode);
@@ -522,9 +522,9 @@ namespace PCBMiniFactory.Tests
 
             Assert.NotEmpty(output.Paths);
             var points = output.Paths.SelectMany(p => p.Points).ToList();
-            // Öffnung: Radius 1,0 + 0,05 Vergrößerung; die Bahnmitte liegt eine halbe Linienbreite weiter außen.
+            // Opening: radius 1.0 + 0.05 enlargement; the path centre lies half a line width further out.
             Assert.All(points, p => Assert.True(Pads.Min(c => Distance(p, Top(c))) > 1.05 + 0.05 - 0.02));
-            // Und die Bahnen bleiben innerhalb der Platine.
+            // And the paths stay inside the board.
             Assert.All(points, p => Assert.InRange(p.X, 165, 185));
             Assert.All(points, p => Assert.InRange(p.Y, 167.5, 182.5));
         }
@@ -552,7 +552,7 @@ namespace PCBMiniFactory.Tests
             var cutDepths = machine.Moves.Where(m => m.SpindleOn && !m.Rapid && m.From != m.To).Select(m => Math.Round(m.Z, 3)).Distinct();
             Assert.Equal(new[] { 1.57 }, cutDepths);
             Assert.Equal(".gcode", output.BuildGCode(MachineProfile.Default).Extension);
-            // Bahnmitte mindestens den Fräserradius innerhalb der Öffnung (Radius 1).
+            // Path centre at least the cutter radius inside the opening (radius 1).
             Assert.All(output.Paths.SelectMany(p => p.Points), p => Assert.True(Pads.Min(c => Distance(p, Top(c))) <= 1 - 0.15 + 1e-6));
         }
 
@@ -562,11 +562,11 @@ namespace PCBMiniFactory.Tests
             var plan = Plan(s => { s.Paste.Shrink = 0.05; s.Paste.Kerf = 0.05; s.Paste.Passes = 2; s.Paste.CutPinHoles = true; });
             var output = Output(plan, StepKind.PasteStencil, BoardSide.Top);
 
-            // 4 Öffnungen und 2 Stiftlöcher, je zweimal.
+            // 4 openings and 2 pin holes, twice each.
             Assert.Equal(12, output.Paths.Count);
             var openings = output.Paths.Where(p => Pads.Any(c => Distance(p.Points[0], Top(c)) < 1)).ToList();
             Assert.Equal(8, openings.Count);
-            // Pad Radius 0,8, minus 0,05 Verkleinerung, minus halbe Schnittbreite.
+            // Pad radius 0.8, minus 0.05 shrinkage, minus half the kerf width.
             Assert.All(openings.SelectMany(p => p.Points), p => Assert.InRange(Pads.Min(c => Distance(p, Top(c))), 0.72, 0.726));
             foreach (var pin in Pins.Pins)
                 Assert.Contains(output.Paths, p => Math.Abs(Distance(p.Points[0], pin) - (1.5 - 0.025)) < 1e-6);
@@ -586,7 +586,7 @@ namespace PCBMiniFactory.Tests
             var output = Output(Plan(), StepKind.Silk, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0.05 });
 
             Assert.NotEmpty(output.Paths);
-            // Linie bei y = 12, Breite 0,2.
+            // Line at y = 12, width 0.2.
             Assert.All(output.Paths.SelectMany(p => p.Points), p => Assert.InRange(p.Y, 179.35, 179.65));
         }
 
@@ -602,7 +602,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(9.5, all.Max(p => p.X), 6);
         }
 
-        /// <summary>Prüft auf einem Raster, dass jeder Punkt der Fläche höchstens die halbe Linienbreite (plus Toleranz) von einer Bahn entfernt ist, außer direkt in den Ecken.</summary>
+        /// <summary>Checks on a grid that every point of the area is at most half the line width (plus tolerance) away from a path, except right in the corners.</summary>
         private static void AssertFullyCovered(Polygon area, double width, double tolerance) =>
             AssertFullyCovered(area, width, tolerance, OffsetPolyLinesCalculator.Hatch(new[] { area }, width, 0).Passes);
 
@@ -617,10 +617,10 @@ namespace PCBMiniFactory.Tests
                 {
                     var p = new Point2D(x, y);
                     if (!Inside(area, p)) continue;
-                    // In Außenecken kommt ein rundes Werkzeug grundsätzlich nicht ganz hinein.
+                    // A round tool can never reach completely into outer corners.
                     if (area.Points.Any(v => Distance(v, p) < width)) continue;
                     double d = passes.Min(l => DistanceToLine(l, p));
-                    Assert.True(d <= width / 2 + tolerance, $"Punkt {p} liegt {d:0.000} mm von der nächsten Bahn entfernt.");
+                    Assert.True(d <= width / 2 + tolerance, $"Point {p} is {d:0.000} mm away from the nearest path.");
                 }
             }
         }
@@ -657,34 +657,34 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Hatch_ShapeNarrowerThanLine_GetsCenterPass()
         {
-            // 0,6 mm breit, Linie 1 mm: früher blieb die Fläche leer.
+            // 0.6 mm wide, line 1 mm: the area used to stay empty.
             AssertFullyCovered(Rect(10, 0.6), 1.0, 0.05);
         }
 
         [Fact]
         public void Hatch_LeftoverStripInTheMiddle_IsFilled()
         {
-            // 2,6 mm breit: Zwei Bahnen am Rand lassen in der Mitte 0,6 mm frei.
+            // 2.6 mm wide: two paths at the edge leave 0.6 mm free in the middle.
             AssertFullyCovered(Rect(10, 2.6), 1.0, 0.05);
         }
 
         [Fact]
         public void Hatch_SeveralContours_NarrowRest_GetsOneContinuousStrandThroughTheMiddle()
         {
-            // 2,6 mm breit, Linie 1 mm: Nach der ersten Bahn bleibt ein 0,6 mm schmaler Streifen. Er bekommt genau einen
-            // durchgehenden Strang auf seiner Mittellinie y = 1,3, keine Einzelstücke.
+            // 2.6 mm wide, line 1 mm: after the first path a 0.6 mm narrow strip remains. It gets exactly one
+            // continuous strand on its centre line y = 1.3, no separate pieces.
             var passes = OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 2.6) }, 1.0, 0, contourPasses: 3).Passes;
 
             var open = passes.Where(p => p.Points[0] != p.Points[^1]).ToList();
             Assert.Single(open);
             Assert.All(open[0].Points, p => Assert.InRange(p.Y, 1.3 - 0.1, 1.3 + 0.1));
-            Assert.True(open[0].Points.Max(p => p.X) - open[0].Points.Min(p => p.X) > 7, "Der Strang muss den Streifen durchlaufen.");
+            Assert.True(open[0].Points.Max(p => p.X) - open[0].Points.Min(p => p.X) > 7, "The strand must run through the strip.");
         }
 
         [Fact]
         public void Hatch_SeveralContours_CurvedNarrowBand_GetsOneStrand()
         {
-            // Ein U-förmiges Band, 2,6 mm breit: Auch um die Kurven ein einziger Strang.
+            // A U-shaped band, 2.6 mm wide: a single strand around the bends as well.
             var u = new Polygon(new[]
             {
                 new Point2D(0, 0), new Point2D(12, 0), new Point2D(12, 10), new Point2D(9.4, 10), new Point2D(9.4, 2.6),
@@ -727,15 +727,15 @@ namespace PCBMiniFactory.Tests
             });
             var triangle = new Polygon(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(5, 3) });
             foreach (var shape in new[] { Rect(10, 2.6), Rect(10, 10), u, triangle })
-                // Toleranz für die Rauten in Ecken zwischen zwei Konturbahnen.
+                // Tolerance for the diamonds in corners between two contour paths.
                 AssertFullyCovered(shape, 0.5, 0.05, OffsetPolyLinesCalculator.Hatch(new[] { shape }, 0.5, angle, contourPasses: contourPasses).Passes);
         }
 
         [Fact]
         public void Hatch_FinishesOneLegOfAUBeforeTheOther()
         {
-            // U mit zwei Schenkeln: Jede Zeile in den Schenkeln hat ein Stück links und eins rechts. Die Schraffur soll
-            // erst einen Schenkel ganz fahren, dann den anderen, statt in jeder Zeile hin und her zu springen.
+            // U with two legs: every row in the legs has one piece on the left and one on the right. The hatch should
+            // first complete one leg, then the other, instead of jumping back and forth in every row.
             var u = new Polygon(new[]
             {
                 new Point2D(0, 0), new Point2D(12, 0), new Point2D(12, 10), new Point2D(9.4, 10), new Point2D(9.4, 2.6),
@@ -754,7 +754,7 @@ namespace PCBMiniFactory.Tests
         {
             var passes = OffsetPolyLinesCalculator.Hatch(new[] { Rect(10, 10) }, 0.5, 0, contourPasses: 3).Passes;
 
-            // Drei geschlossene Konturbahnen eine halbe, anderthalb und zweieinhalb Breiten innen, danach nur Schraffurlinien.
+            // Three closed contour paths half, one and a half and two and a half widths inside, then only hatch lines.
             var closed = passes.TakeWhile(p => p.Points[0] == p.Points[^1]).ToList();
             Assert.Equal(3, closed.Count);
             Assert.Equal(new[] { 0.25, 0.75, 1.25 }, closed.Select(r => Math.Round(r.Points.Min(p => p.X), 6)).OrderBy(x => x));
@@ -779,11 +779,11 @@ namespace PCBMiniFactory.Tests
             };
             foreach (var fill in fills)
             {
-                // Reihenfolge der Flächen: welche Fläche jede Bahn bearbeitet, darf nur einmal wechseln.
+                // Order of the areas: which area each path works on may change only once.
                 var islandOfPass = fill(new[] { far, near }).Passes.Select(p => p.Points[0].X > 10).ToList();
                 int switches = islandOfPass.Zip(islandOfPass.Skip(1), (a, b) => a != b).Count(s => s);
                 Assert.Equal(1, switches);
-                Assert.False(islandOfPass[0], "Die näher am Nullpunkt liegende Fläche zuerst.");
+                Assert.False(islandOfPass[0], "The area closer to the origin first.");
             }
         }
         [Fact]
@@ -793,7 +793,7 @@ namespace PCBMiniFactory.Tests
 
             var passes = OffsetPolyLinesCalculator.Hatch(new[] { area }, 0.5, 30).Passes;
 
-            // Mitte jeder Bahn höchstens bis zur Kontur der ersten Bahn: so endet die Linienkante auf der Außenkontur.
+            // Centre of every path at most up to the contour of the first path: so the line edge ends on the outer contour.
             Assert.All(passes.SelectMany(p => p.Points), p =>
             {
                 Assert.InRange(p.X, 0.25 - 1e-6, 9.75 + 1e-6);
@@ -832,7 +832,7 @@ namespace PCBMiniFactory.Tests
             var wide = Output(plan, kind, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0.15 });
             Assert.Equal(0.15, wide.LineWidth);
             Assert.NotEmpty(wide.Paths);
-            Assert.Contains("Laserpunkt", Assert.Throws<InvalidOperationException>(() => Output(plan, kind, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0 })).Message);
+            Assert.Contains("laser spot", Assert.Throws<InvalidOperationException>(() => Output(plan, kind, BoardSide.Top, MachineProfile.Default with { LaserSpotWidth = 0 })).Message);
         }
 
         [Fact]
@@ -841,7 +841,7 @@ namespace PCBMiniFactory.Tests
             var plan = Plan(s => { s.Copper.HatchRest = true; s.Mask.Mode = MaskMode.ScrapeOpenings; });
             var a350 = MachineProfile.SnapmakerA350T;
             var turned = a350 with { HatchAngle = 30 };
-            // Beschriftung fehlt hier: Ihre Linien sind so schmal, dass nichts zu schraffieren bleibt.
+            // Silkscreen is missing here: its lines are so narrow that nothing is left to hatch.
             foreach (var kind in new[] { StepKind.Copper, StepKind.SolderMask })
             {
                 double[] Angles(MachineProfile p) => Output(plan, kind, BoardSide.Top, p).Paths.Where(l => l.Points.Count == 2)
@@ -868,7 +868,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Fill_Square_HasNoGapsBetweenRingsAtCorners()
         {
-            // Konzentrische Bahnen liegen in den Ecken auf der Winkelhalbierenden 1,4 Linienbreiten auseinander.
+            // In the corners, concentric paths are 1.4 line widths apart on the bisector.
             AssertFullyCovered(Rect(10, 10), 1.0, 0.05);
         }
 
@@ -880,23 +880,23 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(4, drills.Holes.Count);
             foreach (var pad in Pads)
                 Assert.Contains(drills.Holes, h => Distance(h.Center, Top(pad)) < 0.01);
-            Assert.Equal("4 Löcher (4 × 0,8 mm)", drills.Summary);
+            Assert.Equal("4 holes (4 × 0.8 mm)", drills.Summary);
         }
 
         [Fact]
         public void Drill_OneStepPerBit_SmallestFirst_EveryHoleOnce()
         {
             var source = FullBoard.Value;
-            // 0,8001 mm ist ein Zollmaß und braucht denselben Bohrer wie 0,8 mm.
+            // 0.8001 mm is an imperial size and needs the same drill bit as 0.8 mm.
             var drills = new[] { new Drill(new Point2D(5, 5), 3.2), new Drill(new Point2D(6, 5), 0.8), new Drill(new Point2D(7, 5), 0.8001), new Drill(new Point2D(8, 5), 1.0) };
-            var board = new BoardData("bohrer", new System.Collections.Generic.Dictionary<(LayerKind, BoardSide), System.Collections.Generic.IReadOnlyList<Polygon>>(), drills, source.Outline);
+            var board = new BoardData("bits", new System.Collections.Generic.Dictionary<(LayerKind, BoardSide), System.Collections.Generic.IReadOnlyList<Polygon>>(), drills, source.Outline);
             var settings = new ProcessSettings();
             ProcessPlan.ChooseBlank(board, settings, Pins);
             var plan = ProcessPlan.Create(board, settings, Pins);
 
             var steps = plan.Steps.Where(s => s.Kind == StepKind.Drill).ToList();
-            Assert.Equal(new[] { "Bohren 0,8 mm", "Bohren 1,0 mm", "Bohren 3,2 mm" }, steps.Select(s => s.Title));
-            Assert.Equal(new[] { "01_Bohren_0.8mm", "02_Bohren_1.0mm", "03_Bohren_3.2mm" }, steps.Select(s => s.FileStem));
+            Assert.Equal(new[] { "Drill 0.8 mm", "Drill 1.0 mm", "Drill 3.2 mm" }, steps.Select(s => s.Title));
+            Assert.Equal(new[] { "01_Drill_0.8mm", "02_Drill_1.0mm", "03_Drill_3.2mm" }, steps.Select(s => s.FileStem));
             Assert.Equal(3, steps.Select(s => s.Key).Distinct().Count());
             Assert.Equal(new[] { 2, 1, 1 }, steps.Select(s => StepPlanner.Plan(plan, s, MachineProfile.Default).Holes.Count));
         }
@@ -954,7 +954,7 @@ namespace PCBMiniFactory.Tests
             var settings = new MillSettings { MaterialHeight = 1.6, DepthPerPass = 0.4, ExtraDepth = 0.2, TabLength = 2.5, TabHeight = 0.5 };
             var machine = new SimulatedMachine();
 
-            // Stegmitten bei 20, 60, 100, 140 mm Weglänge: jeweils Mitte einer Seite.
+            // Tab centres at 20, 60, 100, 140 mm along the path: the middle of a side each.
             MillJob.Run(machine, new[] { square }, settings, new[] { (IReadOnlyList<double>)new[] { 20.0, 60, 100, 140 } });
 
             var cuts = machine.Moves.Where(m => m.SpindleOn && !m.Rapid && m.From != m.To).ToList();
@@ -964,11 +964,11 @@ namespace PCBMiniFactory.Tests
                 var mid = new Point2D((m.From.X + m.To.X) / 2, (m.From.Y + m.To.Y) / 2);
                 return tabMids.Any(t => Distance(t, mid) < 1.25);
             }
-            // Unter der Steghöhe wird über einem Steg nie gefräst ...
+            // Above a tab nothing is ever milled below the tab height ...
             Assert.DoesNotContain(cuts, m => m.Z < 0.5 - 1e-9 && OverTab(m));
-            // ... sondern auf Steghöhe, in jedem tiefen Durchgang (0,4 / 0,0 / -0,2) über allen vier Stegen.
+            // ... but at tab height, in every deep pass (0.4 / 0.0 / -0.2) above all four tabs.
             Assert.Equal(3 * 4, cuts.Count(m => Math.Abs(m.Z - 0.5) < 1e-9 && OverTab(m)));
-            // Die Kontur selbst wird bis unter das Material gefräst.
+            // The contour itself is milled to below the material.
             Assert.Contains(cuts, m => Math.Abs(m.Z + 0.2) < 1e-9);
         }
 
@@ -990,7 +990,7 @@ namespace PCBMiniFactory.Tests
             Assert.True(ProcessPlan.KeepOrChooseBlank(FullBoard.Value, settings, Pins));
             Assert.Equal("160 × 100", settings.Job.Blank);
 
-            settings.Job.Blank = "gibt es nicht";
+            settings.Job.Blank = "does not exist";
             Assert.True(ProcessPlan.KeepOrChooseBlank(FullBoard.Value, settings, Pins));
             Assert.Equal("80 × 100", settings.Job.Blank);
         }
@@ -1006,7 +1006,7 @@ namespace PCBMiniFactory.Tests
             Assert.DoesNotContain(lines, l => l.StartsWith("M106 S255", StringComparison.Ordinal));
         }
 
-        // ---------- Einstellungen ----------
+        // ---------- Settings ----------
 
         [Fact]
         public void Settings_RoundTripThroughJson()

@@ -8,7 +8,7 @@ namespace PCBMiniFactory.Tests
         public static string Fixture(params string[] parts) =>
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", Path.Combine(parts));
 
-        /// <summary>Temporäres Verzeichnis, das beim Dispose wieder entfernt wird.</summary>
+        /// <summary>Temporary directory that is removed again on Dispose.</summary>
         public sealed class TempDirectory : IDisposable
         {
             public string Path { get; } =
@@ -19,7 +19,7 @@ namespace PCBMiniFactory.Tests
             public void Dispose()
             {
                 try { Directory.Delete(Path, true); }
-                catch (IOException) { /* GerberLibrary laesst Dateien offen; bleibt im Temp-Ordner liegen. */ }
+                catch (IOException) { /* GerberLibrary leaves files open; stays in the temp folder. */ }
             }
         }
     }

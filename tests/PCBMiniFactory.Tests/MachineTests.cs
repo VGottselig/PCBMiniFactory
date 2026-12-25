@@ -145,7 +145,7 @@ namespace PCBMiniFactory.Tests
 
             Assert.Equal(holes, machine.Moves.Select(m => m.To));
             Assert.All(machine.Moves, m => Assert.True(m.SpindleOn));
-            Assert.All(machine.Moves, m => Assert.True(m.Z >= 10 + 1.6 + 2.0, "Leerfahrten nur in Sicherheitshöhe."));
+            Assert.All(machine.Moves, m => Assert.True(m.Z >= 10 + 1.6 + 2.0, "Travel moves only at safe height."));
             Assert.False(machine.SpindleIsOn);
         }
 
@@ -212,7 +212,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Marlin_ToolChangeCommand_StopsBeforeFirstMove()
         {
-            var profile = MachineProfile.Default with { ToolChangeCommand = "M0 {tool} montieren" };
+            var profile = MachineProfile.Default with { ToolChangeCommand = "M0 Mount {tool}" };
 
             var laser = new GCodeBuffer();
             LaserJob.Run(new GCodeMachine(profile, laser), new[] { Square(5, 5, 10) }, 300);
@@ -220,9 +220,9 @@ namespace PCBMiniFactory.Tests
             DrillJob.Run(new GCodeMachine(profile, drill), new[] { new Point2D(5, 5) }, new DrillSettings());
 
             var laserLines = laser.Lines.ToList();
-            Assert.True(laserLines.IndexOf("M0 Laser montieren") < laserLines.FindIndex(l => l.StartsWith("M106")));
+            Assert.True(laserLines.IndexOf("M0 Mount Laser") < laserLines.FindIndex(l => l.StartsWith("M106")));
             var drillLines = drill.Lines.ToList();
-            Assert.True(drillLines.IndexOf("M0 Spindel montieren") < drillLines.IndexOf("M106 S255 ;Spindle ON"));
+            Assert.True(drillLines.IndexOf("M0 Mount Spindle") < drillLines.IndexOf("M106 S255 ;Spindle ON"));
         }
 
         [Fact]

@@ -31,7 +31,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void FirstContour_LiesHalfALineInside_Exactly()
         {
-            // Früher liefen die Koordinaten über float: bei 100 mm rund 8 µm daneben.
+            // The coordinates used to go through float: about 8 µm off at 100 mm.
             var result = OffsetPolyLinesCalculator.Hatch(new[] { Square(100, 100, 10) }, 0.1, 0, contourPasses: 1, hatchRest: false);
 
             var outline = Assert.Single(result.Outlines);

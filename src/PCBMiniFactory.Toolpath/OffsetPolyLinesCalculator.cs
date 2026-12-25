@@ -8,24 +8,24 @@ namespace PCBMiniFactory.Toolpath
 {
     public static class OffsetPolyLinesCalculator
     {
-        // Muss zur Skalierung im Import passen.
+        // Must match the scaling in the import.
         private const double ClipperUnitsPerMm = 1E5;
 
         /// <summary>
-        /// Kontur und Schraffur: <paramref name="contourPasses"/> Bahnen parallel zur Kontur, die erste eine halbe Breite
-        /// innen, jede weitere eine Breite weiter innen. Die Fläche innerhalb der letzten Bahn wird mit parallelen Linien im
-        /// Abstand <paramref name="spacing"/> × Linienbreite unter <paramref name="angleDegrees"/> schraffiert; jede Linie
-        /// endet genau auf dieser Bahn. Über 1 bleiben Lücken zwischen den Linien. Teile schmaler als eine Linie bekommen einen Strang auf ihrer Mittellinie.
-        /// Mit <paramref name="hatchRest"/> = false nur die Konturbahnen und Stränge: Bei der Fläche um das Kupfer ist das
-        /// eine Isolation von <paramref name="contourPasses"/> Linienbreiten.
-        /// Fläche für Fläche: erst Kontur, Stränge und Schraffur der einen Fläche, dann die nächste.
+        /// Contour and hatch: <paramref name="contourPasses"/> paths parallel to the contour, the first half a width
+        /// inside, each further one another width inwards. The area inside the last path is hatched with parallel lines at a
+        /// spacing of <paramref name="spacing"/> × line width at <paramref name="angleDegrees"/>; every line
+        /// ends exactly on this path. Above 1, gaps remain between the lines. Parts narrower than one line get a strand on their centre line.
+        /// With <paramref name="hatchRest"/> = false only the contour paths and strands: for the area around the copper this is
+        /// an isolation of <paramref name="contourPasses"/> line widths.
+        /// Area by area: first contour, strands and hatch of one area, then the next.
         /// </summary>
         public static ToolpathSet Hatch(IReadOnlyList<Polygon> polygons, double width, double angleDegrees, double spacing = 1.0,
             int contourPasses = 1, IProgress<double> progress = null, bool hatchRest = true)
         {
             RequireWidth(width);
-            if (contourPasses < 1) throw new ArgumentOutOfRangeException(nameof(contourPasses), "Es muss mindestens eine Konturbahn geben.");
-            if (!(spacing > 0) || double.IsInfinity(spacing)) throw new ArgumentOutOfRangeException(nameof(spacing), "Der Linienabstand muss größer als 0 % sein.");
+            if (contourPasses < 1) throw new ArgumentOutOfRangeException(nameof(contourPasses), "There must be at least one contour path.");
+            if (!(spacing > 0) || double.IsInfinity(spacing)) throw new ArgumentOutOfRangeException(nameof(spacing), "The line spacing must be greater than 0 %.");
             double w = Math.Abs(width);
             return PerIsland(ToClipper(polygons), (island, report) => HatchIsland(island, w, contourPasses, angleDegrees, spacing, hatchRest, report), progress);
         }
@@ -42,7 +42,7 @@ namespace PCBMiniFactory.Toolpath
             var open = new HashSet<Path64>(strands.Where(s => s.Count > 0));
             var passes = SortByNearestStart(new Paths64(closed.Concat(open)))
                 .Select(p => ToPolyline(p, close: !open.Contains(p))).ToList();
-            // Innenstücke nacheinander, jeweils das nächstgelegene zuerst.
+            // Inner pieces one after the other, always the closest first.
             var remaining = hatchParts.Select(part => HatchLines(part, w * spacing, angleDegrees)).Where(l => l.Count > 0).ToList();
             while (remaining.Count > 0)
             {
@@ -61,37 +61,37 @@ namespace PCBMiniFactory.Toolpath
         private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
         /// <summary>
-        /// Bahnen von außen nach innen. Mit <paramref name="maxRings"/> endet es nach so vielen Ebenen; die Teilflächen
-        /// innerhalb der letzten Bahn, die breiter als eine Linie sind, landen in <paramref name="hatchParts"/>.
-        /// Die erste Bahn ist ein runder Versatz: überall genau gleich weit von der Kontur, auch um Ecken, ohne Spitzen.
-        /// Ohne <paramref name="fillRest"/> nur die Bahnen und die Stränge, wo nicht einmal die erste Bahn hindurchpasst;
-        /// was innerhalb der Bahnen übrig bleibt, bleibt stehen.
+        /// Paths from outside to inside. With <paramref name="maxRings"/> it ends after that many levels; the partial areas
+        /// inside the last path that are wider than one line end up in <paramref name="hatchParts"/>.
+        /// The first path is a round offset: the same distance from the contour everywhere, around corners too, without spikes.
+        /// Without <paramref name="fillRest"/> only the paths, and the strands where not even the first path fits through;
+        /// whatever is left inside the paths stays.
         /// </summary>
         private static void FillShells(Paths64 area, double w, List<Paths64> rings, Paths64 strands,
             int maxRings = int.MaxValue, List<Paths64> hatchParts = null, Action<double> report = null, bool fillRest = true)
         {
             double half = w / 2 * ClipperUnitsPerMm;
-            double reach = half * 1.02;                       // Abdeckung einer Bahn, mit einem Hauch Reserve gegen Rundung
-            double hairline = 0.025 * w * ClipperUnitsPerMm;  // darunter bleibt nichts Sichtbares übrig
-            double cornerTip = 0.1 * w * ClipperUnitsPerMm;   // Spitze einer rechtwinkligen Ecke: 0,086 Linienbreiten
-            double pixel = w / 6 * ClipperUnitsPerMm;          // Raster für die Mittellinie
+            double reach = half * 1.02;                       // Coverage of a path, with a touch of margin against rounding
+            double hairline = 0.025 * w * ClipperUnitsPerMm;  // below this, nothing visible is left
+            double cornerTip = 0.1 * w * ClipperUnitsPerMm;   // Tip of a right-angled corner: 0.086 line widths
+            double pixel = w / 6 * ClipperUnitsPerMm;          // Raster for the centre line
             double total = Math.Max(AreaOf(area), 1);
 
-            // Erste Bahn an der Kontur. Was sie nicht erreicht, ist schmaler als eine Linie (feine Striche, Ausläufer):
-            // Dort läuft ein Strang auf der Mittellinie.
+            // First path along the contour. Whatever it does not reach is narrower than one line (fine strokes, tapers):
+            // there a strand runs along the centre line.
             var ring = PolygonOperations.RoundOffset(area, -half);
             strands.AddRange(ThinStrands(area, ring, w));
 
-            // Nach innen, je Teilfläche: volle Bahn eine Breite weiter innen, solange sie den Rest abdeckt.
+            // Inwards, for each partial area: a full path one width further in, as long as it covers the rest.
             for (int guard = 0; ring.Count > 0 && guard < 100000; guard++)
             {
-                // Fortschritt: Anteil der Fläche außerhalb der aktuellen Bahn. Innerhalb der Ebene je Teilfläche
-                // anteilig weiter, denn eine große Isolationsfläche ist oft eine einzige Teilfläche.
+                // Progress: share of the area outside the current path. Within the level it advances proportionally per partial
+                // area, because a large isolation area is often a single partial area.
                 double done = 1 - Math.Min(1, AreaOf(ring) / total);
                 report?.Invoke(done);
                 rings.Add(ring);
                 var next = new Paths64();
-                // Je zusammenhängender Fläche innerhalb der Bahn entscheiden.
+                // Decide for each connected area inside the path.
                 foreach (var inside in Components(ring))
                 {
                     double insideShare = AreaOf(inside) / total;
@@ -110,9 +110,9 @@ namespace PCBMiniFactory.Toolpath
                             report?.Invoke(done);
                             continue;
                         }
-                        // Der Rest ist nirgends breiter als eine Bahn: ein durchgehender Strang auf der Mittellinie der
-                        // Fläche innerhalb der Bahn deckt ihn ganz ab. Die Mittellinie dieser Fläche reißt nicht ab,
-                        // auch wo der Rest selbst an schmalen Stellen in Stücke zerfällt.
+                        // The rest is nowhere wider than one path: a continuous strand on the centre line of the
+                        // area inside the path covers it completely. The centre line of this area does not break off,
+                        // even where the rest itself falls apart in narrow places.
                         strands.AddRange(MedialAxis.Compute(inside, pixel, half));
                         done += insideShare;
                         report?.Invoke(done);
@@ -120,17 +120,17 @@ namespace PCBMiniFactory.Toolpath
                     }
                     if (rings.Count >= maxRings)
                     {
-                        // Letzte Umrandung erreicht: Die Schraffur endet genau auf dieser Bahn und deckt alles darin ab.
+                        // Last contour path reached: the hatch ends exactly on this path and covers everything inside it.
                         hatchParts?.Add(inside);
                         done += insideShare;
                         report?.Invoke(done);
                         continue;
                     }
-                    // Die nächste Bahn eine Breite weiter innen, aus der vorigen mit Gehrung: Die erste Bahn ist rund, ihre
-                    // Bögen haben nur flache Knicke und bleiben so Bögen. Rund versetzt bekäme jeder Bogenpunkt erneut
-                    // einen Bogen, die Punktzahl wüchse von Bahn zu Bahn (10 Bahnen: Minuten statt Sekunden).
+                    // The next path one width further in, made from the previous one with mitre joins: the first path is round, its
+                    // arcs only have flat kinks and so remain arcs. With a round offset every arc point would get another
+                    // arc, and the number of points would grow from path to path (10 paths: minutes instead of seconds).
                     var inner = PolygonOperations.MiterOffset(inside, -w * ClipperUnitsPerMm);
-                    // Diese Ebene deckt die Teilfläche bis auf die nächste Bahn ab.
+                    // This level covers the partial area up to the next path.
                     double share = Math.Max(0, insideShare - AreaOf(inner) / total), start = done;
                     void Step(double f) { done = start + share * f; report?.Invoke(done); }
                     if (!fillRest)
@@ -146,9 +146,9 @@ namespace PCBMiniFactory.Toolpath
                     Step(0.5);
                     if (significant.Count > 0)
                     {
-                        // Stellenweise zu schmal für die nächste volle Bahn. Ist die Fläche strichförmig (nirgends dicker als
-                        // acht Bahnen), ein durchgehender Strang mittig durch sie; in großen Flächen nur durch die schmalen Stellen.
-                        // Die dicken Stellen bekommen weiter volle Bahnen, Überlappung mit dem Strang wird in Kauf genommen.
+                        // Too narrow in places for the next full path. If the area is stroke-like (nowhere thicker than
+                        // eight paths), one continuous strand through its middle; in large areas only through the narrow places.
+                        // The thick places still get full paths; overlap with the strand is accepted.
                         if (PolygonOperations.MiterOffset(inside, -4 * w * ClipperUnitsPerMm).Count == 0)
                             strands.AddRange(MedialAxis.Compute(inside, pixel, half));
                         else
@@ -165,8 +165,8 @@ namespace PCBMiniFactory.Toolpath
             }
         }
         /// <summary>
-        /// Stränge auf der Mittellinie der Teile, die die Konturbahn nicht erreicht: Striche und Ausläufer schmaler als
-        /// eine Linie. Spitzen rechtwinkliger Außenecken bleiben frei, sonst würde die Ecke nach außen überbelichtet.
+        /// Strands on the centre line of the parts the contour path does not reach: strokes and tapers narrower than
+        /// one line. Tips of right-angled outer corners stay free, otherwise the corner would be overexposed outwards.
         /// </summary>
         private static Paths64 ThinStrands(Paths64 area, Paths64 ring, double w)
         {
@@ -175,8 +175,8 @@ namespace PCBMiniFactory.Toolpath
             double hairline = 0.025 * w * ClipperUnitsPerMm;
             double cornerTip = 0.1 * w * ClipperUnitsPerMm;
             var strands = new Paths64();
-            // Hier mit Clippers feiner Rundung: Mit gröberen Bögen zerfallen die Reste in spitzen Ecken in Splitter, die
-            // der Filter unten verwirft, und der Strang in der Spitze fehlt. Der Schritt läuft nur einmal je Fläche.
+            // With Clipper's fine rounding here: with coarser arcs the remainders in acute corners fall into splinters, which
+            // the filter below discards, and the strand in the tip is missing. This step runs only once per area.
             var thin = ring.Count == 0 ? area : Subtract(area, PolygonOperations.FineRoundOffset(ring, reach));
             foreach (var piece in Components(thin))
             {
@@ -190,9 +190,9 @@ namespace PCBMiniFactory.Toolpath
         }
 
         /// <summary>
-        /// Parallele Linien, exakt an der Fläche geschnitten (gerade/ungerade), im Zickzack. Streifenweise statt zeilenweise:
-        /// Liegen in einer Zeile mehrere Stücke (links und rechts eines Pads), wird erst ein zusammenhängender Streifen
-        /// Zeile für Zeile bis zu seinem Ende gefahren, dann der nächste. Sonst spränge der Laser in jeder Zeile hin und her.
+        /// Parallel lines, clipped exactly to the area (even/odd), in zigzag. Strip by strip instead of row by row:
+        /// if a row has several pieces (left and right of a pad), one connected strip is first followed
+        /// row by row to its end, then the next. Otherwise the laser would jump back and forth in every row.
         /// </summary>
         private static List<Polyline> HatchLines(Paths64 region, double spacingMm, double angleDegrees)
         {
@@ -203,7 +203,7 @@ namespace PCBMiniFactory.Toolpath
             var done = rows.Select(r => new bool[r.Segments.Count]).ToArray();
             int remaining = rows.Sum(r => r.Segments.Count);
 
-            // Lage im gedrehten System: Zeile, x der aktuellen Position.
+            // Position in the rotated system: row, x of the current position.
             int row = -1, dir = 1;
             double x = double.NegativeInfinity, y = double.NegativeInfinity;
             (double X0, double X1) last = default;
@@ -212,7 +212,7 @@ namespace PCBMiniFactory.Toolpath
                 int nextRow = -1, nextSeg = -1;
                 if (row >= 0)
                 {
-                    // Im Streifen bleiben: ein Stück der Nachbarzeile, das sich mit dem letzten Stück überlappt.
+                    // Stay in the strip: a piece of the neighbouring row that overlaps the last piece.
                     foreach (int r in new[] { row + dir, row - dir })
                     {
                         if (r < 0 || r >= rows.Count) continue;
@@ -229,7 +229,7 @@ namespace PCBMiniFactory.Toolpath
                 }
                 if (nextSeg < 0)
                 {
-                    // Streifen zu Ende: zum nächstgelegenen offenen Stück springen.
+                    // End of the strip: jump to the closest open piece.
                     double best = double.MaxValue;
                     for (int r = 0; r < rows.Count; r++)
                     {
@@ -247,7 +247,7 @@ namespace PCBMiniFactory.Toolpath
                 var seg = rows[nextRow].Segments[nextSeg];
                 done[nextRow][nextSeg] = true;
                 remaining--;
-                // Am näheren Ende beginnen.
+                // Start at the closer end.
                 bool fromLeft = row < 0 || Math.Abs(seg.X0 - x) <= Math.Abs(seg.X1 - x);
                 double ry = rows[nextRow].Y;
                 Point2D Back(double px) => new Point2D(px * cos - ry * sin, px * sin + ry * cos);
@@ -262,7 +262,7 @@ namespace PCBMiniFactory.Toolpath
 
         private static double Hypot(double dx, double dy) => Math.Sqrt(dx * dx + dy * dy);
 
-        /// <summary>Schnittstücke je Zeile im gedrehten System, in dem die Linien waagerecht liegen.</summary>
+        /// <summary>Clipped pieces per row in the rotated system, in which the lines are horizontal.</summary>
         private static List<(double Y, List<(double X0, double X1)> Segments)> HatchRows(Paths64 region, double spacingMm, double cos, double sin)
         {
             var rows = new List<(double Y, List<(double X0, double X1)> Segments)>();
@@ -295,10 +295,10 @@ namespace PCBMiniFactory.Toolpath
         }
 
         /// <summary>
-        /// Bearbeitet Fläche für Fläche (Umriss mit seinen Löchern), jede vollständig, bevor es zur nächsten geht.
-        /// Die nächste ist jeweils die, deren erste Bahn am nächsten an der letzten Position beginnt: wenig Leerfahrt.
-        /// Meldet den Fortschritt als Anteil 0…1 der schon bearbeiteten Fläche. Das ist nur
-        /// eine Schätzung: Die Rechenzeit einer Fläche hängt auch von ihrer Form ab.
+        /// Processes area by area (outline with its holes), each one completely before moving on to the next.
+        /// The next is always the one whose first path starts closest to the last position: little travel.
+        /// Reports the progress as the share 0…1 of the area processed so far. This is only
+        /// an estimate: the computing time of an area also depends on its shape.
         /// </summary>
         private static ToolpathSet PerIsland(Paths64 area, Func<Paths64, Action<double>, ToolpathSet> fill, IProgress<double> progress = null)
         {
@@ -337,7 +337,7 @@ namespace PCBMiniFactory.Toolpath
             return new ToolpathSet { Outlines = outlines, Passes = passes };
         }
 
-        /// <summary>Einzelne Flächen: jeder Umriss mit genau den Löchern, die direkt in ihm liegen. Inseln in Löchern sind eigene Flächen.</summary>
+        /// <summary>Individual areas: each outline with exactly the holes directly inside it. Islands in holes are areas of their own.</summary>
         private static List<Paths64> Islands(Paths64 area)
         {
             var clipper = new Clipper64();
@@ -365,7 +365,7 @@ namespace PCBMiniFactory.Toolpath
             return islands;
         }
 
-        /// <summary>Zerlegt Polygone in zusammenhängende Teilflächen, jede mit ihren Löchern.</summary>
+        /// <summary>Splits polygons into connected partial areas, each with its holes.</summary>
         private static IEnumerable<Paths64> Components(Paths64 polygons)
         {
             if (polygons.Count == 0) yield break;
@@ -374,12 +374,12 @@ namespace PCBMiniFactory.Toolpath
                 yield return polygons;
                 yield break;
             }
-            // In einem Durchgang über den Polygonbaum, nicht je Umriss die ganze Fläche schneiden: Bei Tausenden kleiner
-            // Lückenstücke einer großen Isolationsfläche wäre das quadratisch und dauerte Minuten.
+            // In one pass over the polygon tree instead of clipping the whole area for each outline: with thousands of small
+            // gap pieces of a large isolation area that would be quadratic and take minutes.
             foreach (var island in Islands(polygons))
                 yield return island;
         }
-        /// <summary>Fläche in Clipper-Einheiten², Löcher abgezogen.</summary>
+        /// <summary>Area in Clipper units², holes subtracted.</summary>
         private static double AreaOf(Paths64 polygons) => Math.Abs(polygons.Sum(p => Clipper.Area(p)));
 
 
@@ -390,7 +390,7 @@ namespace PCBMiniFactory.Toolpath
 
         private static void RequireWidth(double width)
         {
-            if (width == 0) throw new ArgumentOutOfRangeException(nameof(width), width, "Die Linienbreite darf nicht 0 sein.");
+            if (width == 0) throw new ArgumentOutOfRangeException(nameof(width), width, "The line width must not be 0.");
         }
 
         private static Paths64 SortByNearestStart(Paths64 polygons)

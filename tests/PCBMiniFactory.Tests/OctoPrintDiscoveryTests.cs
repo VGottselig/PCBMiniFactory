@@ -7,10 +7,10 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Prüft die Zeroconf-Suche mit nachgebauten mDNS-Antworten, ohne Netzwerk.</summary>
+    /// <summary>Checks the Zeroconf search with recreated mDNS answers, without a network.</summary>
     public class OctoPrintDiscoveryTests
     {
-        /// <summary>Baut eine DNS-Antwort; Namen werden voll ausgeschrieben, außer wo ein Zeiger gewünscht ist.</summary>
+        /// <summary>Builds a DNS answer; names are written out in full except where a pointer is wanted.</summary>
         private sealed class Packet
         {
             private readonly List<byte> _bytes = new List<byte> { 0, 0, 0x84, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
@@ -108,9 +108,9 @@ namespace PCBMiniFactory.Tests
         {
             var p = new Packet();
             p.Ptr("_octoprint._tcp.local", Sm2);
-            p.Srv(Sm2, "docker.local", 8844);
+            p.Srv(Sm2, "server.local", 8844);
             p.Txt(Sm2, "path=/", "model=sm2uploader", "version=1f6bb65");
-            p.A("docker.local", "192.168.1.60");
+            p.A("server.local", "192.168.1.60");
 
             var found = Assert.Single(OctoPrintDiscovery.Collect(new[] { (p.ToArray(), IPAddress.Parse("192.168.1.60")) }));
 
@@ -144,13 +144,13 @@ namespace PCBMiniFactory.Tests
             first.Ptr("_octoprint._tcp.local", Sm2);
             first.Ptr("_http._tcp.local", "Something else._http._tcp.local");
             var second = new Packet();
-            second.Srv(Sm2, "docker.local", 8844);
+            second.Srv(Sm2, "server.local", 8844);
             second.Txt(Sm2, "model=sm2uploader");
 
             var from = IPAddress.Parse("192.168.1.60");
             var found = Assert.Single(OctoPrintDiscovery.Collect(new[] { (first.ToArray(), from), (second.ToArray(), from) }));
 
-            // Ohne A-Eintrag gilt die Absenderadresse.
+            // Without an A record the sender address applies.
             Assert.Equal("http://192.168.1.60:8844", found.Url);
         }
 

@@ -5,23 +5,23 @@ using System.Threading.Tasks;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Was vor dem Start angezeigt wird. Beim Lesen bewegt sich nichts.</summary>
-    /// <param name="Focus">Fokus bei Materialstärke 0, vom Gerät gelesen.</param>
-    /// <param name="TargetZ">Maschinen-Z, auf das der Kopf vor dem Start fährt.</param>
-    /// <param name="Area">Fläche des Auftrags in Maschinenkoordinaten.</param>
-    /// <param name="OutsideBed">Der Auftrag ragt über den Arbeitsbereich hinaus.</param>
+    /// <summary>What is shown before the start. Nothing moves while reading.</summary>
+    /// <param name="Focus">Focus at material thickness 0, read from the device.</param>
+    /// <param name="TargetZ">Machine Z the head moves to before the start.</param>
+    /// <param name="Area">Area of the job in machine coordinates.</param>
+    /// <param name="OutsideBed">The job extends beyond the work area.</param>
     public sealed record LaserStartCheck(double Focus, double TargetZ, Bounds2D Area, bool OutsideBed);
 
     /// <summary>
-    /// Startet einen Laserauftrag bei bekannter Materialstärke ohne den Ablauf am Touchscreen: Fokus anfahren, Höhe
-    /// prüfen, hochladen, starten. Der G-Code dazu entsteht mit <see cref="MachineProfile.ForDirectStart"/>.
+    /// Starts a laser job with a known material thickness without the touchscreen procedure: move to focus, check the
+    /// height, upload, start. The G-code for it is made with <see cref="MachineProfile.ForDirectStart"/>.
     /// </summary>
     public static class LaserStart
     {
-        /// <summary>So weit darf die gemeldete Höhe vom Ziel abweichen, in mm.</summary>
+        /// <summary>The reported height may deviate from the target by this much, in mm.</summary>
         public const double ZTolerance = 0.1;
 
-        /// <summary>Prüft, ob gestartet werden kann, und rechnet Höhe und Lage aus. Bewegt nichts.</summary>
+        /// <summary>Checks whether the job can start and works out height and position. Moves nothing.</summary>
         public static async Task<LaserStartCheck> CheckAsync(IMachineConnection connection, GCodeStatistics job, double materialThickness,
             double correction, Bounds2D? workArea = null, CancellationToken cancel = default)
         {
@@ -31,8 +31,8 @@ namespace PCBMiniFactory.Machine
             RequireReady(status);
             double focus = await focusSource.GetFocusAsync(cancel);
             if (status.Position is not MachinePosition work || status.MachinePosition is not MachinePosition machine)
-                throw NotReady("Das Gerät meldet seine Position nicht.");
-            if (double.IsNaN(job.MinX) || double.IsNaN(job.MinY)) throw NotReady("Der Auftrag enthält keine Bahnen.");
+                throw NotReady("The device does not report its position.");
+            if (double.IsNaN(job.MinX) || double.IsNaN(job.MinY)) throw NotReady("The job contains no toolpaths.");
             double dx = machine.X - work.X, dy = machine.Y - work.Y;
             var area = new Bounds2D(job.MinX + dx, job.MinY + dy, job.MaxX + dx, job.MaxY + dy);
             const double e = 0.01;
@@ -42,38 +42,38 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Bewegt die Maschine und schaltet den Laser ein. Erreicht der Kopf die Fokushöhe nicht, wird weder hochgeladen
-        /// noch gestartet.
+        /// Moves the machine and switches the laser on. If the head does not reach the focus height, nothing is
+        /// uploaded or started.
         /// </summary>
-        /// <param name="poll">Abstand der Statusabfragen, sonst 0,5 s.</param>
-        /// <param name="timeout">Längste Wartezeit auf die Höhe, sonst 40 s.</param>
+        /// <param name="poll">Interval of the status queries, otherwise 0.5 s.</param>
+        /// <param name="timeout">Longest wait for the height, otherwise 40 s.</param>
         public static async Task RunAsync(IMachineConnection connection, JobFile file, double materialThickness, double correction,
             Action<string> progress = null, TimeSpan? poll = null, TimeSpan? timeout = null, CancellationToken cancel = default)
         {
-            if (file.Tool != Tool.Laser) throw new ArgumentException("Direkt starten geht nur mit dem Laser.", nameof(file));
+            if (file.Tool != Tool.Laser) throw new ArgumentException("Starting directly only works with the laser.", nameof(file));
             RequireThickness(materialThickness);
             var focusSource = Capable(connection);
             var jobs = (IJobControl)connection;
 
-            progress?.Invoke("Fahre auf Fokushöhe …");
+            progress?.Invoke("Moving to focus height …");
             double z = await focusSource.MoveToFocusAsync(materialThickness, correction, cancel);
             await WaitForHeight(connection, z, poll ?? TimeSpan.FromSeconds(0.5), timeout ?? TimeSpan.FromSeconds(40), cancel);
 
-            progress?.Invoke("Lade " + file.Name + " hoch …");
+            progress?.Invoke("Uploading " + file.Name + " …");
             await jobs.UploadAsync(file, UploadMode.Select, cancel);
-            // In der Zwischenzeit könnte jemand am Gerät etwas getan haben.
+            // Someone might have done something on the device in the meantime.
             var status = await connection.GetStatusAsync(cancel);
             RequireReady(status);
             RequireHeight(status, z);
 
-            progress?.Invoke("Starte " + file.Name + " …");
+            progress?.Invoke("Starting " + file.Name + " …");
             await jobs.StartAsync(cancel);
         }
 
         /// <summary>
-        /// Wartet auf das Ende eines gestarteten Auftrags. Kurze Aussetzer der Verbindung stören nicht.
+        /// Waits for the end of a started job. Short connection drops do not matter.
         /// </summary>
-        /// <returns>false, wenn er vorher abgebrochen wurde.</returns>
+        /// <returns>false if it was cancelled before.</returns>
         public static async Task<bool> WaitUntilDoneAsync(IMachineConnection connection, Action<MachineStatus> progress = null, TimeSpan? poll = null,
             CancellationToken cancel = default)
         {
@@ -99,15 +99,15 @@ namespace PCBMiniFactory.Machine
                     continue;
                 }
                 if (status.State != MachineState.Idle) { idle = 0; continue; }
-                // Direkt nach dem Start meldet das Gerät noch kurz „bereit“.
+                // Right after the start the device still reports "idle" for a moment.
                 if (++idle < (ran ? 2 : 20)) continue;
                 return ran && !(last.CurrentLine < last.TotalLines);
             }
         }
 
         /// <summary>
-        /// Wartet, bis das Gerät die Höhe zweimal nacheinander meldet. Direkt nach G53/G54 passen Position und Nullpunkt im
-        /// Status bis zu 3 s nicht zusammen, ein einzelner Treffer könnte Zufall sein.
+        /// Waits until the device reports the height twice in a row. Right after G53/G54, position and origin in the
+        /// status can disagree for up to 3 s; a single match could be a coincidence.
         /// </summary>
         private static async Task WaitForHeight(IMachineConnection connection, double z, TimeSpan poll, TimeSpan timeout, CancellationToken cancel)
         {
@@ -119,7 +119,7 @@ namespace PCBMiniFactory.Machine
                 hits = status.State == MachineState.Idle && AtHeight(status, z) ? hits + 1 : 0;
                 if (hits >= 2) return;
                 if (watch.Elapsed > timeout) RequireHeight(status, z);
-                if (watch.Elapsed > timeout) throw NotReady("Das Gerät ist nach der Fahrt auf Fokushöhe nicht bereit (" + status.Text + "). Es wurde nichts gestartet.");
+                if (watch.Elapsed > timeout) throw NotReady("After moving to the focus height the device is not ready (" + status.Text + "). Nothing was started.");
             }
         }
 
@@ -129,27 +129,27 @@ namespace PCBMiniFactory.Machine
         private static void RequireHeight(MachineStatus status, double z)
         {
             if (AtHeight(status, z)) return;
-            var de = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
-            throw NotReady("Der Kopf steht nicht auf der Fokushöhe: Soll " + z.ToString("0.0#", de) + " mm, gemeldet "
-                + (status.MachinePosition is MachinePosition p ? p.Z.ToString("0.0#", de) + " mm" : "nichts") + ". Es wurde nichts gestartet.");
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            throw NotReady("The head is not at the focus height: target " + z.ToString("0.0#", inv) + " mm, reported "
+                + (status.MachinePosition is MachinePosition p ? p.Z.ToString("0.0#", inv) + " mm" : "nothing") + ". Nothing was started.");
         }
 
         internal static void RequireReady(MachineStatus status)
         {
-            if (status.State != MachineState.Idle) throw NotReady("Das Gerät ist nicht bereit (" + status.Text + ").");
-            if (status.Homed != true) throw NotReady("Das Gerät ist nicht referenziert. Bitte zuerst Home ausführen.");
+            if (status.State != MachineState.Idle) throw NotReady("The device is not ready (" + status.Text + ").");
+            if (status.Homed != true) throw NotReady("The device is not homed. Please run Home first.");
         }
 
         private static void RequireThickness(double thickness)
         {
             if (!double.IsFinite(thickness) || thickness <= 0)
-                throw NotReady("Die Materialstärke fehlt. Bitte rechts eintragen.");
+                throw NotReady("The material thickness is missing. Please enter it on the right.");
         }
 
         private static IFocusSource Capable(IMachineConnection connection) =>
             connection is IJobControl && connection is IFocusSource focus
                 ? focus
-                : throw NotReady("Dieses Gerät lässt sich nicht direkt aus der App starten.");
+                : throw NotReady("This device cannot be started directly from the app.");
 
         internal static MachineConnectionException NotReady(string message) => new MachineConnectionException(message) { Problem = ConnectionProblem.NotReady };
     }

@@ -5,7 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PCBMiniFactory.Core\PCBMiniFactory.Core.csproj" />
-    <!-- GerberLibrary bleibt hinter dieser Schicht: Nur zur Laufzeit an nutzende Projekte weitergeben. -->
+    <!-- GerberLibrary stays behind this layer: passed on to consuming projects at run time only. -->
     <ProjectReference Include="..\..\external\GerberTools\GerberLibrary.Core\GerberLibrary.Core.csproj" PrivateAssets="compile" />
   </ItemGroup>
 </Project>

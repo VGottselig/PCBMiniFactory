@@ -4,46 +4,46 @@ using System.Text.Json.Serialization;
 
 namespace PCBMiniFactory.Workflow
 {
-    /// <summary>Was der Laser mit dem Material macht; je Material gibt es dafür eigene Werte.</summary>
+    /// <summary>What the laser does with the material; each material has separate values for it.</summary>
     public enum SvgLaserWork
     {
-        [Description("Gravieren")]
+        [Description("Engrave")]
         Engrave,
 
-        [Description("Schneiden")]
+        [Description("Cut")]
         Cut,
     }
 
-    /// <summary>Ein Material mit seinen Laserwerten. Gewählt wird es unter „Motiv und Lage“.</summary>
+    /// <summary>A material with its laser values. It is selected under "Artwork and placement".</summary>
     public sealed class SvgMaterial
     {
-        /// <summary>Auswahl ohne Material: Die Laserschritte nehmen ihre eigenen Werte.</summary>
-        public const string None = "Kein Material";
+        /// <summary>Selection without a material: the laser steps use their own values.</summary>
+        public const string None = "No material";
 
         [DisplayName("Name")]
-        [Description("Am besten mit Stärke, denn die Werte zum Schneiden hängen davon ab: „Sperrholz 3 mm“.")]
-        public string Name { get; set; } = "Neues Material";
+        [Description("Best with the thickness, because the values for cutting depend on it: “Plywood 3 mm”.")]
+        public string Name { get; set; } = "New material";
 
-        [DisplayName("Gravieren: Vorschub (mm/min)")]
+        [DisplayName("Engrave: feed rate (mm/min)")]
         public int EngraveFeed { get; set; } = 1500;
 
-        [DisplayName("Gravieren: Leistung (%)")]
+        [DisplayName("Engrave: power (%)")]
         public double EngravePower { get; set; } = 60;
 
-        [DisplayName("Gravieren: Durchgänge")]
+        [DisplayName("Engrave: passes")]
         public int EngravePasses { get; set; } = 1;
 
-        [DisplayName("Schneiden: Vorschub (mm/min)")]
+        [DisplayName("Cut: feed rate (mm/min)")]
         public int CutFeed { get; set; } = 200;
 
-        [DisplayName("Schneiden: Leistung (%)")]
+        [DisplayName("Cut: power (%)")]
         public double CutPower { get; set; } = 100;
 
-        [DisplayName("Schneiden: Durchgänge")]
-        [Description("Wie oft alles abgefahren wird, bis das Material durch ist.")]
+        [DisplayName("Cut: passes")]
+        [Description("How many times everything is run until the material is cut through.")]
         public int CutPasses { get; set; } = 1;
 
-        [DisplayName("Notiz")]
+        [DisplayName("Note")]
         public string Note { get; set; } = "";
 
         public (int Feed, double Power) For(SvgLaserWork work) => work == SvgLaserWork.Cut ? (CutFeed, CutPower) : (EngraveFeed, EngravePower);
@@ -52,10 +52,10 @@ namespace PCBMiniFactory.Workflow
 
         public SvgMaterial Clone() => (SvgMaterial)MemberwiseClone();
 
-        /// <summary>Ein Beispiel zum Anpassen, mit den Werten der früheren Vorlagen „Gravieren“ und „Schneiden“.</summary>
+        /// <summary>An example to adapt, with the values of the former presets "Engrave" and "Cut".</summary>
         public static List<SvgMaterial> Defaults() => new List<SvgMaterial>
         {
-            new SvgMaterial { Name = "Holz", Note = "Beispielwerte, mit dem Materialtest prüfen" },
+            new SvgMaterial { Name = "Wood", Note = "Example values, check them with the material test" },
         };
     }
 }

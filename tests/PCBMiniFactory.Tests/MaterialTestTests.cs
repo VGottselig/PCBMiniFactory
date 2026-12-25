@@ -21,11 +21,11 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(12, plan.Cells.Count);
             Assert.Equal(new[] { 600, 1200, 1800 }, plan.Cells.Select(c => c.Feed).Distinct().ToArray());
             Assert.Equal(new[] { 25.0, 50, 75, 100 }, plan.Cells.Select(c => c.Power).Distinct().ToArray());
-            // Oben links der kleinste Vorschub mit der kleinsten Leistung.
+            // Top left is the lowest feed rate with the lowest power.
             var first = plan.Cells.Single(c => c.Row == 0 && c.Column == 0);
             Assert.Equal(plan.Cells.Max(c => c.Bounds.MaxY), first.Bounds.MaxY);
             Assert.Equal(plan.Cells.Min(c => c.Bounds.MinX), first.Bounds.MinX);
-            // Gefüllt: 5 mm / 0,5 mm = 10 Linien je Feld.
+            // Filled: 5 mm / 0.5 mm = 10 lines per field.
             Assert.All(plan.Outputs, o => Assert.Equal(10, o.Paths.Count));
             Assert.Equal(12, plan.Outputs.Count);
         }
@@ -36,14 +36,14 @@ namespace PCBMiniFactory.Tests
         [InlineData(MaterialTestKind.Cut, SvgOrigin.BottomLeft)]
         public void InTheDrawing_RunsExactlyWhereItLies_WithTheMaterialOfTheDrawing(MaterialTestKind kind, SvgOrigin origin)
         {
-            // Eigene Lage und Stärke des Tests zählen in der Zeichnung nicht; ein Teil der Felder ist abgeschaltet.
+            // The test's own position and thickness do not count in the drawing; some of the fields are switched off.
             var s = new LaserMaterialTestSettings { Kind = kind, OffsetX = 77, OffsetY = 88, MaterialHeight = 9, EnergyMin = 30, FillInterval = 0.5 };
             var (drawing, objects) = LaserMaterialTest.ToDrawing(s, Snapmaker);
             var placed = SvgPlanner.Place(drawing, new SvgPlacementSettings { Origin = origin, OffsetX = 120, OffsetY = 40 });
 
-            // Ein gewöhnlicher Laserschritt, in dem jedes Feld ein Objekt mit eigenen Werten ist.
+            // An ordinary laser step in which every field is an object with its own values.
             var settings = new SvgSettings();
-            (settings.Placement.MaterialHeight, settings.Placement.Material) = (3, "Holz");
+            (settings.Placement.MaterialHeight, settings.Placement.Material) = (3, "Wood");
             var step = SvgStep.Create(SvgOperation.Laser);
             SvgObjects.Store(step, objects);
             var outputs = SvgPlanner.Plan(placed, step.Clone(), settings, Snapmaker, source: drawing);
@@ -61,11 +61,11 @@ namespace PCBMiniFactory.Tests
                 var output = outputs.Single(o => o.Objects.Contains(i + 1));
                 var values = (ISvgLaserSection)output.Settings;
                 Assert.Equal((kind == MaterialTestKind.Cut ? SvgLaserWork.Cut : SvgLaserWork.Engrave, cells[i].Feed, cells[i].Power, cells[i].Passes), (values.Work, values.Feed, values.Power, values.Passes));
-                // Gefahren wird im Feld, wo es in der Zeichnung liegt.
+                // It runs inside the field where it lies in the drawing.
                 Assert.Contains(output.Output.Paths.SelectMany(p => p.Points), p => p.X >= squares[i].MinX - 1e-6 && p.X <= squares[i].MaxX + 1e-6 && p.Y >= squares[i].MinY - 1e-6 && p.Y <= squares[i].MaxY + 1e-6);
             }
             if (kind != MaterialTestKind.Cut) return;
-            // Der Fokus wandert durch die Materialstärke der Zeichnung, auch wenn sie erst nach dem Platzieren gemessen wird.
+            // The focus moves through the material thickness of the drawing, even if it is measured only after placing.
             settings.Placement.MaterialHeight = 1;
             var deepest = SvgPlanner.Plan(placed, step, settings, Snapmaker with { LaserFocusHeight = 20 }, source: drawing).Last(o => ((ISvgLaserSection)o.Settings).Passes == 5);
             Assert.Equal(new[] { 21.0, 20.8, 20.6, 20.4, 20.2 }, deepest.Output.Simulate(Snapmaker with { LaserFocusHeight = 20 }).Where(m => m.LaserOn).Select(m => Math.Round(m.Z, 3)).Distinct());
@@ -79,7 +79,7 @@ namespace PCBMiniFactory.Tests
 
             var plan = LaserMaterialTest.Plan(s, Snapmaker with { LaserFocusHeight = 40 });
             Assert.Equal(heights, plan.Cells.Select(c => c.FocusOffset));
-            // Oben die höchste Stellung, je 1 mm Abstand.
+            // The highest setting at the top, 1 mm spacing each.
             Assert.All(plan.Cells.Zip(plan.Cells.Skip(1)), p => Assert.Equal(1, p.First.Bounds.MinY - p.Second.Bounds.MinY, 6));
             Assert.Equal((0.0, 0.0), (Math.Round(plan.Bounds.MinX, 6), Math.Round(plan.Bounds.MinY, 6)));
 
@@ -91,13 +91,13 @@ namespace PCBMiniFactory.Tests
             double[] Heights(MachineProfile profile)
             {
                 var outputs = SvgPlanner.Plan(SvgPlanner.Place(drawing, settings.Placement), step, settings, profile, source: drawing);
-                // Das erste ist die Beschriftung, sie liegt im Fokus.
+                // The first one is the labels, they are in focus.
                 Assert.Equal(1 + heights.Length, outputs.Count);
                 return outputs.Select(o => Assert.Single(o.Output.Simulate(profile).Where(m => m.LaserOn).Select(m => Math.Round(m.Z, 3)).Distinct())).ToArray();
             }
             Assert.Equal(heights.Prepend(0).Select(h => 43 + h), Heights(Snapmaker with { LaserFocusHeight = 40 }));
 
-            // Aus der App gestartet steht der Kopf schon im Fokus; Z zählt ab dort, und jeder Teil endet wieder bei 0.
+            // Started from the app, the head is already in focus; Z counts from there, and every part ends at 0 again.
             var direct = Snapmaker.ForDirectStart(3);
             Assert.Equal(heights.Prepend(0), Heights(direct));
             var file = StepOutput.BuildGCode(SvgPlanner.Plan(drawing, step, settings, direct).Select(o => o.Output).ToList(), direct);
@@ -127,7 +127,7 @@ namespace PCBMiniFactory.Tests
             material.EngravePower = 30;
             Assert.All(SvgPlanner.Plan(drawing, step, settings, profile), o => Assert.Equal(30, ((ISvgLaserSection)o.Settings).Power));
 
-            // Ohne Material die eingetragenen Werte.
+            // Without a material the entered values.
             var own = LaserMaterialTest.ToDrawing(test, profile).Objects;
             Assert.Equal((800, 10.0, 900, 20.0), (own[0].Lines.Feed, own[0].Lines.Power, own[1].Lines.Feed, own[1].Lines.Power));
         }
@@ -153,7 +153,7 @@ namespace PCBMiniFactory.Tests
 
             var lines = LaserMaterialTest.Plan(s, Snapmaker).BuildGCode(Snapmaker).Lines;
 
-            // Snapmaker: Leistung an den Fahrbefehlen, 255 = 100 %.
+            // Snapmaker: power on the move commands, 255 = 100 %.
             Assert.Contains(lines, l => l.StartsWith("G1 ") && l.EndsWith(" S128"));
             Assert.Contains(lines, l => l.StartsWith("G1 ") && l.EndsWith(" S255"));
             Assert.Contains("G1 F600", lines);
@@ -172,7 +172,7 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(6, plan.Cells.Count);
             Assert.All(plan.Cells, c => Assert.Equal(100, c.Power));
             Assert.Equal(new[] { 1, 2, 3 }, plan.Cells.Select(c => c.Passes).Distinct().ToArray());
-            // Je Durchgang ein geschlossener Umriss, keine Füllung.
+            // One closed outline per pass, no fill.
             for (int i = 0; i < plan.Cells.Count; i++)
             {
                 Assert.Equal(plan.Cells[i].Passes, plan.Outputs[i].Paths.Count);
@@ -181,7 +181,7 @@ namespace PCBMiniFactory.Tests
             var lines = plan.BuildGCode(Snapmaker).Lines;
             Assert.Contains("M3 S0", lines);
             Assert.DoesNotContain("M4 S0", lines);
-            // Wie Luban steht S nur am ersten Schnitt nach jeder Leerfahrt; jede gesetzte Leistung ist 100 %.
+            // As in Luban, S is only on the first cut after every travel move; every power set is 100 %.
             var powered = lines.Where(l => l.StartsWith("G1 X") && l.Contains(" S")).ToList();
             Assert.NotEmpty(powered);
             Assert.All(powered, l => Assert.EndsWith(" S255", l));
@@ -197,13 +197,13 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(plan.Cells.Count + 1, plan.Outputs.Count);
             Assert.NotEmpty(plan.Labels);
             var lines = plan.BuildGCode(Snapmaker).Lines.ToList();
-            int firstLabel = lines.FindIndex(l => l.StartsWith("G1 X") && l.EndsWith(" S102"));   // 40 % von 255
+            int firstLabel = lines.FindIndex(l => l.StartsWith("G1 X") && l.EndsWith(" S102"));   // 40 % of 255
             int firstCut = lines.FindIndex(l => l.StartsWith("G1 X") && l.EndsWith(" S255"));
             Assert.True(firstLabel >= 0 && firstLabel < firstCut);
-            // Der Test beginnt genau an der eingestellten Lage (hier 0/0).
+            // The test starts exactly at the configured position (0/0 here).
             Assert.Equal(0, plan.Bounds.MinX, 6);
             Assert.Equal(0, plan.Bounds.MinY, 6);
-            // Ziffern liegen links und oberhalb der Felder, nicht darin.
+            // Digits lie to the left of and above the fields, not inside.
             var cells = plan.Cells.Select(c => c.Bounds).ToList();
             Assert.All(plan.Labels.SelectMany(l => l.Points), p => Assert.DoesNotContain(cells, b => p.X > b.MinX + 1e-6 && p.X < b.MaxX - 1e-6 && p.Y > b.MinY + 1e-6 && p.Y < b.MaxY - 1e-6));
         }
@@ -248,14 +248,14 @@ namespace PCBMiniFactory.Tests
 
             var plan = LaserMaterialTest.Plan(s, Snapmaker);
 
-            // Schwächstes Feld: wenig Leistung, schnell. Stärkstes: volle Leistung, langsam.
+            // Weakest field: low power, fast. Strongest: full power, slow.
             var weakest = plan.Cells.Single(c => c.Feed == 3000 && c.Power == 20);
             var strongest = plan.Cells.Single(c => c.Feed == 600 && c.Power == 100);
             Assert.Equal(0, weakest.Energy, 6);
             Assert.Equal(100, strongest.Energy, 6);
             Assert.False(weakest.Enabled);
             Assert.False(strongest.Enabled);
-            // Gleiche Energie je mm (Leistung ÷ Vorschub) liegt gleich im Band: 20 % bei 600 wie 100 % bei 3000.
+            // Equal energy per mm (power ÷ feed rate) lies at the same place in the band: 20 % at 600 like 100 % at 3000.
             Assert.Equal(plan.Cells.Single(c => c.Feed == 600 && c.Power == 20).Energy, plan.Cells.Single(c => c.Feed == 3000 && c.Power == 100).Energy, 6);
             Assert.True(plan.Cells.Single(c => c.Feed == 600 && c.Power == 20).Enabled);
             Assert.Equal(plan.Cells.Count(c => c.Enabled), plan.Outputs.Count);
@@ -267,7 +267,7 @@ namespace PCBMiniFactory.Tests
         {
             var s = new LaserMaterialTestSettings { Kind = MaterialTestKind.Cut, SpeedCount = 3, SpeedMin = 100, SpeedMax = 400, PassesMin = 1, PassesMax = 3, Labels = true, EnergyMin = 0, EnergyMax = 100 };
             int allLabels = LaserMaterialTest.Plan(s, Snapmaker).Labels.Count;
-            s.EnergyMax = 10;   // nur das schwächste Feld: 1 Durchgang bei 400
+            s.EnergyMax = 10;   // only the weakest field: 1 pass at 400
 
             var plan = LaserMaterialTest.Plan(s, Snapmaker);
 

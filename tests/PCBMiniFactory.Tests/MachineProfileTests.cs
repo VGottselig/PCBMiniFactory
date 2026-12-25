@@ -21,7 +21,7 @@ namespace PCBMiniFactory.Tests
             return buffer.Lines;
         }
 
-        /// <summary>Ein Profil wie für eine GRBL-Maschine, ohne Kommentare und ohne Marlin-Befehle.</summary>
+        /// <summary>A profile as for a GRBL machine, without comments and without Marlin commands.</summary>
         private static MachineProfile Grbl => MachineProfile.Default with
         {
             Name = "GRBL",
@@ -82,9 +82,9 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Json_MissingEntries_GetDefaults()
         {
-            var profile = MachineProfileStore.FromJson("{ \"Name\": \"Alt\", \"LaserPower\": 100 }");
+            var profile = MachineProfileStore.FromJson("{ \"Name\": \"Old\", \"LaserPower\": 100 }");
 
-            Assert.Equal("Alt", profile.Name);
+            Assert.Equal("Old", profile.Name);
             Assert.Equal(100, profile.LaserPower);
             Assert.Equal(MachineProfile.Default.MoveCommand, profile.MoveCommand);
             Assert.Equal(MachineProfile.Default.StartCommands, profile.StartCommands);

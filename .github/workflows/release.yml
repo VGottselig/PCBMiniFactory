@@ -1,0 +1,38 @@
+name: Release
+
+# A tag such as v1.2.3 creates the release with setup and portable ZIP; v1.2.3-beta.1 creates a pre-release.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Test
+        run: dotnet test --solution PCBMiniFactory.sln -c Release
+      - name: Build setup and portable ZIP
+        shell: pwsh
+        run: ./tools/publish.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -RequireSetup
+      - name: Create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          ./tools/release-notes.ps1 -Version $version | Set-Content notes.md -Encoding utf8
+          $sums = Get-ChildItem artifacts/release | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_).Hash.ToLower(), $_.Name }
+          $sums | Set-Content artifacts/release/SHA256SUMS.txt
+          $options = @('--title', "PCBMiniFactory $version", '--notes-file', 'notes.md', '--verify-tag')
+          if ($version.Contains('-')) { $options += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem artifacts/release).FullName @options
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

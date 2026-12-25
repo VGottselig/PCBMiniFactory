@@ -6,7 +6,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Hält GerberLibrary aus den Schichten heraus, die nichts davon wissen sollen.</summary>
+    /// <summary>Keeps GerberLibrary out of the layers that should know nothing about it.</summary>
     public class ArchitectureTests
     {
         private static string[] ReferencedNames(Assembly assembly) =>

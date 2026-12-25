@@ -5,274 +5,274 @@ using System.ComponentModel;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Alle maschinenabhängigen Einstellungen. Befehle sind Vorlagen mit Platzhaltern in geschweiften Klammern;
-    /// eine leere Vorlage erzeugt keine Ausgabe, mehrere Zeilen werden einzeln ausgegeben.
-    /// Die Standardwerte entsprechen dem bisherigen G-Code für Marlin.
+    /// All machine-dependent settings. Commands are templates with placeholders in curly braces;
+    /// an empty template produces no output, several lines are emitted one by one.
+    /// The defaults match the previous G-code for Marlin.
     /// </summary>
     public sealed record MachineProfile
     {
         public static MachineProfile Default { get; } = new MachineProfile();
 
-        [Category("Allgemein"), DisplayName("Name")]
-        [Description("Bezeichnung der Maschine.")]
-        public string Name { get; init; } = "Marlin (Standard)";
+        [Category("General"), DisplayName("Name")]
+        [Description("Name of the machine.")]
+        public string Name { get; init; } = "Marlin (default)";
 
-        [Category("Allgemein"), DisplayName("Nachkommastellen")]
-        [Description("Nachkommastellen für Koordinaten. Leer: so viele wie nötig, höchstens 6.")]
+        [Category("General"), DisplayName("Decimals")]
+        [Description("Decimals for coordinates. Empty: as many as needed, at most 6.")]
         public int? CoordinateDecimals { get; init; }
 
-        [Category("Allgemein"), DisplayName("Programmstart")]
-        [Description("Befehle zu Beginn jedes Jobs.")]
+        [Category("General"), DisplayName("Program start")]
+        [Description("Commands at the start of every job.")]
         public string StartCommands { get; init; } = "G90 ;Set to Absolute Positioning\nG21 ;Units to mm";
 
-        [Category("Allgemein"), DisplayName("Programmende")]
-        [Description("Befehle am Ende eines Laserjobs.")]
+        [Category("General"), DisplayName("Program end")]
+        [Description("Commands at the end of a laser job.")]
         public string EndCommands { get; init; } = "M18 ;Disable all stepper motors";
 
-        [Category("Allgemein"), DisplayName("Werkzeugwechsel")]
-        [Description("Ausgabe vor einem Job, wenn das Werkzeug wechselt, z. B. \"M0 {tool} montieren\". {tool}: Laser oder Spindel. Leer: keine.")]
+        [Category("General"), DisplayName("Tool change")]
+        [Description("Emitted before a job when the tool changes, e.g. \"M0 Mount {tool}\". {tool}: Laser or Spindle. Empty: nothing.")]
         public string ToolChangeCommand { get; init; } = "";
 
-        [Category("Bewegung"), DisplayName("Vorschub setzen")]
-        [Description("{f}: Vorschub in mm/min.")]
+        [Category("Movement"), DisplayName("Set feed rate")]
+        [Description("{f}: feed rate in mm/min.")]
         public string FeedCommand { get; init; } = "G1 F{f} ;Set feedrate to mm/min";
 
-        [Category("Bewegung"), DisplayName("Fahren XY")]
-        [Description("{x}, {y}: Zielposition in mm.")]
+        [Category("Movement"), DisplayName("Move XY")]
+        [Description("{x}, {y}: target position in mm.")]
         public string MoveCommand { get; init; } = "G1 X{x} Y{y}";
 
-        [Category("Bewegung"), DisplayName("Leerfahrt XY")]
-        [Description("Eilgang ohne Bearbeitung, z. B. \"G0 X{x} Y{y}\". Leer: wie \"Fahren XY\".")]
+        [Category("Movement"), DisplayName("Travel XY")]
+        [Description("Rapid move without machining, e.g. \"G0 X{x} Y{y}\". Empty: same as \"Move XY\".")]
         public string RapidMoveCommand { get; init; } = "";
 
-        [Category("Bewegung"), DisplayName("Vorschub Leerfahrt setzen")]
-        [Description("Eigener Vorschub für G0, z. B. \"G0 F{f}\" bei Snapmaker. Dann wird jeder Vorschub nur ausgegeben, wenn er sich ändert. Leer: Leerfahrten mit \"Vorschub setzen\".")]
+        [Category("Movement"), DisplayName("Set travel feed rate")]
+        [Description("Separate feed rate for G0, e.g. \"G0 F{f}\" for Snapmaker. Each feed rate is then emitted only when it changes. Empty: travel moves use \"Set feed rate\".")]
         public string RapidFeedCommand { get; init; } = "";
 
-        [Category("Bewegung"), DisplayName("Knappe Schreibweise")]
-        [Description("Wie Snapmaker Luban: X und Y nur, wenn sie sich ändern; die Laserleistung nur in der ersten Arbeitsbewegung nach einer Leerfahrt oder wenn sie sich ändert; kein Warten von 0 ms.")]
+        [Category("Movement"), DisplayName("Compact notation")]
+        [Description("Like Snapmaker Luban: X and Y only when they change; the laser power only in the first working move after a travel move or when it changes; no dwell of 0 ms.")]
         public bool CompactMoves { get; init; }
 
-        [Category("Bewegung"), DisplayName("Fahren Z")]
-        [Description("{z}: Zielhöhe in mm.")]
+        [Category("Movement"), DisplayName("Move Z")]
+        [Description("{z}: target height in mm.")]
         public string MoveZCommand { get; init; } = "G1 Z{z} ;Set Z";
 
-        [Category("Bewegung"), DisplayName("Referenzfahrt XY")]
+        [Category("Movement"), DisplayName("Home XY")]
         public string HomeXYCommand { get; init; } = "G28 X0 Y0 ;Home the X and Y axes";
 
-        [Category("Bewegung"), DisplayName("Referenzfahrt Z")]
+        [Category("Movement"), DisplayName("Home Z")]
         public string HomeZCommand { get; init; } = "G28 Z0 ;Home Z";
 
-        [Category("Bewegung"), DisplayName("Warten")]
-        [Description("{ms}: Wartezeit in Millisekunden, {sec}: in Sekunden (GRBL, LinuxCNC).")]
+        [Category("Movement"), DisplayName("Dwell")]
+        [Description("{ms}: dwell time in milliseconds, {sec}: in seconds (GRBL, LinuxCNC).")]
         public string DwellCommand { get; init; } = "G4 P{ms} ;Pause";
 
-        [Category("Bewegung"), DisplayName("Auf Bewegungsende warten")]
-        [Description("Wird vor dem Schalten von Werkzeugen und nach Z-Fahrten ausgegeben. Leer: keine.")]
+        [Category("Movement"), DisplayName("Wait for moves to finish")]
+        [Description("Emitted before switching tools and after Z moves. Empty: nothing.")]
         public string WaitForMovesCommand { get; init; } = "M400 ;Wait for current moves to finish";
 
-        [Category("Bewegung"), DisplayName("Vorschub Leerfahrt")]
+        [Category("Movement"), DisplayName("Travel feed rate")]
         [Description("mm/min")]
         public int TravelFeed { get; init; } = 2000;
 
-        [Category("Bewegung"), DisplayName("Schraffurwinkel (°)")]
-        [Description("Richtung der Linien beim Füllen von Flächen, 0 = entlang X. Gilt für alle Laser- und Frässchritte beider Apps.")]
+        [Category("Movement"), DisplayName("Hatch angle (°)")]
+        [Description("Direction of the lines when filling areas, 0 = along X. Applies to all laser and milling steps of both apps.")]
         public double HatchAngle { get; init; }
 
-        [Category("Bewegung"), DisplayName("Sichere Höhe vor Z-Referenz")]
+        [Category("Movement"), DisplayName("Safe height before Z homing")]
         [Description("mm")]
         public double SafeZ { get; init; } = 14.0;
 
-        [Category("Laser"), DisplayName("Startbefehle")]
-        [Description("Befehle zu Beginn eines Laserjobs, nach dem Programmstart.")]
+        [Category("Laser"), DisplayName("Start commands")]
+        [Description("Commands at the start of a laser job, after the program start.")]
         public string LaserStartCommands { get; init; } = "";
 
-        [Category("Laser"), DisplayName("Dateikopf")]
-        [Description("Kopf am Dateianfang. Platzhalter: {lines} {time} {min_x} {max_x} {min_y} {max_y} {min_z} {max_z} {work_speed} {jog_speed} {s} {pct} {origin}. Leer: kein Kopf.")]
+        [Category("Laser"), DisplayName("File header")]
+        [Description("Header at the start of the file. Placeholders: {lines} {time} {min_x} {max_x} {min_y} {max_y} {min_z} {max_z} {work_speed} {jog_speed} {s} {pct} {origin}. Empty: no header.")]
         public string LaserFileHeader { get; init; } = "";
 
-        [Category("Laser"), DisplayName("Dateiendung")]
+        [Category("Laser"), DisplayName("File extension")]
         public string LaserFileExtension { get; init; } = ".gcode";
 
-        [Category("Laser"), DisplayName("Laser ein")]
-        [Description("{s}: Leistung, {pct}: Leistung in Prozent von 255.")]
+        [Category("Laser"), DisplayName("Laser on")]
+        [Description("{s}: power, {pct}: power in percent of 255.")]
         public string LaserOnCommand { get; init; } = "M106 S{s} ;Laser ON";
 
-        [Category("Laser"), DisplayName("Laser aus")]
-        [Description("Mit „Leistung an den Fahrbefehlen“ nur einmal am Ende eines Laserjobs.")]
+        [Category("Laser"), DisplayName("Laser off")]
+        [Description("With “Power on the move commands”, only once at the end of a laser job.")]
         public string LaserOffCommand { get; init; } = "M107 S0 ;Laser OFF";
 
-        [Category("Laser"), DisplayName("Leistung an den Fahrbefehlen")]
-        [Description("Wie Snapmaker Luban: Der Laser wird je Job einmal eingeschaltet, jede Arbeitsbewegung trägt ihre Leistung (Laser-Fahrbefehl), Leerfahrten brennen nicht. Kein Anhalten und Schalten an jedem Bahnanfang. Aus: „Laser ein“ und „Laser aus“ je Bahn.")]
+        [Category("Laser"), DisplayName("Power on the move commands")]
+        [Description("Like Snapmaker Luban: the laser is switched on once per job, every working move carries its power (laser move command), travel moves do not burn. No stopping and switching at every path start. Off: “Laser on” and “Laser off” for each path.")]
         public bool LaserPowerOnMoves { get; init; }
 
-        [Category("Laser"), DisplayName("Laser-Fahrbefehl")]
-        [Description("Nur mit „Leistung an den Fahrbefehlen“. {x} {y} {s}; bei Bewegungen ohne Brennen ist {s} 0.")]
+        [Category("Laser"), DisplayName("Laser move command")]
+        [Description("Only with “Power on the move commands”. {x} {y} {s}; for moves without burning {s} is 0.")]
         public string LaserMoveCommand { get; init; } = "G1 X{x} Y{y} S{s}";
 
-        [Category("Laser"), DisplayName("Konstante Leistung einschalten")]
-        [Description("Zu Beginn eines Laserjobs mit konstanter Leistung, z. B. M3 S0. Sind beide Felder leer, kennt die Maschine den Unterschied nicht.")]
+        [Category("Laser"), DisplayName("Switch on constant power")]
+        [Description("At the start of a laser job with constant power, e.g. M3 S0. If both fields are empty, the machine does not know the difference.")]
         public string LaserConstantModeCommand { get; init; } = "";
 
-        [Category("Laser"), DisplayName("Dynamische Leistung einschalten")]
-        [Description("Zu Beginn eines Laserjobs mit dynamischer Leistung: Sie folgt der Geschwindigkeit, Ecken werden nicht dunkler. Z. B. M4 S0.")]
+        [Category("Laser"), DisplayName("Switch on dynamic power")]
+        [Description("At the start of a laser job with dynamic power: it follows the speed, corners do not get darker. E.g. M4 S0.")]
         public string LaserDynamicModeCommand { get; init; } = "";
 
-        [Category("Laser"), DisplayName("Konstante Leistung beim Gravieren")]
-        [Description("An: immer die eingestellte Leistung. Aus: Sie folgt der Geschwindigkeit, Ecken und Zeilenenden werden nicht dunkler. Gilt für alle Schritte, die Flächen füllen oder gravieren, in beiden Apps und im Materialtest.")]
+        [Category("Laser"), DisplayName("Constant power when engraving")]
+        [Description("On: always the set power. Off: it follows the speed, corners and line ends do not get darker. Applies to all steps that fill or engrave areas, in both apps and in the material test.")]
         public bool EngraveConstantPower { get; init; }
 
-        [Category("Laser"), DisplayName("Konstante Leistung beim Schneiden")]
-        [Description("An: immer die eingestellte Leistung, gleichmäßig tief. Gilt für Linien zum Schneiden, die Lötpastenschablone und den Materialtest.")]
+        [Category("Laser"), DisplayName("Constant power when cutting")]
+        [Description("On: always the set power, even depth. Applies to lines to be cut, the solder paste stencil and the material test.")]
         public bool CutConstantPower { get; init; } = true;
 
-        [Category("Laser"), DisplayName("Leistung")]
-        [Description("Wert für {s}, z. B. 255 bei Marlin-Lüfterausgang, 1000 bei GRBL.")]
+        [Category("Laser"), DisplayName("Power")]
+        [Description("Value for {s}, e.g. 255 for the Marlin fan output, 1000 for GRBL.")]
         public int LaserPower { get; init; } = 255;
 
-        [Category("Laser"), DisplayName("Breite des Laserpunkts")]
-        [Description("mm. So breit ist eine Laserlinie. Gilt für alle Laserschritte beider Apps und bestimmt den Abstand der Bahnen.")]
+        [Category("Laser"), DisplayName("Width of the laser spot")]
+        [Description("mm. This is how wide a laser line is. Applies to all laser steps of both apps and determines the spacing of the toolpaths.")]
         public double LaserSpotWidth { get; init; } = 0.075;
 
-        [Category("Laser"), DisplayName("Leistung beim Probelauf (%)")]
-        [Description("Beim Start aus der App (Snapmaker direkt): So hell ist der Laserpunkt beim Probelauf, 0 bis 10. Gilt für alle Schritte. Empfindliches Material kann Spuren bekommen.")]
+        [Category("Laser"), DisplayName("Power for the dry run (%)")]
+        [Description("When starting from the app (Snapmaker directly): how bright the laser spot is during the dry run, 0 to 10. Applies to all steps. Delicate material can get marks.")]
         public int LaserDryRunPower { get; init; } = 3;
 
-        /// <summary>Die Probelauf-Leistung im erlaubten Bereich, 0 bis 10 %.</summary>
+        /// <summary>The dry run power within the allowed range, 0 to 10 %.</summary>
         public int DryRunPercent() => Math.Clamp(LaserDryRunPower, 0, 10);
 
-        /// <summary>Obergrenze für {s}, egal was ein Schritt einstellt; nur für den Probelauf gesetzt, wird nie gespeichert.</summary>
+        /// <summary>Upper limit for {s}, whatever a step sets; only set for the dry run, never saved.</summary>
         [Browsable(false), System.Text.Json.Serialization.JsonIgnore]
         public int? LaserPowerLimit { get; init; }
 
-        /// <summary>Die Leistung, die wirklich ausgegeben wird.</summary>
+        /// <summary>The power that is actually emitted.</summary>
         public int EffectiveLaserPower() => LaserPowerLimit is int limit ? Math.Min(LaserPower, limit) : LaserPower;
 
-        [Category("Laser"), DisplayName("Wartezeit nach Ein")]
-        [Description("ms, bevor sich die Achsen bewegen.")]
+        [Category("Laser"), DisplayName("Dwell after on")]
+        [Description("ms before the axes move.")]
         public int LaserOnDelayMs { get; init; } = 100;
 
-        [Category("Laser"), DisplayName("Wartezeit nach Aus")]
+        [Category("Laser"), DisplayName("Dwell after off")]
         [Description("ms")]
         public int LaserOffDelayMs { get; init; } = 150;
 
-        [Category("Laser"), DisplayName("Fokushöhe über Unterlage")]
-        [Description("Z in mm, bei der der Laser auf die Unterlage (Z 0) scharf ist. Vor dem Brennen fährt er auf diese Höhe plus Materialstärke. Leer: kein Z, Höhe von Hand einstellen.")]
+        [Category("Laser"), DisplayName("Focus height above bed")]
+        [Description("Z in mm at which the laser is focused on the bed (Z 0). Before burning it moves to this height plus the material thickness. Empty: no Z, set the height by hand.")]
         public double? LaserFocusHeight { get; init; }
 
-        [Category("Laser"), DisplayName("Fokus-Korrektur")]
-        [Description("mm, nur beim Start aus der App (Snapmaker direkt): Der Kopf steht um so viel höher (+) oder tiefer (-) als Fokus + Materialstärke. Die Kalibrierung im Gerät bleibt unberührt. Höchstens 10.")]
+        [Category("Laser"), DisplayName("Focus correction")]
+        [Description("mm, only when starting from the app (Snapmaker directly): the head is this much higher (+) or lower (-) than focus + material thickness. The calibration in the device is left alone. At most 10.")]
         public double LaserFocusCorrection { get; init; }
 
         /// <summary>
-        /// Nur für den Start aus der App, wird nicht gespeichert: Z zählt ab der Höhe, auf der der Kopf beim Start steht,
-        /// und wird relativ gefahren (G91). So spielt der Z-Nullpunkt vom Touchscreen keine Rolle.
+        /// Only for starting from the app, not saved: Z counts from the height at which the head is at the start
+        /// and moves relatively (G91). So the Z origin from the touchscreen does not matter.
         /// </summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool LaserZFromStart { get; init; }
 
-        [Category("Laser"), DisplayName("Am Ende zur Mitte fahren")]
-        [Description("Wie Snapmaker Luban: Nach dem letzten Brennen fährt der Laser zur Mitte des Motivs.")]
+        [Category("Laser"), DisplayName("Move to centre at the end")]
+        [Description("Like Snapmaker Luban: after the last burn the laser moves to the centre of the artwork.")]
         public bool LaserEndAtCenter { get; init; }
 
-        [Category("Laser"), DisplayName("Versatz")]
-        [Description("Versatz des Lasers gegenüber den Werkstückkoordinaten in mm.")]
+        [Category("Laser"), DisplayName("Offset")]
+        [Description("Offset of the laser from the work coordinates in mm.")]
         public Point2D LaserOffset { get; init; }
 
-        [Category("OctoPrint"), DisplayName("Adresse")]
-        [Description("z. B. http://octopi.local oder http://192.168.1.50. Leer: keine Anbindung, der Knopf „An OctoPrint senden“ erscheint nicht.")]
+        [Category("OctoPrint"), DisplayName("Address")]
+        [Description("e.g. http://octopi.local or http://192.168.1.50. Empty: no connection, the button “Send to OctoPrint” does not appear.")]
         public string OctoPrintUrl { get; init; } = "";
 
-        [Category("OctoPrint"), DisplayName("API-Schlüssel")]
-        [Description("In OctoPrint unter Einstellungen → Anwendungsschlüssel (oder API) erzeugen. Wird unverschlüsselt im Maschinenprofil gespeichert. Für sm2uploader (Snapmaker) leer lassen.")]
+        [Category("OctoPrint"), DisplayName("API key")]
+        [Description("Create it in OctoPrint under Settings → Application Keys (or API). Stored unencrypted in the machine profile. Leave empty for sm2uploader (Snapmaker).")]
         public string OctoPrintApiKey { get; init; } = "";
 
-        [Category("OctoPrint"), DisplayName("Aus der App starten")]
-        [Description("An: Beim Senden lässt sich der Job gleich starten. Aus: nur hochladen, gestartet wird am Gerät. Beim Snapmaker aus, weil ein Start über sm2uploader die Einrichtung und die Messung der Materialdicke am Touchscreen überspringt.")]
+        [Category("OctoPrint"), DisplayName("Start from the app")]
+        [Description("On: when sending, the job can be started right away. Off: only upload, start on the device. Off for the Snapmaker, because starting via sm2uploader skips the setup and the measuring of the material thickness on the touchscreen.")]
         public bool OctoPrintRemoteStart { get; init; } = true;
 
-        [Category("Snapmaker direkt"), DisplayName("Adresse")]
-        [Description("z. B. http://snapmaker.local:8080. Damit verbindet sich die App direkt, zeigt die Position und lädt ohne sm2uploader hoch; geht vor OctoPrint. Leer: keine direkte Verbindung.")]
+        [Category("Snapmaker directly"), DisplayName("Address")]
+        [Description("e.g. http://192.168.1.60:8080. The app then connects directly, shows the position and uploads without sm2uploader; takes precedence over OctoPrint. Empty: no direct connection.")]
         public string SnapmakerUrl { get; init; } = "";
 
-        [Category("Snapmaker direkt"), DisplayName("Token")]
-        [Description("Der feste, am Touchscreen schon bestätigte Token. Wird unverschlüsselt im Maschinenprofil gespeichert. Ohne ihn verbindet sich die App nicht, denn der Drucker würde einen neuen anlegen und einen bestehenden verdrängen.")]
+        [Category("Snapmaker directly"), DisplayName("Token")]
+        [Description("The fixed token already confirmed on the touchscreen. Stored unencrypted in the machine profile. Without it the app does not connect, because the printer would create a new one and displace an existing one.")]
         public string SnapmakerToken { get; init; } = "";
 
-        [Category("Gehäuse"), DisplayName("Licht an")]
-        [Description("Befehl für die Beleuchtung im Gehäuse, z. B. \"M1010 S3 P100\" beim Snapmaker. Leer: Die Maschine kann es nicht.")]
+        [Category("Enclosure"), DisplayName("Light on")]
+        [Description("Command for the light in the enclosure, e.g. \"M1010 S3 P100\" for the Snapmaker. Empty: the machine cannot do it.")]
         public string LightOnCommand { get; init; } = "";
 
-        [Category("Gehäuse"), DisplayName("Licht beim Start einschalten")]
-        [Description("Zu Beginn jedes Jobs „Licht an“ ausgeben.")]
+        [Category("Enclosure"), DisplayName("Switch light on at start")]
+        [Description("Emit “Light on” at the start of every job.")]
         public bool LightOnAtStart { get; init; } = true;
 
-        [Category("Gehäuse"), DisplayName("Abzug an")]
-        [Description("Befehl für den Lüfter bzw. Abzug im Gehäuse, z. B. \"M1010 S4 P100\" beim Snapmaker. Leer: Die Maschine kann es nicht.")]
+        [Category("Enclosure"), DisplayName("Exhaust on")]
+        [Description("Command for the fan or exhaust in the enclosure, e.g. \"M1010 S4 P100\" for the Snapmaker. Empty: the machine cannot do it.")]
         public string ExhaustOnCommand { get; init; } = "";
 
-        [Category("Gehäuse"), DisplayName("Abzug beim Start einschalten")]
-        [Description("Der Abzug läuft während des Jobs und geht danach wieder aus.")]
+        [Category("Enclosure"), DisplayName("Switch exhaust on at start")]
+        [Description("The exhaust runs during the job and goes off afterwards.")]
         public bool ExhaustOnAtStart { get; init; } = true;
 
         public const string SnapmakerLightOnCommand = "M1010 S3 P100";
         public const string SnapmakerExhaustOnCommand = "M1010 S4 P100";
 
-        [Category("Spindel"), DisplayName("Spindel vorhanden")]
-        [Description("Aus bei reinen Lasergravierern: Bohren und Fräsen melden dann einen Fehler, statt G-Code ohne Z-Achse zu erzeugen.")]
+        [Category("Spindle"), DisplayName("Has a spindle")]
+        [Description("Off for pure laser engravers: drilling and milling then report an error instead of generating G-code without a Z axis.")]
         public bool HasSpindle { get; init; } = true;
 
-        [Category("Spindel"), DisplayName("Startbefehle")]
-        [Description("Befehle zu Beginn eines Bohr- oder Fräsjobs, nach dem Programmstart.")]
+        [Category("Spindle"), DisplayName("Start commands")]
+        [Description("Commands at the start of a drilling or milling job, after the program start.")]
         public string SpindleStartCommands { get; init; } = "";
 
-        [Category("Spindel"), DisplayName("Dateikopf")]
-        [Description("Wie beim Laser.")]
+        [Category("Spindle"), DisplayName("File header")]
+        [Description("Same as for the laser.")]
         public string SpindleFileHeader { get; init; } = "";
 
-        [Category("Spindel"), DisplayName("Dateiendung")]
+        [Category("Spindle"), DisplayName("File extension")]
         public string SpindleFileExtension { get; init; } = ".gcode";
 
-        [Category("Spindel"), DisplayName("Spindel ein")]
-        [Description("Leer: Die Spindel wird von Hand geschaltet.")]
+        [Category("Spindle"), DisplayName("Spindle on")]
+        [Description("Empty: the spindle is switched by hand.")]
         public string SpindleOnCommand { get; init; } = "M106 S255 ;Spindle ON";
 
-        [Category("Spindel"), DisplayName("Spindel aus")]
+        [Category("Spindle"), DisplayName("Spindle off")]
         public string SpindleOffCommand { get; init; } = "M107 S0 ;Spindle OFF";
 
-        [Category("Spindel"), DisplayName("Anlaufzeit")]
-        [Description("ms vor dem ersten Eintauchen.")]
+        [Category("Spindle"), DisplayName("Spin-up time")]
+        [Description("ms before the first plunge.")]
         public int SpindleSpinUpMs { get; init; } = 2000;
 
         /// <summary>
-        /// Nur für den Start aus der App, wird nicht gespeichert: Alle Höhen der Spindel um so viel mm versetzt, weil auf die
-        /// Oberfläche eingemessen wurde oder der Auftrag in der Luft laufen soll.
+        /// Only for starting from the app, not saved: all spindle heights shifted by this many mm, because the origin was set on the
+        /// surface or the job is meant to run in the air.
         /// </summary>
         [Browsable(false), System.Text.Json.Serialization.JsonIgnore]
         public double SpindleZShift { get; init; }
 
-        /// <summary>Nur für den Luftlauf, wird nicht gespeichert: Die Spindel bleibt aus.</summary>
+        /// <summary>Only for the air run, not saved: the spindle stays off.</summary>
         [Browsable(false), System.Text.Json.Serialization.JsonIgnore]
         public bool SpindleDisabled { get; init; }
 
-        [Category("Spindel"), DisplayName("Versatz")]
-        [Description("Versatz der Spindel gegenüber den Werkstückkoordinaten in mm.")]
+        [Category("Spindle"), DisplayName("Offset")]
+        [Description("Offset of the spindle from the work coordinates in mm.")]
         public Point2D SpindleOffset { get; init; }
 
-        [Category("Passstifte"), DisplayName("Mitte der Stifte")]
-        [Description("Koordinate im G-Code, um die die Stifte symmetrisch sitzen. Die Stifte liegen auf einer Achse parallel zu Y; an ihr wird die Unterseite gespiegelt und die Platine zentriert.")]
+        [Category("Alignment pins"), DisplayName("Centre of the pins")]
+        [Description("Coordinate in the G-code around which the pins are placed symmetrically. The pins lie on an axis parallel to Y; the bottom side is mirrored at it and the board is centred on it.")]
         public Point2D PinCenter { get; init; } = new Point2D(175, 175);
 
-        [Category("Passstifte"), DisplayName("Stiftabstände")]
-        [Description("Abstand je Stiftpaar in mm, mehrere mit Semikolon getrennt, z. B. \"90; 150\". Jeder Rohling bekommt Löcher für alle Stifte, die unter ihm liegen.")]
+        [Category("Alignment pins"), DisplayName("Pin distances")]
+        [Description("Distance per pair of pins in mm, several separated by semicolons, e.g. \"90; 150\". Every blank gets holes for all pins that lie below it.")]
         public string PinSpacings { get; init; } = "90";
 
-        [Category("Passstifte"), DisplayName("Stiftdurchmesser")]
+        [Category("Alignment pins"), DisplayName("Pin diameter")]
         [Description("mm")]
         public double PinDiameter { get; init; } = 3.0;
 
-        [Category("Passstifte"), DisplayName("Rohlinge")]
-        [Description("Breite quer zur Achse × Länge entlang der Achse in mm, mit Semikolon getrennt, z. B. \"160 x 100; 80 x 100\".")]
+        [Category("Alignment pins"), DisplayName("Blanks")]
+        [Description("Width across the axis × length along the axis in mm, separated by semicolons, e.g. \"160 x 100; 80 x 100\".")]
         public string BlankSizes { get; init; } = "160 x 100; 80 x 100; 50 x 160";
 
         public Point2D OffsetFor(Tool tool) => tool switch
@@ -282,18 +282,18 @@ namespace PCBMiniFactory.Machine
             _ => default,
         };
 
-        /// <summary>„Abzug an“ mit Leistung 0, z. B. „M1010 S4 P0“; leer, wenn sich der Befehl nicht so umkehren lässt.</summary>
+        /// <summary>"Exhaust on" with power 0, e.g. "M1010 S4 P0"; empty if the command cannot be reversed like that.</summary>
         public string ExhaustOffCommand() =>
             System.Text.RegularExpressions.Regex.IsMatch(ExhaustOnCommand ?? "", @"\bP\d+")
                 ? System.Text.RegularExpressions.Regex.Replace(ExhaustOnCommand, @"\bP\d+", "P0")
                 : "";
 
-        /// <summary>Ob der Fokus je Durchgang tiefer wandern kann: feste Fokushöhe oder Start aus der App.</summary>
+        /// <summary>Whether the focus can move deeper with each pass: fixed focus height or start from the app.</summary>
         public bool CanMoveLaserFocus() => LaserFocusHeight != null || MachineConnections.IsDirect(this);
 
         /// <summary>
-        /// Profil für einen Auftrag, den die App selbst startet. Vorher steht der Kopf schon auf Fokus + Materialstärke;
-        /// die Datei fährt Z nur noch für tiefere Durchgänge.
+        /// Profile for a job started by the app itself. The head is already at focus + material thickness beforehand;
+        /// the file moves Z only for deeper passes.
         /// </summary>
         public MachineProfile ForDirectStart(double materialThickness, bool dryRun = false) => this with
         {
@@ -351,20 +351,20 @@ namespace PCBMiniFactory.Machine
             ";origin: {origin}\n" +
             ";Header End";
 
-        /// <summary>Zeilen nach dem Laser-Dateikopf, wie bei Luban.</summary>
+        /// <summary>Lines after the laser file header, as in Luban.</summary>
         public const string SnapmakerLaserStartComments =
             "; G-code for laser engraving\n" +
             "; Generated by PCBMiniFactory\n" +
             "; G-code START <<<";
 
-        /// <summary>Ende eines Laserjobs, wie bei Luban.</summary>
+        /// <summary>End of a laser job, as in Luban.</summary>
         public const string SnapmakerLaserEndCommands = "; G-code END <<<\nG91\nG0 Z0 F150\nG90";
 
         public const string SnapmakerLaserToolHead = "levelTwoLaserToolheadForSM2";
 
         /// <summary>
-        /// Snapmaker A350T mit Laser- und CNC-Modul, abgeleitet aus Dateien von Snapmaker Luban 4.15.
-        /// Der Nullpunkt wird am Gerät gesetzt, deshalb gibt es keine Referenzfahrt.
+        /// Snapmaker A350T with laser and CNC module, derived from files of Snapmaker Luban 4.15.
+        /// The origin is set on the device, so there is no homing.
         /// </summary>
         public static MachineProfile SnapmakerA350T { get; } = new MachineProfile
         {
@@ -393,7 +393,7 @@ namespace PCBMiniFactory.Machine
             LaserOnCommand = "M3 P{pct} S{s}",
             LaserOffCommand = "M5 S0",
             LaserEndAtCenter = true,
-            // Start am Touchscreen: nur dort laufen Einrichtung und Messung der Materialdicke.
+            // Start on the touchscreen: only there do setup and measuring of the material thickness take place.
             OctoPrintRemoteStart = false,
             LightOnCommand = SnapmakerLightOnCommand,
             ExhaustOnCommand = SnapmakerExhaustOnCommand,
@@ -405,19 +405,19 @@ namespace PCBMiniFactory.Machine
             SpindleOnCommand = "M3 P100",
             SpindleOffCommand = "M5",
             SpindleSpinUpMs = 2000,
-            // Der Nullpunkt wird am Gerät gesetzt: am einfachsten genau auf die Mitte der Stifte.
+            // The origin is set on the device: easiest exactly at the centre of the pins.
             PinCenter = new Point2D(0, 0),
         };
 
         /// <summary>
-        /// Diodenlaser, die nur X und Y bewegen, mit GRBL 1.1 oder kompatibler Firmware: Ortur, Atomstack, Sculpfun,
-        /// Two Trees, Creality Falcon, NEJE, xTool im GRBL-Modus. Laser-Modus ($32=1) mit M4: Die Leistung folgt der
-        /// Geschwindigkeit, bei G0 ist der Laser aus. Leistung 1000 entspricht der GRBL-Vorgabe $30=1000.
-        /// Keine Referenzfahrt, weil viele Geräte keine Endschalter haben; den Nullpunkt am Gerät setzen.
+        /// Diode lasers that only move X and Y, with GRBL 1.1 or compatible firmware: Ortur, Atomstack, Sculpfun,
+        /// Two Trees, Creality Falcon, NEJE, xTool in GRBL mode. Laser mode ($32=1) with M4: the power follows the
+        /// speed, with G0 the laser is off. Power 1000 matches the GRBL default $30=1000.
+        /// No homing, because many devices have no limit switches; set the origin on the device.
         /// </summary>
         public static MachineProfile GrblLaser { get; } = new MachineProfile
         {
-            Name = "GRBL-Lasergravierer (nur X/Y)",
+            Name = "GRBL laser engraver (X/Y only)",
             CoordinateDecimals = 3,
             StartCommands = "G90\nG21",
             EndCommands = "M5\nM2",
@@ -443,17 +443,17 @@ namespace PCBMiniFactory.Machine
         };
 
         /// <summary>
-        /// Kleine Fräsen mit GRBL 1.1, z. B. 3018 und andere Selbstbauten mit Spindel, wahlweise mit Lasermodul.
-        /// Spindel mit M3 und voller Drehzahl bei $30=1000; Laser wie beim Lasergravierer mit M4 ($32=1 setzen).
-        /// Z 0 ist die Unterlage. Keine Referenzfahrt, weil viele 3018 keine Endschalter haben.
+        /// Small mills with GRBL 1.1, e.g. 3018 and other self-built ones with a spindle, optionally with a laser module.
+        /// Spindle with M3 at full speed for $30=1000; laser as for the laser engraver with M4 (set $32=1).
+        /// Z 0 is the bed. No homing, because many 3018 have no limit switches.
         /// </summary>
         public static MachineProfile GrblCnc { get; } = new MachineProfile
         {
-            Name = "GRBL-CNC (3018 und Selbstbau)",
+            Name = "GRBL CNC (3018 and self-built)",
             CoordinateDecimals = 3,
             StartCommands = "G90\nG21",
             EndCommands = "M5\nM2",
-            ToolChangeCommand = "M5\nM0 ({tool} montieren)",
+            ToolChangeCommand = "M5\nM0 (Mount {tool})",
             FeedCommand = "F{f}",
             MoveCommand = "G1 X{x} Y{y}",
             RapidMoveCommand = "G0 X{x} Y{y}",
@@ -472,24 +472,24 @@ namespace PCBMiniFactory.Machine
             SpindleOnCommand = "M3 S1000",
             SpindleOffCommand = "M5",
             SpindleSpinUpMs = 3000,
-            // 3018: 300 × 180 mm Verfahrweg, die Stifte in der Mitte.
+            // 3018: 300 × 180 mm travel, the pins in the middle.
             PinCenter = new Point2D(150, 90),
         };
 
         /// <summary>
-        /// Marlin 2 mit LASER_FEATURE oder SPINDLE_FEATURE, z. B. umgebaute 3D-Drucker oder MPCNC: Laser und Spindel
-        /// mit M3/M5 statt über den Lüfterausgang. Leistung 0–255.
+        /// Marlin 2 with LASER_FEATURE or SPINDLE_FEATURE, e.g. converted 3D printers or MPCNC: laser and spindle
+        /// with M3/M5 instead of the fan output. Power 0–255.
         /// </summary>
         public static MachineProfile MarlinM3 { get; } = new MachineProfile
         {
-            Name = "Marlin 2 mit Laser/Spindel (M3/M5)",
+            Name = "Marlin 2 with laser/spindle (M3/M5)",
             LaserOnCommand = "M3 S{s} ;Laser ON",
             LaserOffCommand = "M5 ;Laser OFF",
             SpindleOnCommand = "M3 S255 ;Spindle ON",
             SpindleOffCommand = "M5 ;Spindle OFF",
         };
 
-        /// <summary>Alle Vorlagen, in der Reihenfolge der Auswahl im Maschinendialog.</summary>
+        /// <summary>All templates, in the order of the selection in the machine dialog.</summary>
         public static System.Collections.Generic.IReadOnlyList<MachineProfile> Templates { get; } = new[]
         {
             Default, MarlinM3, GrblLaser, GrblCnc, SnapmakerA350T,

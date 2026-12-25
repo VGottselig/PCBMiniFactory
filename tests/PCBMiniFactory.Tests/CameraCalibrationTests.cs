@@ -10,7 +10,7 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Kamerakalibrierung mit gelasertem Gitter, ohne Maschine.</summary>
+    /// <summary>Camera calibration with a lasered grid, without a machine.</summary>
     public class CameraCalibrationTests
     {
         private static readonly Bounds2D Bed = new(0, 0, 320, 350);
@@ -19,7 +19,7 @@ namespace PCBMiniFactory.Tests
             new Point2D[] { new(363 + shift, 508), new(657, 501), new(665, 777), new(370, 782) },
             new Point2D[] { new(122, 228), new(222, 228), new(222, 128), new(122, 128) });
 
-        /// <summary>Eine Linse, die nach rechts zunehmend danebenliegt, ähnlich wie gemessen.</summary>
+        /// <summary>A lens that is increasingly off towards the right, similar to what was measured.</summary>
         private static Point2D Bend(Point2D p)
         {
             double u = (p.X - 160) / 160, v = (p.Y - 175) / 160;
@@ -29,7 +29,7 @@ namespace PCBMiniFactory.Tests
         private static List<CrossMatch> Matches() =>
             CrossGrid.Centers(Bed).Select(c => new CrossMatch(c, new Point2D(c.X + Bend(c).X, c.Y + Bend(c).Y))).ToList();
 
-        // ---- Auftrag
+        // ---- Job
 
         [Fact]
         public void Job_SwitchesTheFanOffBeforeTheFirstCross_AndNeverOn()
@@ -38,7 +38,7 @@ namespace PCBMiniFactory.Tests
             int off = lines.IndexOf("M1010 S4 P0");
             Assert.InRange(off, 0, lines.FindIndex(l => l.StartsWith("G1 X") || l.StartsWith("G0 X")));
             Assert.DoesNotContain("M1010 S4 P100", lines);
-            // Papierwerte aus dem Materialtest: jeder Strich mit voller Leistung bei 2000 mm/min.
+            // Paper values from the material test: every stroke at full power at 2000 mm/min.
             Assert.Equal(144, lines.Count(l => l.StartsWith("G1") && l.EndsWith(" S255")));
             Assert.Contains("G1 F2000", lines);
         }
@@ -88,9 +88,9 @@ namespace PCBMiniFactory.Tests
             }
         }
 
-        // ---- Kreuze finden
+        // ---- Finding crosses
 
-        /// <summary>Zeichnet das Gitter, wie es die Kamera sähe: dunkle Striche auf hellem Papier.</summary>
+        /// <summary>Draws the grid as the camera would see it: dark strokes on bright paper.</summary>
         private static byte[] Photo(Func<Point2D, bool> horizontal, Func<Point2D, bool> vertical)
         {
             const int w = 1024, h = 1280;
@@ -120,7 +120,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public void Find_LocatesTheCrosses_AndSkipsIncompleteOnes()
         {
-            // Links kein Papier: gar nichts zu sehen. Ein Kreuz hat nur den senkrechten Strich.
+            // No paper on the left: nothing to see at all. One cross has only the vertical stroke.
             var found = CrossGrid.Find(Photo(c => c.X > 20 && c != new Point2D(260, 295), c => c.X > 20), 1024, 1280, Mapping(), Bed);
 
             Assert.Equal(62, found.Count);
@@ -132,7 +132,7 @@ namespace PCBMiniFactory.Tests
             });
         }
 
-        // ---- Korrektur
+        // ---- Correction
 
         [Fact]
         public void Correction_RemovesTheError_InBothDirections()
@@ -159,7 +159,7 @@ namespace PCBMiniFactory.Tests
             Assert.InRange(fit.MeanError, 0, 0.01);
 
             Assert.Throws<InvalidOperationException>(() => BedCorrection.Fit(m.Take(20).ToList(), Mapping()));
-            // Genug Kreuze, aber nur auf der vorderen Hälfte des Betts.
+            // Enough crosses, but only on the front half of the bed.
             Assert.Throws<InvalidOperationException>(() => BedCorrection.Fit(Matches().Where(c => c.Bed.Y < 150).ToList(), Mapping()));
         }
 
@@ -184,7 +184,7 @@ namespace PCBMiniFactory.Tests
             Assert.Null(BedCorrection.LoadOrNull(path));
         }
 
-        // ---- Auf das Ende warten
+        // ---- Waiting for the end
 
         private sealed class Script : IMachineConnection
         {
@@ -209,7 +209,7 @@ namespace PCBMiniFactory.Tests
             var fast = TimeSpan.FromMilliseconds(1);
             var cancel = TestContext.Current.CancellationToken;
             var idle = At(MachineState.Idle);
-            // Zuerst noch „bereit“, zwischendurch Aussetzer und Pause.
+            // Still "idle" at first, drops and a pause in between.
             Assert.True(await LaserStart.WaitUntilDoneAsync(new Script(idle, idle, At(MachineState.Running, 40), null, At(MachineState.Paused, 60), At(MachineState.Running, 100), idle), null, fast, cancel));
             Assert.False(await LaserStart.WaitUntilDoneAsync(new Script(At(MachineState.Running, 40), idle), null, fast, cancel));
             Assert.False(await LaserStart.WaitUntilDoneAsync(new Script(idle), null, fast, cancel));

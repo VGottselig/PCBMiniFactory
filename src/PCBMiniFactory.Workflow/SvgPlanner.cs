@@ -7,21 +7,21 @@ using System.Linq;
 
 namespace PCBMiniFactory.Workflow
 {
-    /// <summary>Werkzeugwege mit den Einstellungen, aus denen sie entstanden sind.</summary>
-    /// <param name="Objects">Beim Laser: Nummern der Objekte in der Zeichnung.</param>
+    /// <summary>Toolpaths with the settings they were made from.</summary>
+    /// <param name="Objects">For the laser: numbers of the objects in the drawing.</param>
     public sealed record SvgSectionOutput(ISvgStepSettings Settings, StepOutput Output, IReadOnlyList<int> Objects = null);
 
-    /// <summary>Berechnet für eine SVG-Grafik die Werkzeugwege einer Bearbeitung, mit Laser oder Fräser.</summary>
+    /// <summary>Calculates the toolpaths of an operation for an SVG drawing, with laser or cutter.</summary>
     public static class SvgPlanner
     {
         public static Tool ToolOf(SvgOperation operation) =>
             operation == SvgOperation.Laser ? Tool.Laser : Tool.Spindle;
 
-        /// <summary>Die Grafik so, wie sie auf der Maschine liegt: Bezugspunkt auf dem Versatz, skaliert.</summary>
+        /// <summary>The drawing as it lies on the machine: reference point at the offset, scaled.</summary>
         public static VectorDrawing Place(VectorDrawing drawing, SvgPlacementSettings placement)
         {
             if (drawing == null) throw new ArgumentNullException(nameof(drawing));
-            if (placement.Scale <= 0) throw new ArgumentOutOfRangeException(nameof(placement.Scale), "Die Größe muss größer als 0 % sein.");
+            if (placement.Scale <= 0) throw new ArgumentOutOfRangeException(nameof(placement.Scale), "The size must be greater than 0 %.");
             var b = drawing.Bounds;
             Point2D reference = b.IsEmpty ? default : placement.Origin switch
             {
@@ -37,13 +37,13 @@ namespace PCBMiniFactory.Workflow
             return new VectorDrawing(drawing.Name, paths);
         }
 
-        /// <summary>Alle Füllungen und Linien zur Orientierung in der Vorschau.</summary>
+        /// <summary>All fills and lines for orientation in the preview.</summary>
         public static IReadOnlyList<Polyline> Context(VectorDrawing placed) =>
             placed.Paths.SelectMany(p => p.Subpaths).ToList();
 
         /// <summary>
-        /// Vorschub, Leistung (Laser, in %) und Eintauchvorschub (Fräser): beim Laser aus dem gewählten Material, beim
-        /// Fräser aus der Vorlage, sonst die eigenen Werte.
+        /// Feed rate, power (laser, in %) and plunge feed rate (cutter): for the laser from the selected material, for the
+        /// cutter from the preset, otherwise the step's own values.
         /// </summary>
         public static (int Feed, double Power, int Plunge) Speeds(ISvgStepSettings own, SvgSettings settings)
         {
@@ -63,26 +63,26 @@ namespace PCBMiniFactory.Workflow
             string name = ((ISvgMillSection)own).Preset;
             if (string.IsNullOrEmpty(name) || name == SvgPreset.Custom) return values;
             var preset = settings.FindPreset(name)
-                ?? throw new InvalidOperationException("Die Vorlage „" + name + "“ gibt es nicht mehr. Bitte eine andere wählen.");
+                ?? throw new InvalidOperationException("The preset “" + name + "” no longer exists. Please select another one.");
             return (preset.Feed, 0, preset.PlungeFeed);
         }
 
-        /// <summary>Grenzen des Höhenversatzes in mm. Nach unten knapp, damit der Kopf nicht auf das Material oder eine Klemme fährt.</summary>
+        /// <summary>Limits of the height offset in mm. Tight downwards so that the head does not hit the material or a clamp.</summary>
         public const double MinFocusOffset = -5, MaxFocusOffset = 20;
 
-        /// <summary>Durchgänge beim Laser: aus dem gewählten Material, sonst die eigenen.</summary>
+        /// <summary>Passes for the laser: from the selected material, otherwise the step's own.</summary>
         public static int Passes(ISvgLaserSection own, SvgSettings settings) =>
             !own.OwnValues && settings.SelectedMaterial is { } material ? material.PassesFor(own.Work) : own.Passes;
 
         /// <summary>
-        /// Die Werkzeugwege eines Schritts in ihrer Reihenfolge: beim Laser je Gruppe von Objekten mit gleichen Werten, erst alles
-        /// zum Gravieren, dann alles zum Schneiden, damit sich kein ausgeschnittenes Teil vor dem Gravieren verschiebt.
-        /// Bleibt nichts zu tun, ist die Liste leer.
+        /// The toolpaths of a step in their order: for the laser one per group of objects with the same values, first everything
+        /// to engrave, then everything to cut, so that no cut-out part shifts before engraving.
+        /// If there is nothing to do, the list is empty.
         /// </summary>
-        /// <param name="placed">Grafik in Maschinenkoordinaten, aus <see cref="Place"/>.</param>
-        /// <param name="settings">Für die Materialstärke, das Material und die Vorlagen.</param>
-        /// <param name="profile">Für die Breite des Laserpunkts.</param>
-        /// <param name="source">Dieselbe Grafik vor dem Platzieren; an ihr werden die Objekte erkannt. Ohne: <paramref name="placed"/>.</param>
+        /// <param name="placed">Drawing in machine coordinates, from <see cref="Place"/>.</param>
+        /// <param name="settings">For the material thickness, the material and the presets.</param>
+        /// <param name="profile">For the width of the laser spot.</param>
+        /// <param name="source">The same drawing before placing; the objects are recognised by it. Without: <paramref name="placed"/>.</param>
         public static IReadOnlyList<SvgSectionOutput> Plan(VectorDrawing placed, SvgStep step, SvgSettings settings, MachineProfile profile, IProgress<double> progress = null, VectorDrawing source = null)
         {
             if (step == null) throw new ArgumentNullException(nameof(step));
@@ -99,7 +99,7 @@ namespace PCBMiniFactory.Workflow
             return outputs.Where(o => !o.Output.IsEmpty).ToList();
         }
 
-        /// <summary>Nur die Objekte der Gruppe. Zum Schneiden stehen Flächen mit ihrem Rand als Linien darin.</summary>
+        /// <summary>Only the objects of the group. For cutting, areas are included with their edges as lines.</summary>
         private static VectorDrawing Part(VectorDrawing placed, SvgObjectGroup group)
         {
             var part = new VectorDrawing(placed.Name, group.Indices.Select(i => placed.Paths[i]).ToList());
@@ -110,7 +110,7 @@ namespace PCBMiniFactory.Workflow
             return new VectorDrawing(placed.Name, lines);
         }
 
-        /// <summary>Fortschritt einer von mehreren Gruppen, umgerechnet auf den ganzen Schritt.</summary>
+        /// <summary>Progress of one of several groups, converted to the whole step.</summary>
         private sealed class PartProgress : IProgress<double>
         {
             private readonly IProgress<double> _whole;
@@ -121,7 +121,7 @@ namespace PCBMiniFactory.Workflow
             public void Report(double value) => _whole.Report((_index + value) / _count);
         }
 
-        /// <summary>Die Werkzeugwege eines einzelnen Bereichs, unabhängig von seinem Schalter.</summary>
+        /// <summary>The toolpaths of a single section, regardless of its switch.</summary>
         public static StepOutput Plan(VectorDrawing placed, ISvgStepSettings section, SvgSettings settings, MachineProfile profile, IProgress<double> progress = null)
         {
             var output = PlanSection(placed, section, settings, profile, progress);
@@ -130,8 +130,8 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Lage des Nullpunkts für den Dateikopf, wie Luban sie kennt: „center“, wenn das Motiv um den Nullpunkt liegt,
-        /// sonst „bottom-left“ (Nullpunkt links unten, alles im Positiven).
+        /// Position of the origin for the file header as Luban knows it: "center" if the artwork lies around the origin,
+        /// otherwise "bottom-left" (origin at the lower left, everything positive).
         /// </summary>
         public static string OriginOf(SvgPlacementSettings placement, Bounds2D placed)
         {
@@ -148,12 +148,12 @@ namespace PCBMiniFactory.Workflow
             double material = settings.Placement.MaterialHeight;
             var context = Context(placed);
             var speeds = Speeds(section, settings);
-            if (speeds.Feed <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Vorschub muss größer als 0 sein.");
-            if (section is ISvgLaserSection && !(speeds.Power > 0 && speeds.Power <= 100)) throw new ArgumentOutOfRangeException(nameof(speeds), "Die Leistung muss zwischen 0 und 100 % liegen.");
-            if (section is not ISvgLaserSection && speeds.Plunge <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "Der Eintauchvorschub muss größer als 0 sein.");
+            if (speeds.Feed <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "The feed rate must be greater than 0.");
+            if (section is ISvgLaserSection && !(speeds.Power > 0 && speeds.Power <= 100)) throw new ArgumentOutOfRangeException(nameof(speeds), "The power must be between 0 and 100 %.");
+            if (section is not ISvgLaserSection && speeds.Plunge <= 0) throw new ArgumentOutOfRangeException(nameof(speeds), "The plunge feed rate must be greater than 0.");
             double offset = (section as ISvgLaserSection)?.FocusOffset ?? 0;
             if (!(offset >= MinFocusOffset && offset <= MaxFocusOffset))
-                throw new ArgumentOutOfRangeException(nameof(section), "Der Höhenversatz muss zwischen " + MinFocusOffset + " und " + MaxFocusOffset + " mm liegen.");
+                throw new ArgumentOutOfRangeException(nameof(section), "The height offset must be between " + MinFocusOffset + " and " + MaxFocusOffset + " mm.");
             IReadOnlyList<Polyline> Hatched(IReadOnlyList<Polygon> area, double spacing, int contours, bool rest) =>
                 StepPlanner.FillArea(area, StepPlanner.SpotWidth(profile), profile.HatchAngle, spacing, contours, progress, rest);
             StepOutput Engrave(ISvgLaserSection s, IReadOnlyList<Polyline> paths)
@@ -179,8 +179,8 @@ namespace PCBMiniFactory.Workflow
                         : Strokes(placed, s.Color).ToList());
                 case SvgEngraveSettings s:
                 {
-                    if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe muss größer als 0 sein.");
-                    if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe ist größer als die Materialstärke.");
+                    if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "The depth must be greater than 0.");
+                    if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "The depth is greater than the material thickness.");
                     var paths = Lines(placed, s.Color);
                     var mill = new MillSettings
                     {
@@ -195,9 +195,9 @@ namespace PCBMiniFactory.Workflow
                 }
                 case SvgPocketSettings s:
                 {
-                    if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
-                    if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe muss größer als 0 sein.");
-                    if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "Die Tiefe ist größer als die Materialstärke.");
+                    if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "The cutter diameter must be greater than 0.");
+                    if (s.Depth <= 0) throw new ArgumentOutOfRangeException(nameof(s.Depth), "The depth must be greater than 0.");
+                    if (s.Depth > material) throw new ArgumentOutOfRangeException(nameof(s.Depth), "The depth is greater than the material thickness.");
                     var paths = StepPlanner.FillArea(Fills(placed, s.Color), s.ToolDiameter, profile.HatchAngle, s.Stepover, s.ContourPasses, progress, hatchRest: true);
                     var mill = new MillSettings
                     {
@@ -219,23 +219,23 @@ namespace PCBMiniFactory.Workflow
         }
 
         /// <summary>
-        /// Durchgänge mit ihrer Fokusebene: der erste auf der Oberfläche, jeder weitere um Dicke ÷ Durchgänge tiefer.
+        /// Passes with their focal plane: the first at the surface, each further one deeper by thickness ÷ passes.
         /// </summary>
         public static IReadOnlyList<LaserPass> FocusPasses(IReadOnlyList<Polyline> paths, int passes, double thickness, double material)
         {
-            if (passes < 1) throw new ArgumentOutOfRangeException(nameof(passes), "Es muss mindestens einen Durchgang geben.");
-            if (thickness < 0) throw new ArgumentOutOfRangeException(nameof(thickness), "Die Materialdicke darf nicht negativ sein.");
+            if (passes < 1) throw new ArgumentOutOfRangeException(nameof(passes), "There must be at least one pass.");
+            if (thickness < 0) throw new ArgumentOutOfRangeException(nameof(thickness), "The cutting thickness must not be negative.");
             if (passes > 1 && thickness > material + 1e-9)
-                throw new ArgumentOutOfRangeException(nameof(thickness), "Die Materialdicke ist größer als die Materialstärke unter „Motiv und Lage“.");
+                throw new ArgumentOutOfRangeException(nameof(thickness), "The cutting thickness is greater than the material thickness under “Artwork and placement”.");
             double step = passes > 1 ? thickness / passes : 0;
             return Enumerable.Range(0, passes).Select(i => new LaserPass(paths, Math.Round(material - i * step, 4))).ToList();
         }
 
         /// <summary>
-        /// Wie <see cref="FocusPasses"/>, aber Bahn für Bahn: Eine angefangene Bahn bekommt sofort alle ihre Durchgänge,
-        /// erst dann kommt die nächste. Die Reihenfolge geht von innen nach außen: die innersten Bahnen zuerst, die
-        /// äußersten zuletzt. So hält das Teil, bis seine Ausschnitte fertig sind.
-        /// Eine offene Linie zählt zu der Ebene, in der ihr Anfang liegt.
+        /// Like <see cref="FocusPasses"/>, but path by path: a path that has been started gets all its passes immediately,
+        /// only then comes the next. The order goes from inside to outside: the innermost paths first, the
+        /// outermost last. This way the part holds until its cut-outs are done.
+        /// An open line counts towards the level in which its start lies.
         /// </summary>
         public static IReadOnlyList<LaserPass> InnerFirstPasses(IReadOnlyList<Polyline> paths, int passes, double thickness, double material)
         {
@@ -278,25 +278,25 @@ namespace PCBMiniFactory.Workflow
 
         private static StepOutput Cut(VectorDrawing placed, SvgCutSettings s, (int Feed, double Power, int Plunge) speeds, double material, IReadOnlyList<Polyline> context)
         {
-            if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "Der Fräserdurchmesser muss größer als 0 sein.");
-            if (s.TabCount < 0) throw new ArgumentOutOfRangeException(nameof(s.TabCount), "Die Anzahl der Haltestege darf nicht negativ sein.");
-            if (s.TabCount > 0 && s.TabWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.TabWidth), "Die Stegbreite muss größer als 0 sein.");
+            if (s.ToolDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(s.ToolDiameter), "The cutter diameter must be greater than 0.");
+            if (s.TabCount < 0) throw new ArgumentOutOfRangeException(nameof(s.TabCount), "The number of tabs must not be negative.");
+            if (s.TabCount > 0 && s.TabWidth <= 0) throw new ArgumentOutOfRangeException(nameof(s.TabWidth), "The tab width must be greater than 0.");
             if (s.TabCount > 0 && (s.TabHeight <= 0 || s.TabHeight > material))
-                throw new ArgumentOutOfRangeException(nameof(s.TabHeight), "Die Stegstärke muss zwischen 0 und der Materialstärke liegen.");
+                throw new ArgumentOutOfRangeException(nameof(s.TabHeight), "The tab thickness must be between 0 and the material thickness.");
 
-            // Kleine Konturen zuerst, damit das Teil bis zuletzt hält.
+            // Small contours first so that the part holds until the end.
             var contours = Shift(Areas(placed, s.Color), s.Side, s.ToolDiameter / 2)
                 .OrderBy(p => Math.Abs(PolygonOperations.SignedArea(p)))
                 .ToList();
             var paths = PolygonOperations.ToClosedPolylines(contours).ToList();
-            // Stege nur an Außenkonturen: gleiche Umlaufrichtung wie die größte Kontur. Ausschnitte dürfen herausfallen.
+            // Tabs only on outer contours: same winding direction as the largest contour. Cut-outs may fall out.
             double tabLength = s.TabWidth + s.ToolDiameter;
             double outerSign = contours.Count == 0 ? 1 : Math.Sign(PolygonOperations.SignedArea(contours[^1]));
             var tabs = contours
                 .Select((polygon, i) => Math.Sign(PolygonOperations.SignedArea(polygon)) == outerSign ? StepPlanner.TabCenters(paths[i], s.TabCount, tabLength) : Array.Empty<double>())
                 .Select(t => (IReadOnlyList<double>)t)
                 .ToList();
-            // Offene Linien zuletzt, ohne Stege.
+            // Open lines last, without tabs.
             paths.AddRange(OpenStrokes(placed, s.Color));
             var mill = new MillSettings
             {
@@ -318,7 +318,7 @@ namespace PCBMiniFactory.Workflow
 
         internal static StepOutput Laser(IReadOnlyList<Polyline> paths, IReadOnlyList<Polyline> context, double lineWidth, int feed, double power, Action<IMachine> job)
         {
-            if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "Der Vorschub muss größer als 0 sein.");
+            if (feed <= 0) throw new ArgumentOutOfRangeException(nameof(feed), "The feed rate must be greater than 0.");
             double fraction = Math.Clamp(power, 0, 100) / 100.0;
             return new StepOutput(Tool.Laser, paths, Array.Empty<Drill>(), context, lineWidth, job,
                 profile => profile with { LaserPower = (int)Math.Round(profile.LaserPower * fraction, MidpointRounding.AwayFromZero) });
@@ -326,24 +326,24 @@ namespace PCBMiniFactory.Workflow
 
         private static IReadOnlyList<Polyline> Repeat(IReadOnlyList<Polyline> paths, int passes)
         {
-            if (passes < 1) throw new ArgumentOutOfRangeException(nameof(passes), "Es muss mindestens einen Durchgang geben.");
+            if (passes < 1) throw new ArgumentOutOfRangeException(nameof(passes), "There must be at least one pass.");
             return passes == 1 ? paths : Enumerable.Repeat(paths, passes).SelectMany(p => p).ToList();
         }
 
         private static bool Matches(DrawingPath path, string color) =>
             string.IsNullOrEmpty(color) || color == SvgSettings.AllColors || string.Equals(path.Color, color, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>Gefüllte Flächen der Farbe, jede mit ihrer Füllregel, zusammen vereinigt.</summary>
+        /// <summary>Filled areas of the colour, each with its fill rule, united.</summary>
         public static IReadOnlyList<Polygon> Fills(VectorDrawing drawing, string color) =>
             PolygonOperations.Union(drawing.Paths
                 .Where(p => p.IsFill && Matches(p, color))
                 .SelectMany(p => PolygonOperations.Union(ToPolygons(p.Subpaths), p.EvenOdd))
                 .ToList());
 
-        /// <summary>Füllungen und geschlossene Linien als Flächen: das, was ausgeschnitten wird.</summary>
+        /// <summary>Fills and closed lines as areas: what is cut out.</summary>
         public static IReadOnlyList<Polygon> Areas(VectorDrawing drawing, string color)
         {
-            // Geschlossene Linien eines Pfads wie „evenodd“: Ein Ring aus zwei Kreisen ist ein Ring.
+            // Closed lines of a path as "evenodd": a ring made of two circles is a ring.
             var strokes = drawing.Paths
                 .Where(p => !p.IsFill && Matches(p, color))
                 .SelectMany(p => PolygonOperations.Union(ToPolygons(p.Subpaths.Where(DrawingPath.IsClosed)), evenOdd: true));
@@ -353,15 +353,15 @@ namespace PCBMiniFactory.Workflow
         private static IEnumerable<Polyline> OpenStrokes(VectorDrawing drawing, string color) =>
             drawing.Paths.Where(p => !p.IsFill && Matches(p, color)).SelectMany(p => p.Subpaths.Where(l => !DrawingPath.IsClosed(l)));
 
-        /// <summary>Alle Linien, geschlossen oder offen, ohne die Ränder gefüllter Flächen.</summary>
+        /// <summary>All lines, closed or open, without the edges of filled areas.</summary>
         private static IEnumerable<Polyline> Strokes(VectorDrawing drawing, string color) =>
             drawing.Paths.Where(p => !p.IsFill && Matches(p, color)).SelectMany(p => p.Subpaths);
 
-        /// <summary>Das Innere geschlossener Linien. Liegt eine in der anderen, bleibt die innere frei, auch über Pfade hinweg.</summary>
+        /// <summary>The inside of closed lines. If one lies inside another, the inner one stays free, across paths as well.</summary>
         private static IReadOnlyList<Polygon> ClosedStrokes(VectorDrawing drawing, string color) =>
             PolygonOperations.Union(ToPolygons(Strokes(drawing, color).Where(DrawingPath.IsClosed)), evenOdd: true);
 
-        /// <summary>Bahnen genau auf der Grafik: jede Linie und jeder Flächenrand.</summary>
+        /// <summary>Paths exactly on the drawing: every line and every edge of an area.</summary>
         private static IReadOnlyList<Polyline> Lines(VectorDrawing drawing, string color) =>
             PolygonOperations.ToClosedPolylines(Fills(drawing, color)).Concat(Strokes(drawing, color)).ToList();
 

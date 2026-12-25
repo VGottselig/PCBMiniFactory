@@ -19,26 +19,34 @@ using Drawing = System.Drawing;
 namespace PCBMiniFactorySvg
 {
     /// <summary>
-    /// SVG-Grafik lasern oder fräsen: Schritte links in ihrer Reihenfolge, Vorschau mit einfachem Zeichnen in der Mitte,
-    /// Einstellungen rechts. Maschinenprofile teilt sie mit der Platinen-App, die Einstellungen liegen in svg.json.
+    /// Laser or mill SVG drawings: steps on the left in their order, preview with simple drawing in the middle,
+    /// settings on the right. It shares the machine profiles with the board app; the settings are in svg.json.
     /// </summary>
     public partial class MainWindow : Window
     {
-        private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         private static readonly string SettingsPath = Path.Combine(MachineLibrary.DefaultRoot, "svg.json");
         private static readonly string UiStatePath = Path.Combine(MachineLibrary.DefaultRoot, "svg-ui.json");
         private readonly UiState _ui = UiState.Load(UiStatePath, null);
 
         private readonly ObservableCollection<StepItem> _items = new ObservableCollection<StepItem>();
-        private static readonly string DraftPath = Path.Combine(MachineLibrary.DefaultRoot, "svg-entwurf.svg");
-        private static readonly string DraftSourcePath = Path.Combine(MachineLibrary.DefaultRoot, "svg-entwurf.txt");
+        private static readonly string DraftPath = DraftFile("");
+        private static readonly string DraftSourcePath = MachineLibrary.DataFile("svg-draft.txt", "svg-entwurf.txt");
         private readonly SvgSettings _settings = SvgSettings.LoadOrDefault(SettingsPath);
+
+        private static string DraftFile(string suffix)
+        {
+            // The choices next to the draft move along with it.
+            if (suffix.Length == 0) DraftFile(Path.GetFileName(SvgObjectFile.PathFor("")));
+            return MachineLibrary.DataFile("svg-draft.svg" + suffix, "svg-entwurf.svg" + suffix);
+        }
+
         private readonly Dictionary<StepItem, int> _computeVersion = new Dictionary<StepItem, int>();
         private readonly Stopwatch _computeTime = new Stopwatch();
         private MachineLibrary _machines;
         private VectorDrawing _drawing;
         private string _drawingPath;
-        // Die Auswahl je Objekt, wie sie neben der SVG (oder dem Entwurf) liegt.
+        // The choices per object as stored next to the SVG (or the draft).
         private SvgObjectFile _objectFile = new SvgObjectFile();
         private bool _objectFileWarned;
         private string _lastSaveFolder;
@@ -53,7 +61,7 @@ namespace PCBMiniFactorySvg
             Photos.PickChanged += OnPickChanged;
             Photos.ThicknessMeasured += OnThicknessMeasured;
             StepList.ItemsSource = _items;
-            Preview.EmptyText = "SVG-Datei hierher ziehen\noder oben „SVG öffnen …“ wählen\noder mit „Neu“ selbst zeichnen";
+            Preview.EmptyText = "Drag an SVG file here\nor choose “Open SVG …” at the top\nor draw your own with “New”";
             InitEditor();
             foreach (var operation in SvgStep.Operations)
             {
@@ -64,18 +72,18 @@ namespace PCBMiniFactorySvg
             RestoreWindow();
             Closing += (s, e) =>
             {
-                // Ein Feld, das gerade bearbeitet wird, übernimmt seinen Wert beim Verlassen; so geht beim Schließen nichts verloren.
+                // A field being edited applies its value when it is left; so nothing is lost when closing.
                 System.Windows.Input.Keyboard.ClearFocus();
                 SaveWindow();
             };
-            // Erst wenn wirklich geschlossen wird, sonst bliebe der Drucker für andere belegt.
+            // Only when it is really closing, otherwise the printer would stay occupied for others.
             Closed += (s, e) => Connection.Shutdown();
             Connection.HeadMoved += position => Preview.HeadPosition = position;
             Connection.StateChanged += ShowJob;
             OpenMachines();
             CreateItems();
             ShowDetail(null);
-            SetStatus("Bereit.");
+            SetStatus("Ready.");
 
             DragOver += (s, e) =>
             {
@@ -87,7 +95,7 @@ namespace PCBMiniFactorySvg
                 if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0 && ConfirmDiscard())
                     await LoadDrawing(paths[0]);
             };
-            // Die Vorschau ist ein WinForms-Steuerelement und bekommt die WPF-Ereignisse nicht; Ablegen geht dort direkt.
+            // The preview is a WinForms control and does not receive the WPF events; dropping works on it directly.
             Preview.BoardMoved += (s, delta) => OnDrawingMoved(delta);
             Preview.AllowDrop = true;
             Preview.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(System.Windows.Forms.DataFormats.FileDrop) ? System.Windows.Forms.DragDropEffects.Copy : System.Windows.Forms.DragDropEffects.None;
@@ -120,11 +128,11 @@ namespace PCBMiniFactorySvg
 
         private StepItem ItemFor(SvgStep step) => StepItem.For(step, MaterialName, Objects);
 
-        /// <summary>Bearbeitung je Objekt der Zeichnung.</summary>
+        /// <summary>Processing per object of the drawing.</summary>
         private IReadOnlyList<SvgObjectSetting> Objects(SvgStep step) =>
             _drawing == null ? Array.Empty<SvgObjectSetting>() : SvgObjects.Resolve(step, _drawing, _settings);
 
-        /// <summary>Laserschritte aus einer früheren Datei auf die Objekte der ersten geladenen Zeichnung übertragen.</summary>
+        /// <summary>Transfer laser steps from an earlier file to the objects of the first drawing loaded.</summary>
         private void BindObjects()
         {
             if (_drawing == null) return;
@@ -139,7 +147,7 @@ namespace PCBMiniFactorySvg
             UpdateTotals();
         }
 
-        // ---------- Schritte: anlegen, kopieren, verschieben, entfernen ----------
+        // ---------- Steps: add, copy, move, remove ----------
 
         private void AddStep_Click(object sender, RoutedEventArgs e)
         {
@@ -188,7 +196,7 @@ namespace PCBMiniFactorySvg
         private void RemoveStep_Click(object sender, RoutedEventArgs e)
         {
             if (!(StepList.SelectedItem is StepItem { Step: not null } item)) return;
-            if (MessageBox.Show(this, "Schritt " + item.Number + " „" + item.Title + "“ (" + string.Join(", ", item.Details.Select(d => d.Text)) + ") mit seinen Werten entfernen?", "Schritt entfernen",
+            if (MessageBox.Show(this, "Remove step " + item.Number + " “" + item.Title + "” (" + string.Join(", ", item.Details.Select(d => d.Text)) + ") with its values?", "Remove step",
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
             int index = _items.IndexOf(item);
@@ -221,18 +229,18 @@ namespace PCBMiniFactorySvg
                 return true;
             }, material: TestMaterial()) { Owner = this }.ShowDialog();
 
-        /// <summary>Das gewählte Material, oder null ohne Auswahl oder wenn es das nicht mehr gibt.</summary>
+        /// <summary>The selected material, or null without a selection or if it no longer exists.</summary>
         private SvgMaterial TestMaterial() => _settings.Materials.FirstOrDefault(m => m.Name == _settings.Placement.Material);
 
         /// <summary>
-        /// Leert die Zeichnung und legt den Materialtest hinein, an die eingestellte Lage. Er ist danach eine Zeichnung wie jede andere:
-        /// Jedes Feld ist ein Objekt mit eigenen Werten im ersten Laserschritt.
+        /// Clears the drawing and puts the material test into it, at the configured position. Afterwards it is a drawing like any other:
+        /// every field is an object with its own values in the first laser step.
         /// </summary>
         private void ShowMaterialTest(LaserMaterialTestSettings test)
         {
             var (drawing, objects) = LaserMaterialTest.ToDrawing(test, Profile, TestMaterial());
             var step = _settings.Steps.FirstOrDefault(s => s.Operation == SvgOperation.Laser);
-            // Noch nicht übernommene Werte aus einer früheren Datei gehören zur bisherigen Zeichnung.
+            // Values from an earlier file that have not been transferred yet belong to the previous drawing.
             BindObjects();
             StartNewDrawing();
             foreach (var laser in _settings.Steps.Where(s => s.Operation == SvgOperation.Laser)) laser.Objects = new List<SvgObjectSetting>();
@@ -250,14 +258,14 @@ namespace PCBMiniFactorySvg
             _dirty = true;
             MoveTool.IsChecked = true;
             BoardName.Text = drawing.Name;
-            ApplyDrawing(drawing, "Materialtest");
+            ApplyDrawing(drawing, "Material test");
             ShowDetail(_items[0]);
             double scale = _settings.Placement.Scale;
-            SetStatus("Materialtest liegt in der Zeichnung. Materialstärke " + _settings.Placement.MaterialHeight.ToString("0.##", De) + " mm prüfen, platzieren, dann links den Laserschritt wählen und starten."
-                + (scale == 100 ? "" : " Achtung: Die Größe steht auf " + scale.ToString("0.#", De) + " %."));
+            SetStatus("The material test is in the drawing. Check the material thickness of " + _settings.Placement.MaterialHeight.ToString("0.##", Inv) + " mm, place it, then select the laser step on the left and start it."
+                + (scale == 100 ? "" : " Warning: the size is set to " + scale.ToString("0.#", Inv) + " %."));
         }
 
-        /// <summary>Materialtest, den eine frühere Version neben der Zeichnung gespeichert hat. False: es gibt keinen.</summary>
+        /// <summary>Material test that an earlier version saved next to the drawing. False: there is none.</summary>
         private bool RestoreMaterialTest()
         {
             if (_ui.MaterialTest is not { } test) return false;
@@ -284,7 +292,7 @@ namespace PCBMiniFactorySvg
             ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
         }
 
-        // ---------- Maschine ----------
+        // ---------- Machine ----------
 
         private void OpenMachines()
         {
@@ -292,13 +300,13 @@ namespace PCBMiniFactorySvg
             {
                 _machines = MachineLibrary.Open(MachineLibrary.DefaultRoot);
                 if (_machines.LoadErrors.Count > 0)
-                    MessageBox.Show("Einige Maschinenprofile konnten nicht gelesen werden:\n" + string.Join("\n", _machines.LoadErrors),
-                        "Maschinen", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("Some machine profiles could not be read:\n" + string.Join("\n", _machines.LoadErrors),
+                        "Machines", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show("Die Maschinenprofile konnten nicht geöffnet werden:\n" + ex.Message,
-                    "Maschinen", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("The machine profiles could not be opened:\n" + ex.Message,
+                    "Machines", MessageBoxButton.OK, MessageBoxImage.Error);
                 throw;
             }
             UpdateMachineText();
@@ -307,7 +315,7 @@ namespace PCBMiniFactorySvg
         private void UpdateMachineText()
         {
             UpdateOctoPrintButton();
-            Title = (_drawing != null && _drawing.Name.Length > 0 ? _drawing.Name + " – " : "") + "PCBMiniFactory SVG";
+            Title = (_drawing != null && _drawing.Name.Length > 0 ? _drawing.Name + " – " : "") + AppVersion.Title("PCBMiniFactory SVG");
         }
 
         private void Settings_Click(object sender, RoutedEventArgs e)
@@ -321,14 +329,14 @@ namespace PCBMiniFactorySvg
             ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
         }
 
-        // ---------- Laden ----------
+        // ---------- Loading ----------
 
         private async void Open_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFileDialog
             {
-                Title = "SVG-Grafik öffnen",
-                Filter = "SVG-Grafik (*.svg)|*.svg|Alle Dateien|*.*",
+                Title = "Open SVG drawing",
+                Filter = "SVG drawing (*.svg)|*.svg|All files|*.*",
             };
             if (_drawingPath != null && Directory.Exists(Path.GetDirectoryName(_drawingPath))) dialog.InitialDirectory = Path.GetDirectoryName(_drawingPath);
             if (dialog.ShowDialog(this) != true) return;
@@ -340,7 +348,7 @@ namespace PCBMiniFactorySvg
         {
             int version = ++_loadVersion;
             SetBusy(true);
-            SetStatus("Lade " + Path.GetFileName(path) + " …");
+            SetStatus("Loading " + Path.GetFileName(path) + " …");
             VectorDrawing drawing;
             SvgObjectFile objectFile;
             string damaged = null;
@@ -356,16 +364,16 @@ namespace PCBMiniFactorySvg
             catch (Exception ex)
             {
                 SetBusy(false);
-                SetStatus("Laden fehlgeschlagen.");
-                MessageBox.Show(this, "Die SVG-Datei konnte nicht gelesen werden:\n" + ex.Message, "SVG öffnen", MessageBoxButton.OK, MessageBoxImage.Error);
+                SetStatus("Loading failed.");
+                MessageBox.Show(this, "The SVG file could not be read:\n" + ex.Message, "Open SVG", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
             if (version != _loadVersion) return;
             SetBusy(false);
             if (drawing.Paths.Count == 0)
             {
-                SetStatus("Keine Flächen oder Linien gefunden.");
-                MessageBox.Show(this, "In \"" + path + "\" wurden keine sichtbaren Flächen oder Linien gefunden.", "SVG öffnen", MessageBoxButton.OK, MessageBoxImage.Warning);
+                SetStatus("No areas or lines found.");
+                MessageBox.Show(this, "No visible areas or lines were found in \"" + path + "\".", "Open SVG", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -376,7 +384,7 @@ namespace PCBMiniFactorySvg
             UndoButton.IsEnabled = false;
             _ui.LastBoard = path;
             _ui.TrySave(UiStatePath);
-            // Eine Farbe, die es in dieser Datei nicht gibt, würde nichts auswählen: dann wieder alle.
+            // A colour that does not exist in this file would select nothing: then all again.
             foreach (var target in _settings.Steps.SelectMany(s => s.Sections))
             {
                 if (target.Color != SvgSettings.AllColors && !drawing.Colors.Contains(target.Color, StringComparer.OrdinalIgnoreCase))
@@ -397,15 +405,15 @@ namespace PCBMiniFactorySvg
             UpdateDrawingInfo();
             UpdateMachineText();
             StepList.SelectedIndex = 0;
-            SetStatus("Geladen: " + path);
+            SetStatus("Loaded: " + path);
             RecomputeAll();
             ShowDetail(_items[0]);
             if (damaged != null)
-                MessageBox.Show(this, "Die gespeicherte Auswahl der Objekte war nicht lesbar. Es gilt der Vorschlag; die alte Datei liegt noch hier:\n" + damaged,
-                    "SVG öffnen", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "The saved choices for the objects could not be read. The suggestion applies; the old file is still here:\n" + damaged,
+                    "Open SVG", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        /// <summary>Die Auswahl neben der SVG. Eine beschädigte Datei wird umbenannt, nicht überschrieben.</summary>
+        /// <summary>The choices next to the SVG. A damaged file is renamed, not overwritten.</summary>
         private static SvgObjectFile LoadObjectFile(string svgPath, out string damaged)
         {
             damaged = null;
@@ -413,13 +421,13 @@ namespace PCBMiniFactorySvg
             catch (System.Text.Json.JsonException)
             {
                 string path = SvgObjectFile.PathFor(svgPath);
-                damaged = path + ".defekt";
+                damaged = path + ".damaged";
                 File.Move(path, damaged, overwrite: true);
                 return null;
             }
         }
 
-        /// <summary>Die Laserschritte auf die Auswahl der neuen Zeichnung umstellen.</summary>
+        /// <summary>Switch the laser steps to the choices of the new drawing.</summary>
         private void OpenObjects(SvgObjectFile file)
         {
             _objectFile = file ?? new SvgObjectFile();
@@ -428,7 +436,7 @@ namespace PCBMiniFactorySvg
         }
 
         /// <summary>
-        /// Schreibt die Auswahl neben die SVG, bei ungespeicherter Zeichnung neben den Entwurf. Geht das nicht, bleibt sie in den Einstellungen.
+        /// Writes the choices next to the SVG, or next to the draft for an unsaved drawing. If that is not possible, they stay in the settings.
         /// </summary>
         private void SaveObjects()
         {
@@ -443,8 +451,8 @@ namespace PCBMiniFactorySvg
                 SvgObjectFile.KeepInSettings(_settings);
                 if (_objectFileWarned) return;
                 _objectFileWarned = true;
-                MessageBox.Show(this, "Die Auswahl der Objekte konnte nicht neben der SVG gespeichert werden. Sie bleibt in den Einstellungen der App.\n" + ex.Message,
-                    "Auswahl speichern", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "The choices for the objects could not be saved next to the SVG. They stay in the settings of the app.\n" + ex.Message,
+                    "Save choices", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -455,18 +463,18 @@ namespace PCBMiniFactorySvg
             var b = placed?.Bounds ?? _drawing.Bounds;
             if (b.IsEmpty)
             {
-                BoardInfo.Text = "Noch leer · Material " + _settings.Placement.MaterialHeight.ToString("0.##", De) + " mm";
+                BoardInfo.Text = "Still empty · material " + _settings.Placement.MaterialHeight.ToString("0.##", Inv) + " mm";
                 BoardWarning.Visibility = Visibility.Collapsed;
                 return;
             }
             int fills = _drawing.Paths.Count(p => p.IsFill), lines = _drawing.Paths.Count - fills;
-            BoardInfo.Text = b.Width.ToString("0.0", De) + " × " + b.Height.ToString("0.0", De) + " mm · "
-                + fills + " Flächen · " + lines + " Linien · " + _drawing.Colors.Count + (_drawing.Colors.Count == 1 ? " Farbe" : " Farben")
-                + " · Material " + _settings.Placement.MaterialHeight.ToString("0.##", De) + " mm";
+            BoardInfo.Text = b.Width.ToString("0.0", Inv) + " × " + b.Height.ToString("0.0", Inv) + " mm · "
+                + fills + " areas · " + lines + " lines · " + _drawing.Colors.Count + (_drawing.Colors.Count == 1 ? " colour" : " colours")
+                + " · material " + _settings.Placement.MaterialHeight.ToString("0.##", Inv) + " mm";
             BoardWarning.Visibility = Visibility.Collapsed;
         }
 
-        /// <summary>Das Motiv auf der Maschine, oder null bei ungültiger Größe.</summary>
+        /// <summary>The artwork on the machine, or null if the size is invalid.</summary>
         private VectorDrawing Placed()
         {
             try { return SvgPlanner.Place(_drawing, _settings.Placement); }
@@ -482,7 +490,7 @@ namespace PCBMiniFactorySvg
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                SetStatus("Einstellungen konnten nicht gespeichert werden: " + ex.Message);
+                SetStatus("Settings could not be saved: " + ex.Message);
             }
         }
 
@@ -516,20 +524,20 @@ namespace PCBMiniFactorySvg
             _ui.TrySave(UiStatePath);
         }
 
-        // ---------- Berechnung ----------
+        // ---------- Calculation ----------
 
         private void RecomputeAll() => Recompute(_items.Where(i => !i.IsOverview));
 
         private void Recompute(IEnumerable<StepItem> items)
         {
             if (_drawing == null) return;
-            // Berechnet wird mit einer Kopie der Einstellungen, damit während der Rechnung weiter bearbeitet werden kann.
+            // Calculations use a copy of the settings so that editing can continue meanwhile.
             var settings = _settings.Clone();
             var drawing = _drawing;
             var profile = Profile;
             foreach (var item in items.ToList())
             {
-                // Erst rechnen, wenn der Schritt gebraucht wird: Nicht jeder in der Liste gehört zu diesem Motiv.
+                // Calculate only when the step is needed: not every one in the list belongs to this artwork.
                 if (!item.WasOpened && !ReferenceEquals(StepList.SelectedItem, item))
                 {
                     _computeVersion[item] = (_computeVersion.TryGetValue(item, out int v) ? v : 0) + 1;
@@ -551,7 +559,7 @@ namespace PCBMiniFactorySvg
             item.Error = null;
             item.IsBusy = false;
             item.IsSaved = false;
-            item.Summary = item.IsOverview ? "" : "wird beim Anklicken berechnet";
+            item.Summary = item.IsOverview ? "" : "calculated when clicked";
         }
 
         private async Task ComputeAsync(StepItem item, VectorDrawing drawing, SvgSettings settings, SvgStep step, MachineProfile profile)
@@ -561,7 +569,7 @@ namespace PCBMiniFactorySvg
             if (!_items.Any(i => i.IsBusy)) _computeTime.Restart();
             item.IsBusy = true;
             item.Error = null;
-            item.Summary = "wird berechnet …";
+            item.Summary = "calculating …";
             item.IsSaved = false;
             UpdateBusy();
             try
@@ -572,7 +580,7 @@ namespace PCBMiniFactorySvg
                     int percent = Math.Min(99, (int)(f * 100));
                     if (percent == lastPercent || _computeVersion[item] != version || !item.IsBusy) return;
                     lastPercent = percent;
-                    item.Summary = $"wird berechnet … {percent} %";
+                    item.Summary = $"calculating … {percent} %";
                 });
                 var (outputs, gcode, moves) = await Task.Run(() =>
                 {
@@ -586,7 +594,7 @@ namespace PCBMiniFactorySvg
                 item.GCode = gcode;
                 item.Moves = moves;
                 item.MoveTimes = moves == null ? null : CumulativeTimes(moves);
-                item.Summary = gcode == null ? "nichts zu tun" : Duration(gcode.Statistics.EstimatedSeconds) + " · " + PathSummary(outputs);
+                item.Summary = gcode == null ? "nothing to do" : Duration(gcode.Statistics.EstimatedSeconds) + " · " + PathSummary(outputs);
             }
             catch (Exception ex)
             {
@@ -610,13 +618,13 @@ namespace PCBMiniFactorySvg
             SetBusy(busy);
             if (!busy && _drawing != null)
             {
-                // Ohne Berechnung (kein Schritt offen) bleibt die letzte Meldung stehen.
+                // Without a calculation (no step open) the last message stays.
                 if (!_computeTime.IsRunning && _measureResult == null) return;
                 _computeTime.Stop();
-                SetStatus(_measureResult ?? (_lastSaveFolder != null ? StatusText.Text : "Fertig berechnet in " + _computeTime.Elapsed.TotalSeconds.ToString("0.0", De) + " s."));
+                SetStatus(_measureResult ?? (_lastSaveFolder != null ? StatusText.Text : "Calculated in " + _computeTime.Elapsed.TotalSeconds.ToString("0.0", Inv) + " s."));
                 _measureResult = null;
             }
-            else if (busy) SetStatus("Berechne Werkzeugwege …");
+            else if (busy) SetStatus("Calculating toolpaths …");
         }
 
         private void UpdateTotals()
@@ -624,37 +632,37 @@ namespace PCBMiniFactorySvg
             var item = StepList.SelectedItem as StepItem;
             SaveStepButton.IsEnabled = Ready(item);
             StartLaserButton.IsEnabled = Ready(item);
-            StartText.Text = Ready(item) && item.Tool == Tool.Spindle ? "CNC starten …" : "Laser starten …";
+            StartText.Text = Ready(item) && item.Tool == Tool.Spindle ? "Start CNC …" : "Start laser …";
             System.Windows.Automation.AutomationProperties.SetName(StartLaserButton, StartText.Text);
             int steps = _items.Count(i => !i.IsOverview);
             TotalText.Text = item?.IsOverview == false
-                ? "Gewählt: " + item.NumberText + " " + item.Title + (Ready(item) ? " · " + Duration(item.GCode.Statistics.EstimatedSeconds) : "")
-                : steps + (steps == 1 ? " Schritt" : " Schritte") + "\nZum Speichern oder Starten einen Schritt wählen.";
+                ? "Selected: " + item.NumberText + " " + item.Title + (Ready(item) ? " · " + Duration(item.GCode.Statistics.EstimatedSeconds) : "")
+                : steps + (steps == 1 ? " step" : " steps") + "\nSelect a step to save or start.";
         }
 
-        /// <summary>Ein Schritt mit fertigem, aktuellem G-Code.</summary>
+        /// <summary>A step with finished, current G-code.</summary>
         private static bool Ready(StepItem item) => item?.IsOverview == false && item.GCode != null && !item.IsBusy && !item.HasError;
 
         private static string PathSummary(IReadOnlyList<SvgSectionOutput> outputs)
         {
             int count = outputs.Sum(o => o.Output.Paths.Count);
-            return count.ToString("N0", De) + (count == 1 ? " Bahn" : " Bahnen") + ", " + (outputs.Sum(o => o.Output.PathLength) / 1000).ToString("0.0", De) + " m";
+            return count.ToString("N0", Inv) + (count == 1 ? " path" : " paths") + ", " + (outputs.Sum(o => o.Output.PathLength) / 1000).ToString("0.0", Inv) + " m";
         }
 
         private static string Duration(double seconds)
         {
-            if (seconds < 60) return "unter 1 min";
+            if (seconds < 60) return "under 1 min";
             int minutes = (int)Math.Round(seconds / 60);
-            return minutes < 60 ? "ca. " + minutes + " min" : "ca. " + minutes / 60 + " h " + (minutes % 60).ToString("00") + " min";
+            return minutes < 60 ? "approx. " + minutes + " min" : "approx. " + minutes / 60 + " h " + (minutes % 60).ToString("00") + " min";
         }
 
-        // ---------- Auswahl, Formular und Vorschau ----------
+        // ---------- Selection, form and preview ----------
 
         private void StepList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
             var item = StepList.SelectedItem as StepItem;
             UpdateStepButtons();
-            // Gezielt wird nur in „Motiv und Lage“.
+            // Aiming is only possible in "Artwork and placement".
             if (item?.IsOverview == false) Photos.CancelPick();
             if (item != null && !item.IsOverview && item.Outputs == null && !item.IsBusy && !item.HasError)
                 Recompute(new[] { item });
@@ -665,7 +673,7 @@ namespace PCBMiniFactorySvg
         private string FileName(StepItem item) =>
             (_drawing?.Name ?? "svg") + "_" + item.FileStem + (item.GCode?.Extension ?? Profile.FileExtensionFor(item.Tool));
 
-        /// <summary>Zeichnen, Löschen und Rückgängig gibt es nur in „Motiv und Lage“ (oder vor dem ersten Öffnen).</summary>
+        /// <summary>Drawing, deleting and undo are only available in "Artwork and placement" (or before opening for the first time).</summary>
         private bool CanEdit => !(StepList.SelectedItem is StepItem current) || current.IsOverview;
 
         private void ShowDetail(StepItem item, bool keepView = false)
@@ -675,8 +683,8 @@ namespace PCBMiniFactorySvg
             UpdateStepButtons();
             if (item == null)
             {
-                DetailTitle.Text = "Willkommen";
-                DetailSubtitle.Text = "Zum Start eine SVG-Grafik öffnen.";
+                DetailTitle.Text = "Welcome";
+                DetailSubtitle.Text = "Open an SVG drawing to start.";
                 DetailIcon.Source = Icons.Vector;
                 InstructionText.Text = StepItem.Overview().Instructions;
                 FormHost.Content = null;
@@ -690,14 +698,14 @@ namespace PCBMiniFactorySvg
             InstructionText.Text = item.Instructions;
             if (item.IsOverview)
             {
-                DetailSubtitle.Text = "Lage auf der Maschine und Material";
+                DetailSubtitle.Text = "Position on the machine and material";
                 var b = _drawing == null ? Bounds2D.Empty : Placed()?.Bounds ?? Bounds2D.Empty;
-                DetailStats.Text = b.IsEmpty ? "" : "X " + b.MinX.ToString("0.0", De) + " … " + b.MaxX.ToString("0.0", De)
-                    + " · Y " + b.MinY.ToString("0.0", De) + " … " + b.MaxY.ToString("0.0", De) + " mm";
+                DetailStats.Text = b.IsEmpty ? "" : "X " + b.MinX.ToString("0.0", Inv) + " … " + b.MaxX.ToString("0.0", Inv)
+                    + " · Y " + b.MinY.ToString("0.0", Inv) + " … " + b.MaxY.ToString("0.0", Inv) + " mm";
             }
             else
             {
-                DetailSubtitle.Text = "Schritt " + item.Number + " · " + item.ToolText + " · " + FileName(item);
+                DetailSubtitle.Text = "Step " + item.Number + " · " + item.ToolText + " · " + FileName(item);
                 DetailStats.Text = Stats(item);
             }
 
@@ -712,7 +720,7 @@ namespace PCBMiniFactorySvg
                 {
                     var button = new System.Windows.Controls.Button
                     {
-                        Content = "Bearbeiten …", ToolTip = tip, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(6, 0, 0, 0),
+                        Content = "Edit …", ToolTip = tip, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(6, 0, 0, 0),
                     };
                     System.Windows.Automation.AutomationProperties.SetName(button, tip);
                     button.Click += click;
@@ -727,16 +735,16 @@ namespace PCBMiniFactorySvg
                 if (item.IsOverview)
                 {
                     var form = Form(_settings.Placement);
-                    // Der Messwert landet in diesem Feld, deshalb sitzt der Knopf daneben.
+                    // The measured value ends up in this field, so the button sits next to it.
                     form.SetAction(nameof(SvgPlacementSettings.MaterialHeight), Photos.MeasureButton);
-                    form.SetAction(nameof(SvgPlacementSettings.Material), EditButton("Materialien bearbeiten", Materials_Click));
+                    form.SetAction(nameof(SvgPlacementSettings.Material), EditButton("Edit materials", Materials_Click));
                     FormHost.Content = form;
                 }
                 else if (item.Tool == Tool.Laser) FormHost.Content = LaserForm(item);
                 else
                 {
                     var form = Form(item.Step.Sections[0]);
-                    form.SetAction(nameof(ISvgMillSection.Preset), EditButton("Fräservorlagen bearbeiten", Presets_Click));
+                    form.SetAction(nameof(ISvgMillSection.Preset), EditButton("Edit milling presets", Presets_Click));
                     FormHost.Content = form;
                 }
                 FormHost.Tag = item;
@@ -744,18 +752,18 @@ namespace PCBMiniFactorySvg
             ShowPreview(item, keepView);
         }
 
-        // ---------- Objekte im Laserschritt ----------
+        // ---------- Objects in the laser step ----------
 
         private ObjectList _objectList;
         private StepItem _objectItem;
 
-        /// <summary>Alle Objekte mit ihrer Bearbeitung, darunter die Werte der benutzerdefinierten und, wo nötig, die gemeinsamen.</summary>
+        /// <summary>All objects with their processing, below them the values of the custom ones and, where needed, the shared ones.</summary>
         private FrameworkElement LaserForm(StepItem item)
         {
             var panel = new System.Windows.Controls.StackPanel();
             if (_drawing == null || _drawing.Paths.Count == 0)
             {
-                panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "Die Zeichnung ist noch leer.", Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush") });
+                panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "The drawing is still empty.", Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush") });
                 _objectList = null;
                 return panel;
             }
@@ -787,7 +795,7 @@ namespace PCBMiniFactorySvg
             list.ResetRequested += () =>
             {
                 int count = Objects(item.Step).Count(o => !o.IsProposal);
-                if (MessageBox.Show(this, (count == 1 ? "1 Objekt" : count + " Objekte") + " zurücksetzen? Danach gilt überall: Flächen gravieren, Linien schneiden.", "Auf Standard zurücksetzen",
+                if (MessageBox.Show(this, "Reset " + (count == 1 ? "1 object" : count + " objects") + "? Afterwards everywhere: engrave areas, cut lines.", "Reset to default",
                         MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                     return;
                 SvgObjects.Reset(item.Step, _drawing, _settings);
@@ -818,18 +826,18 @@ namespace PCBMiniFactorySvg
 
         private static string ValuesText(ISvgLaserSection s)
         {
-            if (s == null) return "bleibt unberührt";
+            if (s == null) return "is left untouched";
             string how = s switch
             {
-                { Work: SvgLaserWork.Cut } => "schneiden",
-                SvgLaserFillSettings { HatchRest: false } f => f.ContourPasses + (f.ContourPasses == 1 ? " Konturbahn" : " Konturbahnen"),
-                SvgLaserFillSettings or SvgLaserLineSettings { HatchRest: true } => "füllen",
-                _ => "nachfahren",
+                { Work: SvgLaserWork.Cut } => "cut",
+                SvgLaserFillSettings { HatchRest: false } f => f.ContourPasses + (f.ContourPasses == 1 ? " contour path" : " contour paths"),
+                SvgLaserFillSettings or SvgLaserLineSettings { HatchRest: true } => "fill",
+                _ => "trace",
             };
-            return (s.FocusOffset == 0 ? "" : "Höhe " + s.FocusOffset.ToString("+0.##;-0.##", De) + " · ") + how + " · " + s.Feed + " mm/min · " + s.Power.ToString("0.#", De) + " %" + (s.Passes > 1 ? " · " + s.Passes + "×" : "");
+            return (s.FocusOffset == 0 ? "" : "Height " + s.FocusOffset.ToString("+0.##;-0.##", Inv) + " · ") + how + " · " + s.Feed + " mm/min · " + s.Power.ToString("0.#", Inv) + " %" + (s.Passes > 1 ? " · " + s.Passes + "×" : "");
         }
 
-        /// <summary>Nur anbieten, was die Maschine kann und was mit diesem Material etwas bewirkt.</summary>
+        /// <summary>Offer only what the machine can do and what has an effect with this material.</summary>
         private bool IsLaserFieldHidden(ISvgLaserSection s, string name)
         {
             bool material = MaterialName() != SvgMaterial.None;
@@ -844,7 +852,7 @@ namespace PCBMiniFactorySvg
             };
         }
 
-        /// <summary>Die Werte der markierten benutzerdefinierten Objekte. Eine Änderung gilt für alle markierten derselben Art.</summary>
+        /// <summary>The values of the marked custom objects. A change applies to all marked ones of the same kind.</summary>
         private FrameworkElement CustomForm(StepItem item, ObjectList list, Action changed)
         {
             var objects = Objects(item.Step);
@@ -853,7 +861,7 @@ namespace PCBMiniFactorySvg
             foreach (var kind in selected.GroupBy(i => objects[i].IsFill))
             {
                 var indices = kind.ToList();
-                // Das Formular zeigt die Werte des ersten; beim Ändern bekommen alle nur das geänderte Feld.
+                // The form shows the values of the first one; when changing, all of them get only the changed field.
                 var target = objects[indices[0]].Custom;
                 var form = new PropertyForm(target, null, null, name => IsLaserFieldHidden(target, name));
                 var fields = target.GetType().GetProperties().Where(p => p.CanWrite && p.CanRead).ToList();
@@ -869,13 +877,13 @@ namespace PCBMiniFactorySvg
                     SvgObjects.Store(item.Step, changedObjects);
                     changed();
                 };
-                string names = indices.Count == 1 ? "Objekt " + (indices[0] + 1) : indices.Count + (kind.Key ? " Flächen" : " Linien");
-                panel.Children.Add(Boxed("Benutzerdefiniert: " + names, form));
+                string names = indices.Count == 1 ? "Object " + (indices[0] + 1) : indices.Count + (kind.Key ? " areas" : " lines");
+                panel.Children.Add(Boxed("Custom: " + names, form));
             }
             return panel;
         }
 
-        /// <summary>Ohne Material die Werte zu „Gravieren“ und „Schneiden“, sonst höchstens der Fokusweg beim Schneiden.</summary>
+        /// <summary>Without a material the values for "Engrave" and "Cut", otherwise at most the focus movement when cutting.</summary>
         private void ShowShared(StepItem item, System.Windows.Controls.StackPanel host, Action changed)
         {
             host.Children.Clear();
@@ -888,7 +896,7 @@ namespace PCBMiniFactorySvg
                 bool passes = work == SvgObjectWork.Cut && Profile.CanMoveLaserFocus();
                 int Count() => _settings.SelectedMaterial is { } m ? m.PassesFor(laser) : section.Passes;
                 if (material && !(passes && Count() > 1)) continue;
-                // Die Felder zur Form gehören zu den Objekten; hier zählen nur die Werte.
+                // The fields for the shape belong to the objects; only the values count here.
                 section.Work = laser;
                 var form = new PropertyForm(section, null, null, name => name switch
                 {
@@ -897,7 +905,7 @@ namespace PCBMiniFactorySvg
                     _ => true,
                 });
                 form.Changed += (s, e) => changed();
-                host.Children.Add(Boxed("Alle zum " + ObjectRow.WorkNames[(int)work], form));
+                host.Children.Add(Boxed("All set to " + ObjectRow.WorkNames[(int)work], form));
             }
         }
 
@@ -914,7 +922,7 @@ namespace PCBMiniFactorySvg
             };
         }
 
-        /// <summary>Die markierten Objekte in der Vorschau hervorheben.</summary>
+        /// <summary>Highlight the marked objects in the preview.</summary>
         private void UpdateObjectOverlay()
         {
             var placed = _objectList != null && ReferenceEquals(StepList.SelectedItem, _objectItem) ? Placed() : null;
@@ -923,7 +931,7 @@ namespace PCBMiniFactorySvg
             else Preview.SetOverlay(lines, null, Drawing.Color.FromArgb(90, 170, 255));
         }
 
-        /// <summary>Klick in die Vorschau eines Laserschritts markiert das Objekt in der Liste.</summary>
+        /// <summary>A click in the preview of a laser step marks the object in the list.</summary>
         private void OnPreviewClicked(GdiRender.GdiRenderControl.EditMouseEventArgs e)
         {
             if (_objectList == null || !(StepList.SelectedItem is StepItem item) || !ReferenceEquals(item, _objectItem) || !ReferenceEquals(FormHost.Tag, item)) return;
@@ -933,32 +941,32 @@ namespace PCBMiniFactorySvg
 
         private string Stats(StepItem item)
         {
-            if (item.HasError) return "Fehler: " + item.Error;
+            if (item.HasError) return "Error: " + item.Error;
             if (_drawing == null) return "";
-            if (item.IsBusy || item.Outputs == null) return "Wird berechnet …";
-            if (item.GCode == null) return item.Tool == Tool.Laser ? "Nichts zu tun: Kein Objekt wird gelasert." : "Nichts zu tun: keine passenden Flächen oder Linien.";
+            if (item.IsBusy || item.Outputs == null) return "Calculating …";
+            if (item.GCode == null) return item.Tool == Tool.Laser ? "Nothing to do: no object is lasered." : "Nothing to do: no matching areas or lines.";
             var s = item.GCode.Statistics;
-            string text = item.GCode.Lines.Count.ToString("N0", De) + " Zeilen · " + Duration(s.EstimatedSeconds) + "\n"
-                + "X " + s.MinX.ToString("0.0", De) + " … " + s.MaxX.ToString("0.0", De)
-                + " · Y " + s.MinY.ToString("0.0", De) + " … " + s.MaxY.ToString("0.0", De) + " mm";
+            string text = item.GCode.Lines.Count.ToString("N0", Inv) + " lines · " + Duration(s.EstimatedSeconds) + "\n"
+                + "X " + s.MinX.ToString("0.0", Inv) + " … " + s.MaxX.ToString("0.0", Inv)
+                + " · Y " + s.MinY.ToString("0.0", Inv) + " … " + s.MaxY.ToString("0.0", Inv) + " mm";
             if (Profile.LaserFocusHeight == null && item.Outputs.Any(o => o.Settings is ISvgLaserSection { FocusOffset: not 0 }))
-                text += "\nVerschiedene Höhen wirken nur mit „Laser starten“, nicht beim Speichern oder Senden.";
+                text += "\nDifferent heights only take effect with “Start laser”, not when saving or sending.";
             const int max = 6;
             var groups = item.Outputs.Where(o => o.Settings is ISvgLaserSection).ToList();
             foreach (var group in groups.Take(groups.Count > max ? max - 1 : max))
             {
                 var section = (ISvgLaserSection)group.Settings;
                 int count = group.Objects.Count;
-                text += "\n" + StepItem.NameOf(section) + " (" + count + (count == 1 ? " Objekt): " : " Objekte): ") + section.Feed + " mm/min, " + section.Power.ToString("0.#", De) + " %"
-                    + (section.Passes > 1 ? ", " + section.Passes + " Durchgänge" : "")
-                    + (section.FocusOffset == 0 ? "" : ", Höhe " + section.FocusOffset.ToString("+0.##;-0.##", De) + " mm");
+                text += "\n" + StepItem.NameOf(section) + " (" + count + (count == 1 ? " object): " : " objects): ") + section.Feed + " mm/min, " + section.Power.ToString("0.#", Inv) + " %"
+                    + (section.Passes > 1 ? ", " + section.Passes + " passes" : "")
+                    + (section.FocusOffset == 0 ? "" : ", height " + section.FocusOffset.ToString("+0.##;-0.##", Inv) + " mm");
                 double depth = section.FocusThrough ? _settings.Placement.MaterialHeight : section.Thickness;
                 if (section.Work != SvgLaserWork.Cut || section.Passes <= 1 || depth <= 0 || Profile.LaserFocusHeight == null) continue;
-                text += "\nFokus je Durchgang " + (depth / section.Passes).ToString("0.###", De) + " mm tiefer, Z " + string.Join(" → ",
+                text += "\nFocus per pass " + (depth / section.Passes).ToString("0.###", Inv) + " mm deeper, Z " + string.Join(" → ",
                         SvgPlanner.FocusPasses(Array.Empty<Polyline>(), section.Passes, depth, _settings.Placement.MaterialHeight)
-                            .Select(p => (Profile.LaserFocusHeight.Value + p.MaterialHeight).ToString("0.##", De)));
+                            .Select(p => (Profile.LaserFocusHeight.Value + p.MaterialHeight).ToString("0.##", Inv)));
             }
-            if (groups.Count > max) text += "\n… und " + (groups.Count - max + 1) + " weitere Wertesätze";
+            if (groups.Count > max) text += "\n… and " + (groups.Count - max + 1) + " more sets of values";
             return text;
         }
 
@@ -967,7 +975,7 @@ namespace PCBMiniFactorySvg
             SaveSettings();
             if (item.IsOverview)
             {
-                // Lage, Größe und Material gelten für alle Bearbeitungen.
+                // Position, size and material apply to all operations.
                 foreach (var step in _items) step.Refresh();
                 RecomputeAll();
                 UpdateDrawingInfo();
@@ -995,8 +1003,8 @@ namespace PCBMiniFactorySvg
 
             if (item.IsOverview)
             {
-                // Jede Farbe der Grafik in ihrer eigenen Farbe; sehr dunkle aufgehellt, damit sie auf dem dunklen Grund sichtbar sind.
-                // Füllungen gefüllt wie in der SVG, Linien als Linien.
+                // Every colour of the drawing in its own colour; very dark ones lightened so that they are visible on the dark background.
+                // Fills filled as in the SVG, lines as lines.
                 foreach (var color in placed.Colors)
                 {
                     bool Same(DrawingPath p) => string.Equals(p.Color, color, StringComparison.OrdinalIgnoreCase);
@@ -1010,27 +1018,27 @@ namespace PCBMiniFactorySvg
                     }
                     if (strokes.Count > 0)
                         Preview.AddPolylines(strokes, visible, 0, movable: true);
-                    string kind = fills.Count > 0 && strokes.Count > 0 ? "Flächen und Linien" : fills.Count > 0 ? "Flächen" : "Linien";
+                    string kind = fills.Count > 0 && strokes.Count > 0 ? "Areas and lines" : fills.Count > 0 ? "Areas" : "Lines";
                     Preview.AddLegend(color + " (" + kind + ")", visible);
                 }
             }
             else
             {
-                AddLines(SvgPlanner.Context(placed), muted, 0, "Motiv zur Orientierung", movable: true);
+                AddLines(SvgPlanner.Context(placed), muted, 0, "Artwork for orientation", movable: true);
                 var named = new HashSet<string>();
                 foreach (var (section, output, _) in item.Outputs ?? Array.Empty<SvgSectionOutput>())
                 {
                     var color = ToDrawing(item.ColorOf(section));
                     bool milled = output.Tool == Tool.Spindle;
                     var c = milled ? Drawing.Color.FromArgb(150, color) : Drawing.Color.FromArgb(255, color);
-                    string legend = milled ? "Fräsbahnen (Fräserbreite)" : "Laser: " + StepItem.NameOf((ISvgLaserSection)section);
+                    string legend = milled ? "Milling paths (cutter width)" : "Laser: " + StepItem.NameOf((ISvgLaserSection)section);
                     AddLines(output.Paths, c, (float)output.LineWidth, named.Add(legend) ? legend : null, movable: true, toolpath: true);
                     if (output.Tabs.Count > 0)
-                        AddLines(output.Tabs, Drawing.Color.FromArgb(245, 245, 245), (float)output.LineWidth, "Haltestege", movable: true, toolpath: true);
+                        AddLines(output.Tabs, Drawing.Color.FromArgb(245, 245, 245), (float)output.LineWidth, "Tabs", movable: true, toolpath: true);
                 }
             }
             AddOrigin(placed.Bounds);
-            // Verschieben und Zeichnen nur in „Motiv und Lage“; die Schritte zeigen nur, was gefahren wird.
+            // Moving and drawing only in "Artwork and placement"; the steps only show what is run.
             Preview.MovableBounds = item.IsOverview && MoveTool.IsChecked == true ? placed.Bounds : Bounds2D.Empty;
             Preview.EditMode = item.IsOverview && MoveTool.IsChecked != true;
             if (item.IsOverview) UpdateSelectionOverlay(default);
@@ -1045,7 +1053,7 @@ namespace PCBMiniFactorySvg
             }
         }
 
-        /// <summary>Nullpunkt der Maschine als kleines Achsenkreuz.</summary>
+        /// <summary>Origin of the machine as a small axis cross.</summary>
         private void AddOrigin(Bounds2D bounds)
         {
             double size = bounds.IsEmpty ? 5 : Math.Max(5, Math.Max(bounds.Width, bounds.Height) * 0.08);
@@ -1056,13 +1064,13 @@ namespace PCBMiniFactorySvg
             };
             var color = Drawing.Color.FromArgb(165, 108, 240);
             Preview.AddPolylines(axes, color);
-            Preview.AddLegend("Nullpunkt (X, Y)", color);
+            Preview.AddLegend("Origin (X, Y)", color);
         }
 
         private static Drawing.Color Visible(string hex)
         {
             var c = Drawing.ColorTranslator.FromHtml(hex);
-            // Schwarz und fast Schwarz als Hellgrau, andere dunkle Farben zur Hälfte mit Weiß gemischt: Der Farbton bleibt erkennbar.
+            // Black and almost black as light grey, other dark colours mixed half with white: the hue stays recognisable.
             if (Math.Max(c.R, Math.Max(c.G, c.B)) < 70) return Drawing.Color.FromArgb(220, 220, 225);
             double luminance = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
             if (luminance >= 110) return c;
@@ -1096,12 +1104,12 @@ namespace PCBMiniFactorySvg
             UpdatePlaybackText();
         }
 
-        // Der zuletzt aus der App gestartete Laserauftrag, solange er läuft.
+        // The laser job last started from the app, as long as it is running.
         private JobProgress _job;
 
         private bool FollowsJob => _job != null && ReferenceEquals(_playbackItem?.Moves, _job.Moves);
 
-        /// <summary>Zeigt den laufenden Auftrag in der Vorschau: Gelasertes kräftig, der Rest blass.</summary>
+        /// <summary>Shows the running job in the preview: what has been lasered is strong, the rest faint.</summary>
         private void FollowJob(GCodeFile started, IReadOnlyList<SimulatedMove> moves)
         {
             if (started == null || moves == null) return;
@@ -1114,7 +1122,7 @@ namespace PCBMiniFactorySvg
             if (_job == null) return;
             _job.Update(Connection.Status);
             if (FollowsJob) PlaybackSlider.Value = _job.Done;
-            // Danach bleibt der letzte Stand stehen und lässt sich wieder abspielen.
+            // Afterwards the last state stays and can be played back again.
             if (_job.Ended) _job = null;
             ShowPlaybackMode();
         }
@@ -1122,7 +1130,7 @@ namespace PCBMiniFactorySvg
         private void ShowPlaybackMode()
         {
             PlaybackSlider.IsEnabled = !FollowsJob;
-            PlaybackLabel.Text = FollowsJob ? "Gelasert" : "Abspielen";
+            PlaybackLabel.Text = FollowsJob ? "Lasered" : "Playback";
         }
 
         private void PlaybackSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1140,14 +1148,14 @@ namespace PCBMiniFactorySvg
             double total = _playbackItem.MoveTimes[^1];
             if (n == 0)
             {
-                PlaybackText.Text = "Start · 0 / " + moves.Count.ToString("N0", De);
+                PlaybackText.Text = "Start · 0 / " + moves.Count.ToString("N0", Inv);
                 return;
             }
             var m = moves[n - 1];
-            string state = m.Rapid || !(m.LaserOn || m.SpindleOn) ? "Leerfahrt" : m.Tool == Tool.Laser ? "Laser an " : "Spindel  ";
-            PlaybackText.Text = n.ToString("N0", De) + " / " + moves.Count.ToString("N0", De) + " · " + state
-                + " · X " + m.To.X.ToString("0.00", De) + " Y " + m.To.Y.ToString("0.00", De)
-                + (m.Tool == Tool.Spindle ? " Z " + m.Z.ToString("0.00", De) : "")
+            string state = m.Rapid || !(m.LaserOn || m.SpindleOn) ? "Travel" : m.Tool == Tool.Laser ? "Laser on " : "Spindle  ";
+            PlaybackText.Text = n.ToString("N0", Inv) + " / " + moves.Count.ToString("N0", Inv) + " · " + state
+                + " · X " + m.To.X.ToString("0.00", Inv) + " Y " + m.To.Y.ToString("0.00", Inv)
+                + (m.Tool == Tool.Spindle ? " Z " + m.Z.ToString("0.00", Inv) : "")
                 + " · " + Clock(_playbackItem.MoveTimes[n - 1]) + " / " + Clock(total);
         }
 
@@ -1171,7 +1179,7 @@ namespace PCBMiniFactorySvg
             return times;
         }
 
-        /// <summary>Das Motiv wurde in der Vorschau verschoben.</summary>
+        /// <summary>The artwork was moved in the preview.</summary>
         private void OnDrawingMoved(Point2D delta)
         {
             if (_drawing == null) return;
@@ -1197,7 +1205,7 @@ namespace PCBMiniFactorySvg
 
         private static Drawing.Color ToDrawing(System.Windows.Media.Color c) => Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
 
-        // ---------- Speichern ----------
+        // ---------- Saving ----------
 
         private string DefaultOutputFolder() =>
             _drawingPath == null ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) : Path.GetDirectoryName(_drawingPath);
@@ -1215,9 +1223,9 @@ namespace PCBMiniFactorySvg
             string folder = _lastSaveFolder ?? DefaultOutputFolder();
             var dialog = new SaveFileDialog
             {
-                Title = "G-Code speichern",
+                Title = "Save G-code",
                 FileName = FileName(item),
-                Filter = "G-Code (*" + item.GCode.Extension + ")|*" + item.GCode.Extension + "|Alle Dateien|*.*",
+                Filter = "G-code (*" + item.GCode.Extension + ")|*" + item.GCode.Extension + "|All files|*.*",
                 InitialDirectory = Directory.Exists(folder) ? folder : null,
             };
             if (dialog.ShowDialog(this) != true) return;
@@ -1227,11 +1235,11 @@ namespace PCBMiniFactorySvg
                 RememberSaveFolder(Path.GetDirectoryName(dialog.FileName));
                 OpenFolderButton.Visibility = Visibility.Visible;
                 item.IsSaved = true;
-                SetStatus("Gespeichert: " + dialog.FileName);
+                SetStatus("Saved: " + dialog.FileName);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                ShowError("G-Code konnte nicht gespeichert werden", ex);
+                ShowError("G-code could not be saved", ex);
             }
         }
 
@@ -1245,7 +1253,7 @@ namespace PCBMiniFactorySvg
             Connection.SetProfile(Profile);
         }
 
-        /// <summary>Den gewählten Schritt an die Maschine oder an OctoPrint senden.</summary>
+        /// <summary>Send the selected step to the machine or to OctoPrint.</summary>
         private async void SendToOctoPrint_Click(object sender, RoutedEventArgs e)
         {
             if (!(StepList.SelectedItem is StepItem item) || !Ready(item)) return;
@@ -1255,7 +1263,7 @@ namespace PCBMiniFactorySvg
             if (result != null) SetStatus(result);
         }
 
-        /// <summary>Zum Zielen für Foto oder Messung ruhen die Zeichenwerkzeuge.</summary>
+        /// <summary>While aiming for a photo or measurement the drawing tools rest.</summary>
         private void OnPickChanged()
         {
             if (Photos.PicksPoint)
@@ -1269,7 +1277,7 @@ namespace PCBMiniFactorySvg
             else if (MoveTool.IsChecked != true && SelectTool.IsChecked != true && CurrentShape == null) MoveTool.IsChecked = true;
         }
 
-        // Bleibt stehen, bis das Neuberechnen mit der gemessenen Stärke fertig ist.
+        // Stays until the recalculation with the measured thickness is done.
         private string _measureResult;
 
         private void OnThicknessMeasured(double thickness, string result)
@@ -1286,15 +1294,15 @@ namespace PCBMiniFactorySvg
             }
         }
 
-        /// <summary>Den gewählten Schritt direkt starten, mit Laser oder Spindel.</summary>
+        /// <summary>Start the selected step directly, with laser or spindle.</summary>
         private async void StartLaser_Click(object sender, RoutedEventArgs e)
         {
-            // Eine eben geänderte Einstellung rechnet noch: nicht mit den alten Bahnen starten.
+            // A setting changed just now is still being calculated: do not start with the old paths.
             if (Photos.IsBusy || !(StepList.SelectedItem is StepItem item) || !Ready(item)) return;
             var outputs = item.Outputs.Select(o => o.Output).ToList();
             if (item.Tool == Tool.Spindle)
             {
-                string bit = "Fräser " + outputs[0].LineWidth.ToString("0.0#", De) + " mm (" + item.Title + ")";
+                string bit = "Cutter " + outputs[0].LineWidth.ToString("0.0#", Inv) + " mm (" + item.Title + ")";
                 await CncStarter.RunAsync(this, Connection, Photos, Profile, _drawing?.Name ?? "svg", bit, _settings.Placement.MaterialHeight,
                     profile => StepOutput.BuildGCode(outputs, profile), SetStatus);
                 return;
@@ -1310,9 +1318,9 @@ namespace PCBMiniFactorySvg
                 Process.Start(new ProcessStartInfo("explorer.exe", "\"" + _lastSaveFolder + "\"") { UseShellExecute = true });
         }
 
-        // ---------- Zeichnen ----------
+        // ---------- Drawing ----------
 
-        /// <summary>Eine Farbe in der Auswahl der Werkzeugleiste.</summary>
+        /// <summary>A colour in the selection of the toolbar.</summary>
         public sealed class ColorChoice
         {
             public ColorChoice(string hex, string name)
@@ -1330,11 +1338,11 @@ namespace PCBMiniFactorySvg
 
         private static readonly (string Hex, string Name)[] BasicColors =
         {
-            ("#000000", "Schwarz"), ("#FF0000", "Rot"), ("#0000FF", "Blau"), ("#00A000", "Grün"), ("#FF8000", "Orange"), ("#808080", "Grau"),
+            ("#000000", "Black"), ("#FF0000", "Red"), ("#0000FF", "Blue"), ("#00A000", "Green"), ("#FF8000", "Orange"), ("#808080", "Grey"),
         };
 
         private readonly Stack<(VectorDrawing Drawing, double OffsetX, double OffsetY, int State)> _undo = new Stack<(VectorDrawing, double, double, int)>();
-        // Jede Fassung der Zeichnung hat eine Nummer; ungespeichert ist sie, wenn sie nicht die zuletzt geladene oder gespeicherte ist.
+        // Every version of the drawing has a number; it is unsaved if it is not the one last loaded or saved.
         private int _state;
         private int _savedState;
         private int _nextState;
@@ -1364,7 +1372,7 @@ namespace PCBMiniFactorySvg
             Preview.EditDrag += (s, e) => OnEditDrag(e);
             Preview.EditUp += (s, e) => OnEditUp(e);
             Preview.Clicked += (s, e) => OnPreviewClicked(e);
-            // Tasten in der Vorschau (WinForms) und im übrigen Fenster.
+            // Keys in the preview (WinForms) and in the rest of the window.
             Preview.KeyDown += (s, e) =>
             {
                 if (!CanEdit) return;
@@ -1386,7 +1394,7 @@ namespace PCBMiniFactorySvg
             };
         }
 
-        /// <summary>Grundfarben und alle Farben der Zeichnung; die gewählte bleibt gewählt.</summary>
+        /// <summary>Basic colours and all colours of the drawing; the selected one stays selected.</summary>
         private void UpdateColorChoices(string select)
         {
             _updatingColors = true;
@@ -1410,7 +1418,7 @@ namespace PCBMiniFactorySvg
             Preview.EditMode = edit;
             if (!edit || CurrentShape != null) ClearSelection();
             if (edit && _drawing == null) StartNewDrawing();
-            // Gezeichnet wird in der Übersicht, dort ist das ganze Motiv zu sehen.
+            // Drawing takes place in the overview, where the whole artwork is visible.
             if (edit && StepList.SelectedIndex != 0) StepList.SelectedIndex = 0;
             else ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
         }
@@ -1470,7 +1478,7 @@ namespace PCBMiniFactorySvg
                     FillCheck.IsChecked == true, CurrentColor);
                 Preview.SetOverlay(null, null, default);
                 if (shape == null) return;
-                Commit(SvgEditing.Add(_drawing, shape), "Form gezeichnet: " + EnumText(kind));
+                Commit(SvgEditing.Add(_drawing, shape), "Shape drawn: " + EnumText(kind));
                 _selected = _drawing.Paths.Count - 1;
                 UpdateSelectionOverlay(default);
             }
@@ -1480,7 +1488,7 @@ namespace PCBMiniFactorySvg
                 double f = placement.Scale / 100.0;
                 var moved = SvgEditing.Translate(_drawing.Paths[_selected], new Point2D(delta.X / f, delta.Y / f));
                 int index = _selected;
-                Commit(SvgEditing.Replace(_drawing, index, moved), "Form verschoben");
+                Commit(SvgEditing.Replace(_drawing, index, moved), "Shape moved");
                 _selected = index;
                 UpdateSelectionOverlay(default);
             }
@@ -1498,7 +1506,7 @@ namespace PCBMiniFactorySvg
             Preview.SetOverlay(shape.Subpaths, areas, color);
         }
 
-        /// <summary>Die ausgewählte Form gestrichelt hervorheben, beim Ziehen an der neuen Stelle.</summary>
+        /// <summary>Highlight the selected shape with a dashed line, at the new place while dragging.</summary>
         private void UpdateSelectionOverlay(Point2D delta)
         {
             DeleteShapeButton.IsEnabled = _selected >= 0;
@@ -1522,12 +1530,12 @@ namespace PCBMiniFactorySvg
             var changed = SvgEditing.WithFill(path, FillCheck.IsChecked == true);
             if (changed.IsFill == path.IsFill)
             {
-                if (FillCheck.IsChecked == true) SetStatus("Offene Linien können nicht gefüllt werden.");
+                if (FillCheck.IsChecked == true) SetStatus("Open lines cannot be filled.");
                 FillCheck.IsChecked = path.IsFill;
                 return;
             }
             int index = _selected;
-            Commit(SvgEditing.Replace(_drawing, index, changed), changed.IsFill ? "Form gefüllt" : "Füllung entfernt");
+            Commit(SvgEditing.Replace(_drawing, index, changed), changed.IsFill ? "Shape filled" : "Fill removed");
             _selected = index;
             UpdateSelectionOverlay(default);
         }
@@ -1539,7 +1547,7 @@ namespace PCBMiniFactorySvg
             if (string.Equals(path.Color, CurrentColor, StringComparison.OrdinalIgnoreCase)) return;
             int index = _selected;
             string color = CurrentColor;
-            Commit(SvgEditing.Replace(_drawing, index, path with { Color = color }), "Farbe geändert");
+            Commit(SvgEditing.Replace(_drawing, index, path with { Color = color }), "Colour changed");
             _selected = index;
             UpdateColorChoices(color);
             UpdateSelectionOverlay(default);
@@ -1552,7 +1560,7 @@ namespace PCBMiniFactorySvg
             if (_selected < 0 || _drawing == null) return;
             int index = _selected;
             _selected = -1;
-            Commit(SvgEditing.Replace(_drawing, index, null), "Form gelöscht");
+            Commit(SvgEditing.Replace(_drawing, index, null), "Shape deleted");
         }
 
         private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
@@ -1565,13 +1573,13 @@ namespace PCBMiniFactorySvg
             _settings.Placement.OffsetY = y;
             _state = state;
             _selected = -1;
-            ApplyDrawing(drawing, "Rückgängig gemacht");
+            ApplyDrawing(drawing, "Undone");
         }
 
-        /// <summary>Neue Fassung der Zeichnung übernehmen: rückgängig machbar, Lage bleibt, Entwurf gesichert, alles neu berechnet.</summary>
+        /// <summary>Apply a new version of the drawing: can be undone, position stays, draft saved, everything recalculated.</summary>
         private void Commit(VectorDrawing changed, string status)
         {
-            // Ein verschobenes oder umgefärbtes Objekt behält seine Bearbeitung.
+            // An object that was moved or recoloured keeps its processing.
             if (changed.Paths.Count == _drawing.Paths.Count)
                 for (int i = 0; i < changed.Paths.Count; i++)
                     if (!ReferenceEquals(changed.Paths[i], _drawing.Paths[i]))
@@ -1598,16 +1606,16 @@ namespace PCBMiniFactorySvg
             FormHost.Tag = null;
             ShowDetail(StepList.SelectedItem as StepItem, keepView: true);
             UpdateSelectionOverlay(default);
-            SetStatus(status + (_dirty ? " – noch nicht als SVG gespeichert." : "."));
+            SetStatus(status + (_dirty ? " – not saved as SVG yet." : "."));
         }
 
-        // ---------- Neu, SVG speichern, Entwurf ----------
+        // ---------- New, save SVG, draft ----------
 
         private void New_Click(object sender, RoutedEventArgs e)
         {
             if (!ConfirmDiscard()) return;
             StartNewDrawing();
-            // Beim nächsten Start nicht wieder die alte Datei öffnen.
+            // Do not open the old file again at the next start.
             _ui.LastBoard = null;
             _ui.TrySave(UiStatePath);
             if (MoveTool.IsChecked == true) RectTool.IsChecked = true;
@@ -1616,7 +1624,7 @@ namespace PCBMiniFactorySvg
         private void StartNewDrawing()
         {
             _loadVersion++;
-            _drawing = new VectorDrawing("Neu", new List<DrawingPath>());
+            _drawing = new VectorDrawing("New", new List<DrawingPath>());
             _drawingPath = null;
             OpenObjects(null);
             _dirty = false;
@@ -1627,7 +1635,7 @@ namespace PCBMiniFactorySvg
             _lastSaveFolder = null;
             OpenFolderButton.Visibility = Visibility.Collapsed;
             foreach (var item in _items) { item.WasOpened = false; Clear(item); }
-            BoardName.Text = "Neue Zeichnung";
+            BoardName.Text = "New drawing";
             UpdateColorChoices(CurrentColor);
             UpdateDrawingInfo();
             UpdateMachineText();
@@ -1635,20 +1643,20 @@ namespace PCBMiniFactorySvg
             StepList.SelectedIndex = 0;
             ShowDetail(_items[0]);
             Preview.SetOverlay(null, null, default);
-            SetStatus("Neue Zeichnung: Form wählen und in der Vorschau aufziehen. Die Lage gilt ab dem Nullpunkt.");
+            SetStatus("New drawing: choose a shape and draw it in the preview. The position counts from the origin.");
         }
 
         private void SaveSvg_Click(object sender, RoutedEventArgs e) => SaveSvg();
 
-        /// <summary>Speichert die Zeichnung als SVG. Kurven werden dabei zu feinen Linienzügen.</summary>
+        /// <summary>Saves the drawing as SVG. Curves become fine polylines.</summary>
         private bool SaveSvg()
         {
             if (_drawing == null) return false;
             var dialog = new SaveFileDialog
             {
-                Title = "Zeichnung als SVG speichern",
-                FileName = _drawingPath == null ? "Zeichnung.svg" : Path.GetFileNameWithoutExtension(_drawingPath) + (_dirty ? "_bearbeitet" : "") + ".svg",
-                Filter = "SVG-Grafik (*.svg)|*.svg",
+                Title = "Save drawing as SVG",
+                FileName = _drawingPath == null ? "Drawing.svg" : Path.GetFileNameWithoutExtension(_drawingPath) + (_dirty ? "_edited" : "") + ".svg",
+                Filter = "SVG drawing (*.svg)|*.svg",
                 InitialDirectory = _drawingPath != null ? Path.GetDirectoryName(_drawingPath) : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             };
             if (dialog.ShowDialog(this) != true) return false;
@@ -1658,7 +1666,7 @@ namespace PCBMiniFactorySvg
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                ShowError("Die SVG-Datei konnte nicht gespeichert werden", ex);
+                ShowError("The SVG file could not be saved", ex);
                 return false;
             }
             _drawingPath = dialog.FileName;
@@ -1670,16 +1678,16 @@ namespace PCBMiniFactorySvg
             _ui.TrySave(UiStatePath);
             BoardName.Text = _drawing.Name;
             UpdateMachineText();
-            SetStatus("SVG gespeichert: " + dialog.FileName);
+            SetStatus("SVG saved: " + dialog.FileName);
             return true;
         }
 
-        /// <summary>Vor dem Verwerfen ungespeicherter Zeichenänderungen fragen. False: abbrechen.</summary>
+        /// <summary>Ask before discarding unsaved changes to the drawing. False: cancel.</summary>
         private bool ConfirmDiscard()
         {
             if (!_dirty) return true;
-            var answer = MessageBox.Show(this, "Die Zeichnung hat Änderungen, die noch nicht als SVG gespeichert sind. Jetzt speichern?\n\nBei „Nein“ geht auch verloren, was seitdem bei den Objekten im Laserschritt gewählt wurde.",
-                "Zeichnung geändert", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = MessageBox.Show(this, "The drawing has changes that have not been saved as SVG yet. Save now?\n\n“No” also discards what has been chosen for the objects in the laser step since then.",
+                "Drawing changed", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) return false;
             if (answer == MessageBoxResult.Yes) return SaveSvg();
             DiscardDraft();
@@ -1687,7 +1695,7 @@ namespace PCBMiniFactorySvg
             return true;
         }
 
-        /// <summary>Jede Änderung landet sofort im Entwurf; so geht beim Schließen oder Absturz nichts verloren.</summary>
+        /// <summary>Every change goes into the draft immediately; so nothing is lost when closing or crashing.</summary>
         private void SaveDraft()
         {
             try
@@ -1698,7 +1706,7 @@ namespace PCBMiniFactorySvg
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                SetStatus("Entwurf konnte nicht gesichert werden: " + ex.Message);
+                SetStatus("Draft could not be saved: " + ex.Message);
             }
         }
 
@@ -1713,13 +1721,13 @@ namespace PCBMiniFactorySvg
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
         }
 
-        /// <summary>Ungespeicherte Zeichnung vom letzten Mal wieder öffnen. False: es gibt keine.</summary>
+        /// <summary>Reopen the unsaved drawing from last time. False: there is none.</summary>
         private bool RestoreDraft()
         {
             if (!File.Exists(DraftPath)) return false;
             VectorDrawing draft;
             SvgObjectFile objectFile;
-            string source = null, name = "Neu";
+            string source = null, name = "New";
             try
             {
                 draft = SvgImporter.Load(DraftPath);
@@ -1750,11 +1758,11 @@ namespace PCBMiniFactorySvg
             UpdateMachineText();
             RecomputeAll();
             ShowDetail(_items[0]);
-            SetStatus("Ungespeicherte Zeichnung vom letzten Mal wiederhergestellt. Mit „SVG speichern …“ sichern.");
+            SetStatus("Unsaved drawing from last time restored. Save it with “Save SVG …”.");
             return true;
         }
 
-        // ---------- Allgemein ----------
+        // ---------- General ----------
 
         private void SetStatus(string text) => StatusText.Text = text;
 
@@ -1762,7 +1770,7 @@ namespace PCBMiniFactorySvg
 
         private void ShowError(string message, Exception ex)
         {
-            MessageBox.Show(this, message + ":\n" + ex.Message, "Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, message + ":\n" + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

@@ -6,18 +6,18 @@ using System.Threading.Tasks;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Bereitet Fotos des Betts auf: gleicht das ungleichmäßige Licht aus, zieht weißes Papier auf Neutral, glättet das
-    /// Rauschen und schärft Kanten. Details, die das Foto nicht enthält, kann das nicht zurückholen.
+    /// Prepares photos of the bed: evens out the uneven light, pulls white paper to neutral, smooths the
+    /// noise and sharpens edges. It cannot bring back details the photo does not contain.
     /// </summary>
     public static class PhotoEnhancer
     {
         private const int Cell = 8;
         private const int Terms = 14;
 
-        /// <param name="pixels">Vier Byte je Bildpunkt (B, G, R, A), Zeilen ohne Lücken. Bleibt unverändert.</param>
+        /// <param name="pixels">Four bytes per pixel (B, G, R, A), rows without gaps. Left unchanged.</param>
         public static byte[] Enhance(byte[] pixels, int width, int height)
         {
-            if (pixels == null || pixels.Length != width * height * 4) throw new ArgumentException("Die Bilddaten passen nicht zur Bildgröße.", nameof(pixels));
+            if (pixels == null || pixels.Length != width * height * 4) throw new ArgumentException("The image data does not match the image size.", nameof(pixels));
             int w = width / Cell, h = height / Cell;
             if (w < 8 || h < 8) return (byte[])pixels.Clone();
 
@@ -48,7 +48,7 @@ namespace PCBMiniFactory.Machine
             return Math.Clamp(gain * Math.Exp(-s), 0.4, 4);
         }
 
-        /// <summary>Alle x^i·y^j mit 1 ≤ i + j ≤ 4.</summary>
+        /// <summary>All x^i·y^j with 1 ≤ i + j ≤ 4.</summary>
         private static void Basis(double x, double y, double[] b)
         {
             int n = 0;
@@ -79,8 +79,8 @@ namespace PCBMiniFactory.Machine
         }
 
         /// <summary>
-        /// Lichtverlauf als Polynom vierten Grades im Logarithmus. Angepasst wird er nur an sanfte Helligkeitsänderungen;
-        /// Kanten von Material und Teilen fallen dadurch von selbst heraus.
+        /// Light falloff as a fourth-degree polynomial in the logarithm. It is only fitted to gentle changes in brightness;
+        /// edges of material and parts drop out by themselves.
         /// </summary>
         private static double[] FitLight(double[][] cells, int channel, int w, int h)
         {
@@ -122,14 +122,14 @@ namespace PCBMiniFactory.Machine
                         m[i, Terms] += f * b;
                     }
                 }
-                // Hält das Ergebnis im Zaum, wenn kaum helle Fläche da ist.
+                // Keeps the result in check when there is hardly any bright area.
                 for (int i = 0; i < Terms; i++) m[i, i] += 1e-3;
                 fit = Solve(m);
             }
             return fit;
         }
 
-        /// <summary>Gauß ohne Pivot; die Matrix ist symmetrisch und positiv.</summary>
+        /// <summary>Gaussian elimination without pivoting; the matrix is symmetric and positive.</summary>
         private static double[] Solve(double[,] m)
         {
             for (int col = 0; col < Terms; col++)
@@ -142,7 +142,7 @@ namespace PCBMiniFactory.Machine
             return Enumerable.Range(0, Terms).Select(i => m[i, Terms] / m[i, i]).ToArray();
         }
 
-        /// <summary>Verstärkung je Farbe. Ist genug Papier im Bild, wird es hellgrau und neutral, sonst zählt nur die Helligkeit.</summary>
+        /// <summary>Gain per colour. If there is enough paper in the image, it becomes light grey and neutral, otherwise only brightness counts.</summary>
         private static double[] Gain(double[][] cells, double[][] light, int w, int h)
         {
             const double paper = 225;
@@ -158,10 +158,10 @@ namespace PCBMiniFactory.Machine
             double bright = flat.Select(p => p.Average()).OrderBy(v => v).ElementAt((int)(flat.Length * 0.9));
             double all = 215 / Math.Max(bright, 1);
 
-            // Papier ist hell und unter diesem Licht eher bläulich; Holz ist gelblich.
+            // Paper is bright and rather bluish under this light; wood is yellowish.
             var pale = flat.Where(p => p[0] >= p[2] * 0.98 && p.Max() - p.Min() < 0.3 * p.Max() && p.Average() * all > 120).OrderBy(p => p.Average()).ToList();
             if (pale.Count < flat.Length / 20) return new[] { all, all, all };
-            // Die häufigste Helligkeit: das engste Fenster mit einem Drittel der Zellen.
+            // The most frequent brightness: the narrowest window containing a third of the cells.
             int n = pale.Count / 3;
             int start = Enumerable.Range(0, pale.Count - n).OrderBy(i => pale[i + n].Average() / pale[i].Average()).First();
             var window = pale.GetRange(start, n + 1);
@@ -172,7 +172,7 @@ namespace PCBMiniFactory.Machine
         {
             var smooth = new float[3][];
             for (int c = 0; c < 3; c++) smooth[c] = new float[width * height];
-            // Glättet nur unter ähnlich hellen Nachbarn, Kanten bleiben stehen.
+            // Smooths only among similarly bright neighbours, edges stay.
             Parallel.For(0, height, y =>
             {
                 for (int x = 0; x < width; x++)
@@ -216,7 +216,7 @@ namespace PCBMiniFactory.Machine
             return result;
         }
 
-        /// <summary>Gaußscher Weichzeichner, am Rand mit dem letzten Bildpunkt fortgesetzt.</summary>
+        /// <summary>Gaussian blur, continued at the edge with the last pixel.</summary>
         private static float[] Blur(float[] image, int width, int height, double sigma)
         {
             int r = (int)Math.Ceiling(3 * sigma);

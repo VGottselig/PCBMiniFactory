@@ -9,7 +9,7 @@ using System.Windows.Media;
 
 namespace PCBMiniFactoryGUI
 {
-    /// <summary>Ein Eintrag in der Schrittliste: entweder die Übersicht der Platine oder ein Bearbeitungsschritt.</summary>
+    /// <summary>An entry in the step list: either the overview of the board or a machining step.</summary>
     public sealed class StepItem : INotifyPropertyChanged
     {
         private string _summary = "";
@@ -29,35 +29,35 @@ namespace PCBMiniFactoryGUI
             Brush.Freeze();
         }
 
-        public static StepItem Overview() => new StepItem(null, "Platine und Lage", "", Icons.Board, Color.FromRgb(0x5B, 0x63, 0x70));
+        public static StepItem Overview() => new StepItem(null, "Board and placement", "", Icons.Board, Color.FromRgb(0x5B, 0x63, 0x70));
 
         public static StepItem For(ProcessStep step)
         {
             string name = step.Kind switch
             {
-                StepKind.Copper => "Kupfer",
-                StepKind.PasteStencil => "Lötpastenschablone",
+                StepKind.Copper => "Copper",
+                StepKind.PasteStencil => "Solder paste stencil",
                 _ => step.Title,
             };
             string group = step.Kind switch
             {
-                StepKind.TableHoles or StepKind.BlankHoles => "VORBEREITUNG",
-                StepKind.Copper => "BELICHTEN UND ÄTZEN",
-                StepKind.SolderMask or StepKind.Silk => "OBERFLÄCHE",
-                _ => "ABSCHLUSS",
+                StepKind.TableHoles or StepKind.BlankHoles => "PREPARATION",
+                StepKind.Copper => "EXPOSE AND ETCH",
+                StepKind.SolderMask or StepKind.Silk => "SURFACE",
+                _ => "FINISHING",
             };
             return new StepItem(step, name + (step.SideText.Length > 0 ? " " + step.SideText : ""), group, Icons.For(step.Kind), ColorOf(step.Kind));
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        /// <summary>Null bei der Übersicht.</summary>
+        /// <summary>Null for the overview.</summary>
         public ProcessStep Step { get; }
 
         public bool IsOverview => Step == null;
         public string Title { get; }
 
-        /// <summary>Überschrift der Gruppe in der Liste, leer bei der Übersicht.</summary>
+        /// <summary>Heading of the group in the list, empty for the overview.</summary>
         public string Group { get; }
 
         public ImageSource Icon { get; }
@@ -74,15 +74,15 @@ namespace PCBMiniFactoryGUI
             if (Step == null) return "";
             Tool tool = Output?.Tool ?? Step.ToolFor(settings);
             if (tool == Tool.Laser) return "Laser";
-            return Step.Kind is StepKind.Outline or StepKind.SolderMask ? "Fräser" : "Bohrer";
+            return Step.Kind is StepKind.Outline or StepKind.SolderMask ? "Cutter" : "Drill bit";
         }
 
         public StepOutput Output { get; set; }
 
-        /// <summary>Bewegungen der simulierten Maschine, für die Wiedergabe.</summary>
+        /// <summary>Moves of the simulated machine, for playback.</summary>
         public System.Collections.Generic.IReadOnlyList<SimulatedMove> Moves { get; set; }
 
-        /// <summary>Laufzeit in Sekunden bis zum Ende der jeweiligen Bewegung.</summary>
+        /// <summary>Duration in seconds up to the end of the respective move.</summary>
         public double[] MoveTimes { get; set; }
         public GCodeFile GCode { get; set; }
 
@@ -106,7 +106,7 @@ namespace PCBMiniFactoryGUI
 
         public bool HasError => !string.IsNullOrEmpty(_error);
 
-        /// <summary>Der aktuelle G-Code wurde gespeichert. Wird bei jeder Neuberechnung zurückgesetzt.</summary>
+        /// <summary>The current G-code has been saved. Reset with every recalculation.</summary>
         public bool IsSaved
         {
             get => _isSaved;
@@ -125,7 +125,7 @@ namespace PCBMiniFactoryGUI
             _ => Colors.Gray,
         };
 
-        /// <summary>Das zu montierende Werkzeug mit Durchmesser, z. B. „Bohrer 0,8 mm“.</summary>
+        /// <summary>The tool to mount with its diameter, e.g. "Drill bit 0.8 mm".</summary>
         public string Bit(ProcessSettings settings)
         {
             double diameter = Step.Kind switch
@@ -134,38 +134,38 @@ namespace PCBMiniFactoryGUI
                 StepKind.TableHoles or StepKind.BlankHoles => Output.Holes.Select(h => h.Diameter).FirstOrDefault(),
                 _ => Output.LineWidth,
             };
-            return ToolText(settings) + " " + diameter.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " mm";
+            return ToolText(settings) + " " + diameter.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) + " mm";
         }
 
-        /// <summary>Was vor dem Start an der Maschine zu tun ist.</summary>
+        /// <summary>What to do at the machine before starting.</summary>
         public string Instructions(ProcessSettings settings)
         {
             if (Step == null)
-                return "Die Platine liegt mittig zwischen den Passstiften. Die Unterseite wird an der Stiftachse gespiegelt; "
-                    + "der Rohling wird zum Wenden links-rechts umgedreht und wieder auf dieselben Stifte gelegt.";
-            const string place = " und auf die Passstifte legen.";
+                return "The board is centred between the alignment pins. The bottom side is mirrored at the pin axis; "
+                    + "to flip it, turn the blank over left to right and put it back on the same pins.";
+            const string place = " and put it on the alignment pins.";
             return Step.Kind switch
             {
-                StepKind.TableHoles => "Nur einmal nötig. Bohrer im Durchmesser der Stifte montieren, Opferplatte festschrauben. "
-                    + "Danach die Stifte in die Löcher setzen; ab dann sitzen sie genau an den Koordinaten aus dem Maschinenprofil.",
-                StepKind.BlankHoles => "Bohrer montieren. Rohling an der Vorbohr-Stelle ausrichten und festklemmen, eine Opferplatte unterlegen. "
-                    + "Es kommt auf den Lochabstand an, nicht auf die genaue Mitte. Mehrere Rohlinge können auf Vorrat gebohrt werden.",
-                StepKind.Copper when Step.Side == BoardSide.Bottom => "Laser montieren. Platine links-rechts wenden" + place,
-                StepKind.Copper => "Laser montieren. Platine mit der Oberseite nach oben" + place,
+                StepKind.TableHoles => "Only needed once. Mount a drill bit with the diameter of the pins, screw down a sacrificial board. "
+                    + "Then put the pins into the holes; from then on they sit exactly at the coordinates from the machine profile.",
+                StepKind.BlankHoles => "Mount the drill bit. Align the blank at the pre-drilling position and clamp it, with a sacrificial board underneath. "
+                    + "The hole distance matters, not the exact centre. Several blanks can be drilled in advance.",
+                StepKind.Copper when Step.Side == BoardSide.Bottom => "Mount the laser. Flip the board left to right" + place,
+                StepKind.Copper => "Mount the laser. Place the board with the top side facing up" + place,
                 StepKind.SolderMask when settings.Mask.Mode == MaskMode.ScrapeOpenings =>
-                    "Lötstopplack vollflächig auftragen und mit der UV-Lampe aushärten. Gravier- oder Kratzfräser montieren und die Höhe einmessen (gespeicherte Dateien: auf die Unterlage; Start aus der App: auch auf die Oberfläche). Platine "
-                    + (Step.Side == BoardSide.Bottom ? "links-rechts gewendet" : "mit der Oberseite nach oben") + place,
+                    "Apply solder mask to the whole area and cure it with the UV lamp. Mount an engraving or scraping bit and set the height (saved files: on the bed; start from the app: also on the surface). Place the board "
+                    + (Step.Side == BoardSide.Bottom ? "flipped left to right" : "with the top side facing up") + place,
                 StepKind.PasteStencil =>
-                    "Laser montieren. Folie für die Schablone (z. B. Kapton) auf Rohlingsgröße zuschneiden, auf die Stifte legen und flach fixieren. "
-                    + "Danach die Schablone auf die Platine legen, die noch an den Stegen im Rohling auf den Stiften liegt"
-                    + (Step.Side == BoardSide.Bottom ? "; für die Unterseite den Rohling links-rechts wenden." : "."),
-                StepKind.SolderMask when Step.Side == BoardSide.Bottom => "Lötstopplack auf die Unterseite auftragen, Platine links-rechts wenden" + place,
-                StepKind.SolderMask => "Nach dem Ätzen: Lötstopplack auftragen. Platine mit der Oberseite nach oben" + place,
-                StepKind.Silk when Step.Side == BoardSide.Bottom => "Platine links-rechts wenden" + place,
-                StepKind.Silk => "Platine mit der Oberseite nach oben" + place,
-                StepKind.Drill => (Step.DrillDiameter > 0 ? "Bohrer " + Step.DrillDiameter.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " mm" : "Bohrer")
-                    + " montieren und nach jedem Wechsel die Höhe neu einmessen (gespeicherte Dateien: auf die Unterlage; Start aus der App: auch auf die Oberfläche). Platine mit der Oberseite nach oben" + place,
-                StepKind.Outline => "Fräser montieren und die Höhe neu einmessen, wie beim Bohren. Platine mit der Oberseite nach oben" + place + " Die Platine wird zuletzt ausgeschnitten.",
+                    "Mount the laser. Cut the foil for the stencil (e.g. Kapton) to the size of the blank, put it on the pins and fix it flat. "
+                    + "Then put the stencil on the board, which is still held by the tabs in the blank on the pins"
+                    + (Step.Side == BoardSide.Bottom ? "; for the bottom side flip the blank left to right." : "."),
+                StepKind.SolderMask when Step.Side == BoardSide.Bottom => "Apply solder mask to the bottom side, flip the board left to right" + place,
+                StepKind.SolderMask => "After etching: apply solder mask. Place the board with the top side facing up" + place,
+                StepKind.Silk when Step.Side == BoardSide.Bottom => "Flip the board left to right" + place,
+                StepKind.Silk => "Place the board with the top side facing up" + place,
+                StepKind.Drill => (Step.DrillDiameter > 0 ? "Mount the drill bit " + Step.DrillDiameter.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) + " mm" : "Drill bit")
+                    + " and set the height again after every change (saved files: on the bed; start from the app: also on the surface). Place the board with the top side facing up" + place,
+                StepKind.Outline => "Mount the cutter and set the height again, as for drilling. Place the board with the top side facing up" + place + " The board is cut out last.",
                 _ => "",
             };
         }

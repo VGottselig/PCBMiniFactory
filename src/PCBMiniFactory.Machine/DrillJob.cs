@@ -5,18 +5,18 @@ namespace PCBMiniFactory.Machine
 {
     public sealed record DrillSettings
     {
-        /// <summary>Werkstücknullpunkt in X und Y.</summary>
+        /// <summary>Work origin in X and Y.</summary>
         public Point2D Origin { get; init; }
 
-        /// <summary>Z-Höhe der Unterlage.</summary>
+        /// <summary>Z height of the bed.</summary>
         public double ZeroZ { get; init; }
 
         public double MaterialHeight { get; init; } = 1.6;
 
-        /// <summary>Abstand über dem Material für Leerfahrten.</summary>
+        /// <summary>Clearance above the material for travel moves.</summary>
         public double TravelHeight { get; init; } = 2.0;
 
-        /// <summary>Wie tief unter die Unterlage gebohrt wird.</summary>
+        /// <summary>How deep below the bed surface to drill.</summary>
         public double DrillDepth { get; init; } = 1.0;
 
         public int TravelFeed { get; init; } = 900;
@@ -24,7 +24,7 @@ namespace PCBMiniFactory.Machine
         public int PlungeFeed { get; init; } = 50;
     }
 
-    /// <summary>Bohrt Löcher an absoluten Werkstückpositionen.</summary>
+    /// <summary>Drills holes at absolute work positions.</summary>
     public static class DrillJob
     {
         public static void Run(IMachine machine, IEnumerable<Point2D> holes, DrillSettings settings)

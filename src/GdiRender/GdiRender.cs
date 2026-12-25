@@ -10,8 +10,8 @@ using PCBMiniFactory.Core;
 namespace GdiRender
 {
     /// <summary>
-    /// Zeigt Linienzüge und Bohrungen in Millimetern. Mausrad zoomt um den Mauszeiger, Ziehen verschiebt,
-    /// Doppelklick passt die Ansicht wieder ein.
+    /// Shows polylines and holes in millimetres. The mouse wheel zooms around the pointer, dragging pans,
+    /// a double click fits the view again.
     /// </summary>
     public partial class GdiRenderControl : UserControl
     {
@@ -26,7 +26,7 @@ namespace GdiRender
             public bool Toolpath;
         }
 
-        /// <summary>Eine Bewegung für die Wiedergabe: mit Werkzeug (Laser an, Spindel im Material) oder Leerfahrt.</summary>
+        /// <summary>One move for playback: with the tool working (laser on, spindle in the material) or a travel move.</summary>
         public readonly record struct PlaybackMove(Point2D From, Point2D To, bool Working);
 
         private IReadOnlyList<PlaybackMove> _playback;
@@ -34,7 +34,7 @@ namespace GdiRender
         private Color _playbackColor;
         private float _playbackWidth;
 
-        /// <summary>Bewegungen zum Abspielen. Solange die Position vor dem Ende liegt, werden die Bahnen blass gezeigt.</summary>
+        /// <summary>Moves for playback. While the position is before the end, the toolpaths are drawn faintly.</summary>
         public void SetPlayback(IReadOnlyList<PlaybackMove> moves, Color color, float widthMm)
         {
             _playback = moves;
@@ -44,7 +44,7 @@ namespace GdiRender
             Invalidate();
         }
 
-        /// <summary>Wie viele Bewegungen schon ausgeführt gezeigt werden.</summary>
+        /// <summary>How many moves are shown as already executed.</summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int PlaybackPosition
         {
@@ -60,12 +60,12 @@ namespace GdiRender
         private double _moveY;
 
         /// <summary>
-        /// Die Platine wurde gezogen und abgelegt; Wert ist die Verschiebung in mm. Die verschiebbaren Ebenen bleiben
-        /// verschoben gezeichnet, bis <see cref="ClearLayers"/> sie mit den neu berechneten Daten ersetzt.
+        /// The board was dragged and dropped; the value is the shift in mm. The movable layers stay
+        /// drawn shifted until <see cref="ClearLayers"/> replaces them with the recalculated data.
         /// </summary>
         public event EventHandler<Point2D> BoardMoved;
 
-        /// <summary>Bereich, an dem die Platine gegriffen werden kann. Leer: Ziehen verschiebt nur die Ansicht.</summary>
+        /// <summary>Area in which the board can be grabbed. Empty: dragging only pans the view.</summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Bounds2D MovableBounds
         {
@@ -73,7 +73,7 @@ namespace GdiRender
             set { _movableBounds = value; Invalidate(); }
         }
 
-        /// <summary>Maus beim Zeichnen: Position in mm, gedrückte Umschalttasten und wie viele mm ein Pixel ist.</summary>
+        /// <summary>Mouse while drawing: position in mm, pressed modifier keys and how many mm one pixel is.</summary>
         public sealed class EditMouseEventArgs : EventArgs
         {
             public EditMouseEventArgs(Point2D position, Keys modifiers, double millimetersPerPixel)
@@ -89,8 +89,8 @@ namespace GdiRender
         }
 
         /// <summary>
-        /// Zeichenmodus: Die linke Maustaste meldet <see cref="EditDown"/>, <see cref="EditDrag"/> und <see cref="EditUp"/>,
-        /// statt das Motiv zu verschieben. Ziehen mit der rechten oder mittleren Taste verschiebt die Ansicht.
+        /// Drawing mode: the left mouse button reports <see cref="EditDown"/>, <see cref="EditDrag"/> and <see cref="EditUp"/>
+        /// instead of moving the artwork. Dragging with the right or middle button pans the view.
         /// </summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool EditMode
@@ -101,19 +101,19 @@ namespace GdiRender
 
         public event EventHandler<EditMouseEventArgs> EditDown;
 
-        /// <summary>Linksklick ohne Ziehen, wenn weder gezeichnet noch das Motiv verschoben wird.</summary>
+        /// <summary>Left click without dragging, when neither drawing nor moving the artwork.</summary>
         public event EventHandler<EditMouseEventArgs> Clicked;
 
         public event EventHandler<EditMouseEventArgs> EditDrag;
         public event EventHandler<EditMouseEventArgs> EditUp;
 
-        /// <summary>Im Zeichenmodus: Die Maus bewegt sich ohne gedrückte Taste.</summary>
+        /// <summary>In drawing mode: the mouse moves without a pressed button.</summary>
         public event EventHandler<EditMouseEventArgs> EditHover;
 
         private static readonly Color LimitColor = Color.FromArgb(255, 150, 40);
         private Bounds2D? _limits;
 
-        /// <summary>Erlaubter Bereich in mm: Außerhalb wird abgedunkelt. null: keine Grenze. Bleibt bei <see cref="ClearLayers"/>.</summary>
+        /// <summary>Allowed area in mm: everything outside is darkened. null: no limit. Survives <see cref="ClearLayers"/>.</summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Bounds2D? Limits
         {
@@ -125,7 +125,7 @@ namespace GdiRender
         {
             if (_limits is not Bounds2D b) return;
             PointF a = ToScreen(new Point2D(b.MinX, b.MaxY)), c = ToScreen(new Point2D(b.MaxX, b.MinY));
-            // Stark vergrößert lägen die Ecken weit außerhalb dessen, was GDI+ zeichnen kann.
+            // At high zoom the corners would be far outside what GDI+ can draw.
             float x0 = Math.Clamp(a.X, -10, Width + 10), y0 = Math.Clamp(a.Y, -10, Height + 10);
             float x1 = Math.Clamp(c.X, -10, Width + 10), y1 = Math.Clamp(c.Y, -10, Height + 10);
             var inside = new RectangleF(x0, y0, x1 - x0, y1 - y0);
@@ -145,7 +145,7 @@ namespace GdiRender
         private IReadOnlyList<Polygon> _overlayAreas = Array.Empty<Polygon>();
         private Color _overlayColor;
 
-        /// <summary>Wird über allem gezeichnet, z. B. die Form beim Aufziehen oder die Auswahl. Bleibt bei <see cref="ClearLayers"/>.</summary>
+        /// <summary>Drawn on top of everything, e.g. the shape being drawn or the selection. Survives <see cref="ClearLayers"/>.</summary>
         public void SetOverlay(IReadOnlyList<Polyline> lines, IReadOnlyList<Polygon> areas, Color color)
         {
             _overlayLines = lines ?? Array.Empty<Polyline>();
@@ -157,7 +157,7 @@ namespace GdiRender
         private static readonly Color HeadColor = Color.FromArgb(255, 176, 32);
         private Point2D? _head;
 
-        /// <summary>Wo der Kopf der Maschine gerade steht, in mm. null: nicht bekannt. Bleibt bei <see cref="ClearLayers"/>.</summary>
+        /// <summary>Where the machine head currently is, in mm. null: unknown. Survives <see cref="ClearLayers"/>.</summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Point2D? HeadPosition
         {
@@ -167,8 +167,8 @@ namespace GdiRender
 
         private readonly List<(Bitmap Image, Bounds2D Bounds)> _backgrounds = new List<(Bitmap, Bounds2D)>();
 
-        /// <summary>Bild unter allem anderen, z. B. ein Foto des Betts. Bleibt bei <see cref="ClearLayers"/>; null nimmt es weg.</summary>
-        /// <param name="bounds">Wo das Bild liegt, in mm.</param>
+        /// <summary>Image below everything else, e.g. a photo of the bed. Survives <see cref="ClearLayers"/>; null removes it.</summary>
+        /// <param name="bounds">Where the image lies, in mm.</param>
         public void SetBackground(Bitmap image, Bounds2D bounds)
         {
             _backgrounds.Clear();
@@ -176,14 +176,14 @@ namespace GdiRender
             Invalidate();
         }
 
-        /// <summary>Legt ein weiteres Bild über die bisherigen Hintergründe, z. B. eine Nahaufnahme.</summary>
+        /// <summary>Puts another image on top of the existing backgrounds, e.g. a close-up.</summary>
         public void AddBackground(Bitmap image, Bounds2D bounds)
         {
             _backgrounds.Add((image, bounds));
             Invalidate();
         }
 
-        /// <summary>Zeichnet nur den sichtbaren Ausschnitt; das ganze Bild wäre stark vergrößert viel zu langsam.</summary>
+        /// <summary>Draws only the visible part; the whole image would be far too slow at high zoom.</summary>
         private void DrawBackground(Graphics g)
         {
             if (_backgrounds.Count == 0) return;
@@ -195,7 +195,7 @@ namespace GdiRender
 
         private double _backgroundBrightness = 1;
 
-        /// <summary>0 bis 1. Kleiner als 1 dunkelt die Hintergrundbilder ab, damit Bahnen auf hellem Material sichtbar bleiben.</summary>
+        /// <summary>0 to 1. Below 1 darkens the background images so that toolpaths stay visible on bright material.</summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public double BackgroundBrightness
         {
@@ -217,7 +217,7 @@ namespace GdiRender
             g.PixelOffsetMode = PixelOffsetMode.Default;
         }
 
-        /// <summary>Fadenkreuz am Kopf; außerhalb der Ansicht ein Punkt am Rand in seiner Richtung.</summary>
+        /// <summary>Crosshair at the head; outside the view, a dot at the edge in its direction.</summary>
         private void DrawHead(Graphics g)
         {
             if (_head is not Point2D head) return;
@@ -263,7 +263,7 @@ namespace GdiRender
 
         private readonly List<(string Text, Color Color)> _legend = new List<(string, Color)>();
 
-        /// <summary>Text, der angezeigt wird, solange nichts zu sehen ist.</summary>
+        /// <summary>Text shown while there is nothing to see.</summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string EmptyText { get; set; } = "";
 
@@ -277,24 +277,24 @@ namespace GdiRender
             Invalidate();
         }
 
-        /// <summary>Eintrag der Legende oben links.</summary>
+        /// <summary>Legend entry at the top left.</summary>
         public void AddLegend(string text, Color color)
         {
             _legend.Add((text, color));
             Invalidate();
         }
 
-        /// <summary>Fügt Linienzüge hinzu. Eine Breite in mm zeigt die Linie in echter Breite, 0 als feine Linie.</summary>
-        /// <param name="movable">Gehört zur Platine und wandert beim Ziehen mit.</param>
-        /// <param name="toolpath">Werkzeugbahnen: beim Abspielen blass.</param>
+        /// <summary>Adds polylines. A width in mm draws the line at its real width, 0 draws a thin line.</summary>
+        /// <param name="movable">Belongs to the board and moves along when dragging.</param>
+        /// <param name="toolpath">Toolpaths: faint during playback.</param>
         public void AddPolylines(IReadOnlyList<Polyline> polyLines, Color color, float widthMm = 0, bool movable = false, bool toolpath = false)
         {
             _layers.Add(new Layer { Lines = polyLines ?? Array.Empty<Polyline>(), Color = color, WidthMm = widthMm, Movable = movable, Toolpath = toolpath });
             Invalidate();
         }
 
-        /// <summary>Fügt gefüllte Flächen hinzu. Löcher entstehen dort, wo sich eine gerade Zahl von Polygonen überdeckt.</summary>
-        /// <param name="movable">Gehört zum Motiv und wandert beim Ziehen mit.</param>
+        /// <summary>Adds filled areas. Holes appear where an even number of polygons overlap.</summary>
+        /// <param name="movable">Belongs to the artwork and moves along when dragging.</param>
         public void AddAreas(IReadOnlyList<Polygon> polygons, Color color, bool movable = false)
         {
             _layers.Add(new Layer { Areas = polygons ?? Array.Empty<Polygon>(), Color = color, Movable = movable });
@@ -323,7 +323,7 @@ namespace GdiRender
             }
             if (!_editMode && e.Button == MouseButtons.Left && OverBoard(world))
             {
-                // Platine greifen; die bisherige Verschiebung bleibt der Ausgangspunkt.
+                // Grab the board; the existing shift remains the starting point.
                 _moveStart = new Point2D(world.X - _moveX, world.Y - _moveY);
                 Cursor = Cursors.SizeAll;
                 return;
@@ -356,7 +356,7 @@ namespace GdiRender
             Cursor = _editMode ? Cursors.Cross : Cursors.Default;
         }
 
-        /// <summary>Passt die Ansicht auf den Bereich ein und merkt ihn sich für den Doppelklick.</summary>
+        /// <summary>Fits the view to the area and remembers it for the double click.</summary>
         public void ZoomToFit(Bounds2D bounds)
         {
             _fitBounds = bounds;
@@ -400,7 +400,7 @@ namespace GdiRender
             }
             else if (_moveStart is Point2D grab)
             {
-                // Auf 0,1 mm gerastert, damit die Werte im Formular glatt bleiben.
+                // Snapped to 0.1 mm so that the values in the form stay round.
                 _moveX = Math.Round(_mouse.X - grab.X, 1);
                 _moveY = Math.Round(_mouse.Y - grab.Y, 1);
             }
@@ -495,7 +495,7 @@ namespace GdiRender
             using (var shadow = new Pen(Color.FromArgb(130, 0, 0, 0), 3.5f))
             using (var pen = new Pen(_overlayColor, 1.5f) { DashStyle = DashStyle.Dash })
             {
-                // Dunkler Saum, damit die Linien auch auf einem hellen Foto zu sehen sind.
+                // Dark fringe so that the lines are visible on a bright photo as well.
                 if (_backgrounds.Count > 0)
                     foreach (var line in _overlayLines)
                         if (line.Points.Count >= 2) g.DrawLines(shadow, line.Points.Select(ToScreen).ToArray());
@@ -506,7 +506,7 @@ namespace GdiRender
 
         private Point2D Moved(Point2D p) => new Point2D(p.X + _moveX, p.Y + _moveY);
 
-        /// <summary>Bisher gefahrene Bewegungen: mit Werkzeug in echter Breite, Leerfahrten gestrichelt, dazu die Werkzeugposition.</summary>
+        /// <summary>Moves so far: working moves at real width, travel moves dashed, plus the tool position.</summary>
         private void DrawPlayback(Graphics g)
         {
             float width = _playbackWidth > 0 ? Math.Max(1f, _playbackWidth * _scale) : 2f;
@@ -535,7 +535,7 @@ namespace GdiRender
             }
         }
 
-        /// <summary>Gestrichelter Rahmen um die Platine: Hier kann sie gegriffen werden.</summary>
+        /// <summary>Dashed frame around the board: it can be grabbed here.</summary>
         private void DrawGrabArea(Graphics g)
         {
             PointF a = ToScreen(Moved(new Point2D(_movableBounds.MinX, _movableBounds.MaxY)));
@@ -585,7 +585,7 @@ namespace GdiRender
             {
                 foreach (var hole in layer.Holes)
                 {
-                    // Ohne bekannten Durchmesser (Passlöcher) wird ein Kreis von 1,5 mm gezeigt.
+                    // Without a known diameter (alignment holes) a circle of 1.5 mm is shown.
                     double diameter = hole.Diameter > 0 ? hole.Diameter : 1.5;
                     float r = Math.Max(2f, (float)(diameter / 2 * _scale));
                     PointF c = ToScreen(layer.Movable ? Moved(hole.Center) : hole.Center);
@@ -602,7 +602,7 @@ namespace GdiRender
 
         private void DrawGrid(Graphics g)
         {
-            // Rasterweite passend zum Zoom: 1, 5, 10, 50 … mm, mindestens 25 Pixel.
+            // Grid spacing to match the zoom: 1, 5, 10, 50 … mm, at least 25 pixels.
             double step = 1;
             foreach (var candidate in new[] { 0.1, 0.5, 1, 5, 10, 50, 100, 500 })
             {
@@ -634,8 +634,8 @@ namespace GdiRender
 
         private void DrawCoordinates(Graphics g)
         {
-            var de = CultureInfo.GetCultureInfo("de-DE");
-            string text = "X " + _mouse.X.ToString("0.00", de) + "   Y " + _mouse.Y.ToString("0.00", de) + " mm";
+            var inv = CultureInfo.InvariantCulture;
+            string text = "X " + _mouse.X.ToString("0.00", inv) + "   Y " + _mouse.Y.ToString("0.00", inv) + " mm";
             using (var brush = new SolidBrush(Color.FromArgb(150, 155, 165)))
             {
                 SizeF size = g.MeasureString(text, Font);

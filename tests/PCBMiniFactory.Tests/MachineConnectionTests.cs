@@ -12,12 +12,12 @@ using Xunit;
 
 namespace PCBMiniFactory.Tests
 {
-    /// <summary>Prüft die Geräteverbindungen gegen nachgebildete Server, ohne Netzwerk und ohne Maschine.</summary>
+    /// <summary>Checks the device connections against simulated servers, without a network and without a machine.</summary>
     public class MachineConnectionTests
     {
         private const string Token = "test-token";
 
-        /// <summary>Bildet den Snapmaker nach: eine Sitzung, 401 ohne sie. Protokolliert „Pfad“ bzw. „code:G-Code“.</summary>
+        /// <summary>Simulates the Snapmaker: one session, 401 without it. Logs "path" or "code:G-code".</summary>
         private sealed class FakeSnapmaker : HttpMessageHandler
         {
             public readonly List<string> Log = new();
@@ -64,7 +64,7 @@ namespace PCBMiniFactory.Tests
                         return Reply(HttpStatusCode.OK, "{\"isReady\":" + Enclosure + ",\"isDoorEnabled\":false,\"led\":" + Led + ",\"fan\":" + Fan + "}");
                     case "request_capture_photo":
                         PhotoQuery = request.RequestUri.Query;
-                        // Wie das Gerät: Nach der Aufnahme ist die Sitzung weg.
+                        // Like the device: after taking a photo the session is gone.
                         Session = false;
                         return Reply(HttpStatusCode.OK, PhotoFails ? "{\"status\":false}" : "{\"status\":true}");
                     case "get_camera_image":
@@ -179,7 +179,7 @@ namespace PCBMiniFactory.Tests
         [Fact]
         public async Task Snapmaker_OtherTokenInAnswer_IsRejected()
         {
-            await using var connection = new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "neu" });
+            await using var connection = new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "new" });
 
             var ex = await Assert.ThrowsAsync<MachineConnectionException>(() => connection.ConnectAsync(Cancel));
 
@@ -264,7 +264,7 @@ namespace PCBMiniFactory.Tests
 
             Assert.Equal(3.05, await connection.MeasureThicknessAsync(new Point2D(100, 50), Cancel));
 
-            // Erst hoch, in Maschinenkoordinaten, danach wieder der Nullpunkt des Werkstücks.
+            // First up, in machine coordinates, then the work origin again.
             Assert.Equal(new[] { "code:G53", "code:G0 Z170 F3000", "code:M400", "request_Laser_Material_Thickness", "code:G54" }, server.Moves);
             Assert.Contains("&x=175.34&y=55&", server.ProbeQuery);
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MeasureThicknessAsync(new Point2D(260, 50), Cancel));
@@ -354,7 +354,7 @@ namespace PCBMiniFactory.Tests
             Assert.Empty(server.Moves);
             Assert.Equal(new Bounds2D(0, 0, 320, 350), view.Area);
 
-            // Auch am Rand, wo der Kopf nicht weiter kann.
+            // At the edge as well, where the head cannot go further.
             foreach (var point in new Point2D[] { new(200, 100), new(320, 350), new(0, 0) })
             {
                 var shown = Bounds2D.Of(view.Outline(point).Points);
@@ -488,7 +488,7 @@ namespace PCBMiniFactory.Tests
 
             monitor.Start(new SnapmakerConnection("snapmaker.test", Token, server));
             var waiting = await WaitFor(monitor, s => s.Phase == MonitorPhase.Waiting);
-            Assert.Contains("belegt", waiting.Message);
+            Assert.Contains("busy", waiting.Message);
             Assert.Null(monitor.Connection);
 
             server.Busy = false;
@@ -522,9 +522,9 @@ namespace PCBMiniFactory.Tests
         public async Task Monitor_WrongToken_GivesUp_AndCanStartAgain()
         {
             var monitor = FastMonitor();
-            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "neu" }));
+            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "new" }));
             var failed = await WaitFor(monitor, s => s.Phase == MonitorPhase.Failed);
-            Assert.Contains("Token", failed.Message);
+            Assert.Contains("token", failed.Message);
             Assert.False(monitor.IsActive);
             await monitor.StopAsync();
 

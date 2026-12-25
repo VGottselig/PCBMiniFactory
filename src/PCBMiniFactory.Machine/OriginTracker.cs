@@ -4,19 +4,19 @@ using System;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Merkt sich, wo der X/Y-Nullpunkt des Werkstücks auf dem Bett liegt. Direkt nach G53/G54 passen Position und
-    /// Nullpunkt im Status bis zu 3 s nicht zusammen; ein neuer Wert gilt deshalb erst, wenn er sich mehrmals wiederholt.
+    /// Remembers where the X/Y work origin lies on the bed. Right after G53/G54, position and origin in the
+    /// status can disagree for up to 3 s; a new value therefore only counts once it has been repeated several times.
     /// </summary>
     public sealed class OriginTracker
     {
-        /// <summary>So oft nacheinander muss derselbe Wert kommen, bei einer Abfrage je Sekunde also über gut 4 s.</summary>
+        /// <summary>The same value has to come this many times in a row; with one query per second that is a good 4 s.</summary>
         public const int Repeats = 5;
 
         private const double Tolerance = 0.02;
         private Point2D _candidate;
         private int _count;
 
-        /// <summary>Nullpunkt des Werkstücks in Maschinenkoordinaten; null, solange er nicht sicher bekannt ist.</summary>
+        /// <summary>Work origin in machine coordinates; null while it is not known for certain.</summary>
         public Point2D? Origin { get; private set; }
 
         public void Update(MachineStatus status)
@@ -33,7 +33,7 @@ namespace PCBMiniFactory.Machine
             if (_count >= Repeats) Origin = _candidate;
         }
 
-        /// <summary>Vergisst den Wert, z. B. nach einer Fahrt in Maschinenkoordinaten.</summary>
+        /// <summary>Forgets the value, e.g. after a move in machine coordinates.</summary>
         public void Reset()
         {
             Origin = null;

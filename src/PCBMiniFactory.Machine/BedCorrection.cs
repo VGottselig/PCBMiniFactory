@@ -7,25 +7,25 @@ using System.Text.Json;
 
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Ein gelasertes Kreuz: wo es liegt und wo die Kalibrierung des Geräts es im Foto sieht, beides in mm auf dem Bett.</summary>
+    /// <summary>A lasered cross: where it lies and where the calibration of the device sees it in the photo, both in mm on the bed.</summary>
     public readonly record struct CrossMatch(Point2D Bed, Point2D Seen);
 
     /// <summary>
-    /// Was der Kalibrierung im Gerät fehlt, aus einem gelaserten Gitter: Sie kennt nur vier Punkte in der Bettmitte und
-    /// keine Linsenverzeichnung. Die Abweichung wird als Polynom zweiten Grades über das Bett beschrieben; ein höheres
-    /// brachte im Test kaum etwas und wäre am Rand unsicherer.
+    /// What the calibration in the device lacks, derived from a lasered grid: it only knows four points in the middle of the bed
+    /// and no lens distortion. The deviation is described as a second-degree polynomial over the bed; a higher degree
+    /// gained next to nothing in the test and would be less certain at the edges.
     /// </summary>
     public sealed class BedCorrection
     {
         private const int Terms = 6;
 
-        /// <summary>So viele Kreuze werden mindestens gebraucht.</summary>
+        /// <summary>At least this many crosses are needed.</summary>
         public const int MinCrosses = 30;
 
-        /// <summary>Weicht ein Kreuz um mehr als so viele mm vom Verlauf der anderen ab, ist es falsch erkannt.</summary>
+        /// <summary>A cross that deviates by more than this many mm from the trend of the others was detected wrongly.</summary>
         private const double Outlier = 1.2;
 
-        /// <summary>Bildpunkte der Gerätekalibrierung, zu der die Korrektur gehört (x, y im Wechsel).</summary>
+        /// <summary>Image points of the device calibration the correction belongs to (x, y alternating).</summary>
         public double[] Reference { get; init; } = Array.Empty<double>();
 
         public double[] X { get; init; } = new double[Terms];
@@ -34,12 +34,12 @@ namespace PCBMiniFactory.Machine
 
         public int Crosses { get; init; }
 
-        /// <summary>Mittlerer Fehler in mm; jedes Kreuz wird dafür nur aus den übrigen vorhergesagt.</summary>
+        /// <summary>Mean error in mm; each cross is predicted from the others only.</summary>
         public double MeanError { get; init; }
 
         public DateTime Created { get; init; }
 
-        /// <summary>Um wie viele mm die Gerätekalibrierung einen Punkt des Betts verschoben sieht.</summary>
+        /// <summary>By how many mm the device calibration sees a point of the bed shifted.</summary>
         public Point2D At(Point2D bed)
         {
             double u = (bed.X - 160) / 160, v = (bed.Y - 175) / 160;
@@ -47,7 +47,7 @@ namespace PCBMiniFactory.Machine
             return new Point2D(Sum(X), Sum(Y));
         }
 
-        /// <summary>Gilt nur, solange das Gerät nicht neu kalibriert wurde.</summary>
+        /// <summary>Only valid until the device is calibrated again.</summary>
         public bool Fits(BedMapping mapping)
         {
             var now = Flatten(mapping);
@@ -56,7 +56,7 @@ namespace PCBMiniFactory.Machine
 
         private static double[] Flatten(BedMapping mapping) => mapping.Pixels.SelectMany(p => new[] { p.X, p.Y }).ToArray();
 
-        /// <exception cref="InvalidOperationException">Zu wenige Kreuze oder nur ein Teil des Betts.</exception>
+        /// <exception cref="InvalidOperationException">Too few crosses or only part of the bed.</exception>
         public static BedCorrection Fit(IReadOnlyList<CrossMatch> crosses, BedMapping mapping)
         {
             var good = crosses.ToList();
@@ -79,11 +79,11 @@ namespace PCBMiniFactory.Machine
         private static void Require(List<CrossMatch> c)
         {
             if (c.Count < MinCrosses)
-                throw new InvalidOperationException("Im Foto sind nur " + c.Count + " Kreuze sicher zu erkennen, gebraucht werden " + MinCrosses + ". Liegt das Papier flach und ist die Leistung hoch genug?");
-            // Zusammenhängend über den größten Teil des Gitters, sonst wäre der Rest nur geraten.
+                throw new InvalidOperationException("Only " + c.Count + " crosses can be recognised reliably in the photo; required: " + MinCrosses + ". Is the paper lying flat and is the power high enough?");
+            // Connected over most of the grid, otherwise the rest would be guesswork.
             var b = Bounds2D.Of(c.Select(m => m.Bed));
             if (b.Width < 4 * CrossGrid.Spacing || b.Height < 4 * CrossGrid.Spacing)
-                throw new InvalidOperationException("Die erkannten Kreuze decken nur einen kleinen Teil des Betts ab.");
+                throw new InvalidOperationException("The recognised crosses cover only a small part of the bed.");
         }
 
         private static double Error(BedCorrection fit, CrossMatch c)
@@ -92,7 +92,7 @@ namespace PCBMiniFactory.Machine
             return Math.Sqrt(Math.Pow(c.Seen.X - c.Bed.X - d.X, 2) + Math.Pow(c.Seen.Y - c.Bed.Y - d.Y, 2));
         }
 
-        /// <summary>Kleinste Quadrate über die Normalgleichungen.</summary>
+        /// <summary>Least squares via the normal equations.</summary>
         private static BedCorrection Solve(List<CrossMatch> crosses)
         {
             var m = new double[Terms, Terms + 2];
@@ -111,7 +111,7 @@ namespace PCBMiniFactory.Machine
             {
                 int pivot = col;
                 for (int r = col + 1; r < Terms; r++) if (Math.Abs(m[r, col]) > Math.Abs(m[pivot, col])) pivot = r;
-                if (!(Math.Abs(m[pivot, col]) > 1e-9)) throw new InvalidOperationException("Die Kreuze liegen ungünstig für eine Korrektur.");
+                if (!(Math.Abs(m[pivot, col]) > 1e-9)) throw new InvalidOperationException("The crosses are placed unfavourably for a correction.");
                 for (int k = 0; k < Terms + 2; k++) (m[col, k], m[pivot, k]) = (m[pivot, k], m[col, k]);
                 for (int r = 0; r < Terms; r++)
                 {
@@ -127,9 +127,9 @@ namespace PCBMiniFactory.Machine
             };
         }
 
-        // ---- Datei
+        // ---- File
 
-        public static string DefaultPath => Path.Combine(MachineLibrary.DefaultRoot, "kamera-korrektur.json");
+        public static string DefaultPath => MachineLibrary.DataFile("camera-correction.json", "kamera-korrektur.json");
 
         public void Save(string path)
         {
@@ -137,7 +137,7 @@ namespace PCBMiniFactory.Machine
             File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
 
-        /// <summary>null, wenn es keine brauchbare gibt; dann gilt nur die Kalibrierung im Gerät.</summary>
+        /// <summary>null if there is no usable one; then only the calibration in the device applies.</summary>
         public static BedCorrection LoadOrNull(string path)
         {
             try

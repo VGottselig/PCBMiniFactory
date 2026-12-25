@@ -6,17 +6,17 @@ using System.Linq;
 namespace PCBMiniFactory.Toolpath
 {
     /// <summary>
-    /// Mittellinie einer Fläche als offene Linienzüge: Die Fläche wird fein gerastert, zum Skelett verdünnt
-    /// (Zhang-Suen) und das Skelett als zusammenhängende Linienzüge verfolgt.
+    /// Centre line of an area as open polylines: the area is rasterised finely, thinned to its skeleton
+    /// (Zhang-Suen) and the skeleton is traced as connected polylines.
     /// </summary>
     internal static class MedialAxis
     {
-        /// <summary>Höchstens so viele Rasterzellen; größere Flächen werden gröber gerastert.</summary>
+        /// <summary>At most this many raster cells; larger areas are rasterised more coarsely.</summary>
         private const long MaxCells = 6_000_000;
 
-        /// <param name="region">Fläche in Clipper-Einheiten, Löcher mit umgekehrter Umlaufrichtung.</param>
-        /// <param name="pixel">Rasterweite in Clipper-Einheiten.</param>
-        /// <param name="spurLength">Seitenäste bis zu dieser Länge (Clipper-Einheiten) werden weggelassen.</param>
+        /// <param name="region">Area in Clipper units, holes with reversed winding direction.</param>
+        /// <param name="pixel">Raster size in Clipper units.</param>
+        /// <param name="spurLength">Side branches up to this length (Clipper units) are omitted.</param>
         public static Paths64 Compute(Paths64 region, double pixel, double spurLength)
         {
             var result = new Paths64();
@@ -25,7 +25,7 @@ namespace PCBMiniFactory.Toolpath
             long minX = points.Min(p => p.X), maxX = points.Max(p => p.X);
             long minY = points.Min(p => p.Y), maxY = points.Max(p => p.Y);
             while ((double)(maxX - minX) / pixel * ((maxY - minY) / pixel) > MaxCells) pixel *= 1.5;
-            // Ein Rand von zwei Zellen, damit die Verdünnung nie an den Rand stößt.
+            // A border of two cells so that thinning never touches the edge.
             int nx = (int)Math.Ceiling((maxX - minX) / pixel) + 4;
             int ny = (int)Math.Ceiling((maxY - minY) / pixel) + 4;
             double ox = minX - 2 * pixel, oy = minY - 2 * pixel;
@@ -33,11 +33,11 @@ namespace PCBMiniFactory.Toolpath
             var grid = Rasterize(region, nx, ny, ox, oy, pixel);
             if (!grid.Any(b => b)) return CenterOfPoints(region);
             Thin(grid, nx, ny);
-            // Kurze Seitenäste, die die Verdünnung an Ecken stehen lässt, vor dem Verfolgen abschneiden:
-            // Ihr Bereich liegt in Reichweite des Hauptstrangs, und ohne sie bleibt eine durchgehende Linie.
+            // Cut off short side branches that thinning leaves at corners before tracing:
+            // their area is within reach of the main strand, and without them one continuous line remains.
             PruneSpurs(grid, nx, (int)Math.Ceiling(spurLength / pixel));
             var lines = Trace(grid, nx, ny);
-            // Übrig gebliebene kurze Anhängsel, die an einem längeren Strang hängen, liegen in dessen Reichweite.
+            // Remaining short appendages attached to a longer strand are within its reach.
             int spur = (int)Math.Ceiling(spurLength / pixel) + 1;
             var owner = new Dictionary<int, int>();
             for (int l = 0; l < lines.Count; l++)
@@ -58,7 +58,7 @@ namespace PCBMiniFactory.Toolpath
 
         private static int[] offsetsAround(int nx) => new[] { 0, -nx, -nx + 1, 1, nx + 1, nx, nx - 1, -1, -nx - 1 };
 
-        /// <summary>Zu klein für das Raster: ein kurzer Strich in der Mitte.</summary>
+        /// <summary>Too small for the raster: a short stroke in the middle.</summary>
         private static Paths64 CenterOfPoints(Paths64 region)
         {
             var pts = region.SelectMany(p => p).ToList();
@@ -66,7 +66,7 @@ namespace PCBMiniFactory.Toolpath
             return new Paths64 { new Path64 { c, new Point64(c.X + 1, c.Y) } };
         }
 
-        /// <summary>Gerade/ungerade-Füllung je Zeile durch die Zellmitten.</summary>
+        /// <summary>Even/odd fill for each row through the cell centres.</summary>
         private static bool[] Rasterize(Paths64 region, int nx, int ny, double ox, double oy, double pixel)
         {
             var grid = new bool[nx * ny];
@@ -95,7 +95,7 @@ namespace PCBMiniFactory.Toolpath
             return grid;
         }
 
-        /// <summary>Zhang-Suen-Verdünnung bis auf eine Zelle Breite.</summary>
+        /// <summary>Zhang-Suen thinning down to a width of one cell.</summary>
         private static void Thin(bool[] g, int nx, int ny)
         {
             var remove = new List<int>();
@@ -112,7 +112,7 @@ namespace PCBMiniFactory.Toolpath
                         {
                             int i = y * nx + x;
                             if (!g[i]) continue;
-                            // Nachbarn im Uhrzeigersinn ab Norden: P2 … P9.
+                            // Neighbours clockwise from north: P2 … P9.
                             bool p2 = g[i - nx], p3 = g[i - nx + 1], p4 = g[i + 1], p5 = g[i + nx + 1];
                             bool p6 = g[i + nx], p7 = g[i + nx - 1], p8 = g[i - 1], p9 = g[i - nx - 1];
                             int b = (p2 ? 1 : 0) + (p3 ? 1 : 0) + (p4 ? 1 : 0) + (p5 ? 1 : 0) + (p6 ? 1 : 0) + (p7 ? 1 : 0) + (p8 ? 1 : 0) + (p9 ? 1 : 0);
@@ -131,8 +131,8 @@ namespace PCBMiniFactory.Toolpath
         }
 
         /// <summary>
-        /// Anzahl der Äste an einer Zelle: gerade Nachbarn, dazu diagonale, die nicht schon über einen geraden Nachbarn
-        /// anschließen. So zählen Treppenstufen einer schrägen Linie nicht als Verzweigung. 1 ist ein Ende, ab 3 eine Verzweigung.
+        /// Number of branches at a cell: straight neighbours plus diagonal ones that are not already connected via a straight
+        /// neighbour. This way the steps of a slanted line do not count as a junction. 1 is an end, 3 or more a junction.
         /// </summary>
         private static int Branches(bool[] g, int i, int[] ring)
         {
@@ -144,7 +144,7 @@ namespace PCBMiniFactory.Toolpath
             return count;
         }
 
-        /// <summary>Entfernt Äste, die an einem Ende beginnen und nach höchstens <paramref name="maxLength"/> Zellen eine Verzweigung erreichen.</summary>
+        /// <summary>Removes branches that start at an end and reach a junction after at most <paramref name="maxLength"/> cells.</summary>
         private static void PruneSpurs(bool[] g, int nx, int maxLength)
         {
             int[] ring = { -nx, -nx + 1, 1, nx + 1, nx, nx - 1, -1, -nx - 1 };
@@ -161,7 +161,7 @@ namespace PCBMiniFactory.Toolpath
                     if (Branches(g, current, ring) >= 3) { reachedJunction = true; break; }
                     path.Add(current);
                     int next = -1;
-                    // Gerade Nachbarn vor diagonalen, nie zurück.
+                    // Straight neighbours before diagonal ones, never back.
                     foreach (int k in new[] { 0, 2, 4, 6, 1, 3, 5, 7 })
                     {
                         int n = current + ring[k];
@@ -171,15 +171,15 @@ namespace PCBMiniFactory.Toolpath
                     previous = current;
                     current = next;
                 }
-                // Nur echte Seitenäste kürzen; ein kurzes, freistehendes Stück bleibt.
+                // Shorten only real side branches; a short free-standing piece stays.
                 if (reachedJunction)
                     foreach (int i in path) g[i] = false;
             }
         }
 
         /// <summary>
-        /// Verfolgt das Skelett als möglichst lange Linienzüge: beginnend an Enden, Schritt für Schritt zum nächsten
-        /// noch nicht besuchten Nachbarn, geradeaus bevorzugt. Abzweige werden eigene Linienzüge, die am Abzweig anschließen.
+        /// Traces the skeleton as polylines that are as long as possible: starting at ends, step by step to the next
+        /// unvisited neighbour, straight ahead preferred. Branches become polylines of their own that connect at the junction.
         /// </summary>
         private static List<List<int>> Trace(bool[] g, int nx, int ny)
         {
@@ -188,14 +188,14 @@ namespace PCBMiniFactory.Toolpath
             var lines = new List<List<int>>();
             int Unvisited(int i) => offsets.Count(o => g[i + o] && !visited[i + o]);
 
-            // Kandidaten für Startpunkte: anfangs alle Enden, später die Nachbarn verfolgter Punkte (Abzweige).
-            // Nicht bei jedem Linienzug alle Punkte neu durchsuchen, das wäre bei großen Flächen quadratisch.
+            // Candidates for starting points: initially all ends, later the neighbours of traced points (branches).
+            // Do not search all points again for every polyline; that would be quadratic for large areas.
             var candidates = new Stack<int>();
             for (int i = 0; i < g.Length; i++) if (g[i] && Unvisited(i) <= 1) candidates.Push(i);
             int scan = 0;
             while (true)
             {
-                // Start: ein Ende, sonst irgendein übriger Punkt (geschlossene Schleife).
+                // Start: an end, otherwise any remaining point (closed loop).
                 int start = -1;
                 while (candidates.Count > 0)
                 {
@@ -210,7 +210,7 @@ namespace PCBMiniFactory.Toolpath
                 }
 
                 var line = new List<int>();
-                // Schließt der Zweig an einen schon verfolgten Punkt an, beginnt er dort.
+                // If the branch connects to a point already traced, it starts there.
                 int anchor = offsets.Select(o => start + o).FirstOrDefault(n => g[n] && visited[n], -1);
                 if (anchor >= 0) line.Add(anchor);
                 int current = start, direction = -1;
@@ -225,13 +225,13 @@ namespace PCBMiniFactory.Toolpath
                     {
                         int n = current + offsets[k];
                         if (!g[n] || visited[n]) continue;
-                        // Geradeaus vor schräg vor Abbiegen; gerade Nachbarn vor diagonalen.
+                        // Straight before slanted before turning; straight neighbours before diagonal ones.
                         int score = (direction < 0 ? 0 : 8 - Math.Min((k - direction + 8) % 8, (direction - k + 8) % 8) * 2) + (k % 2 == 0 ? 1 : 0);
                         if (score > bestScore) { bestScore = score; next = k; }
                     }
                     if (next < 0)
                     {
-                        // Am Ende an einen schon verfolgten Nachbarn anschließen, damit keine Lücke bleibt.
+                        // At the end connect to a neighbour already traced so that no gap remains.
                         int previous = line.Count >= 2 ? line[^2] : -1;
                         int join = offsets.Select(o => current + o).FirstOrDefault(n => g[n] && visited[n] && n != previous && n != line[0], -1);
                         if (join >= 0) line.Add(join);
@@ -245,7 +245,7 @@ namespace PCBMiniFactory.Toolpath
             return lines;
         }
 
-        /// <summary>Douglas-Peucker: entfernt Punkte, die weniger als <paramref name="tolerance"/> von der Sehne abweichen.</summary>
+        /// <summary>Douglas-Peucker: removes points that deviate less than <paramref name="tolerance"/> from the chord.</summary>
         private static Path64 Simplify(Path64 points, double tolerance)
         {
             if (points.Count < 3) return points;

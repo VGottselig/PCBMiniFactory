@@ -1,32 +1,36 @@
-# PCBMiniFactory: Hinweise für Claude
+# PCBMiniFactory: notes for Claude
 
-Zuerst lesen: `docs/UEBERGABE.md` (Stand, nächste Schritte), `TODO.md` (offene Arbeiten), `docs/Snapmaker-A350T.md` (alles zum Drucker).
+Read first: `docs/Development.md` (structure, state, releases), `TODO.md` (open work), `docs/Snapmaker-A350T.md` (the printer).
+If present, `docs/local/` holds private notes (printer address and token, photos, older German documents). It is not in the repository:
+never commit or quote anything from it.
 
-## Zusammenarbeit
+## Working together
 
-- Mit dem Nutzer Deutsch sprechen. Er arbeitet oft aus der Ferne; Dateien und Bilder schicken statt lokal öffnen.
-- Direkt auf `master` arbeiten, Branches nur auf ausdrückliche Anweisung. Committen und pushen nur, wenn er es sagt.
-- Die laufende App darf ohne Nachfrage geschlossen, neu gebaut und wieder gestartet werden. Erst normal schließen (`CloseMainWindow`), damit der Drucker freigegeben wird.
-- Eingaben des Nutzers müssen erhalten bleiben. Beim Umbau von Profilen und Einstellungen darf kein Wert verloren gehen.
-- Downloads vorher erfragen.
+- Speak German with the maintainer. Everything in the repository (interface, code, comments, docs, commits) is English.
+- The maintainer often works remotely; send files and pictures instead of opening them locally.
+- Work directly on `master`, branches only on explicit instruction. Commit and push only when told to.
+- The running app may be closed, rebuilt and restarted without asking. Close it normally first (`CloseMainWindow`), so that the printer is released.
+- What the user entered must be kept. No value may be lost when profiles or settings change.
+- Ask before downloading anything.
 
-## Technik
+## Technology
 
-- C# / .NET 10, WPF. Bauen: `dotnet build PCBMiniFactory.sln`. Testen: `dotnet test --solution PCBMiniFactory.sln`.
-- Hardware nur hinter den Schnittstellen in `src/PCBMiniFactory.Machine/MachineConnection.cs` ansprechen.
-- Die Vorschau (`GdiRenderControl`) ist WinForms und liegt immer über WPF. Hinweise darin zeichnet sie selbst.
-- Doppelseitige Platinen werden über Passstifte gewendet, nicht über Kamera oder Anschlag.
-- GerberTools bleibt die Gerber-Bibliothek (Submodule, eigener öffentlicher Fork unter VGottselig). Änderungen dort committen und pushen, bevor der Verweis hier committet wird.
+- C# / .NET 10, WPF. Build: `dotnet build PCBMiniFactory.sln`. Test: `dotnet test --solution PCBMiniFactory.sln`.
+- Address hardware only through the interfaces in `src/PCBMiniFactory.Machine/MachineConnection.cs`.
+- The preview (`GdiRenderControl`) is WinForms and always lies above WPF. It draws its own hints.
+- Double-sided boards are flipped using alignment pins, not a camera or a stop.
+- GerberTools stays the Gerber library (submodule, own public fork under VGottselig). Commit and push changes there before
+  committing the reference here.
 
-## Drucker (Snapmaker A350T)
+## Printer (Snapmaker A350T)
 
-- Lesen ist ohne Nachfrage erlaubt. Alles, was die Maschine bewegt, heizt oder den Laser einschaltet, vorher mit dem Nutzer klären.
-- Immer mit dem festen Token verbinden (steht in `docs/Snapmaker-A350T.md`), nie ohne. Bei 403 „busy“ warten und den Token behalten. Danach trennen.
-- Nie `M1999` (Neustart), `M502` oder `M500` (Werkseinstellungen) senden.
-- Nach `G28` immer `G53` vor `G54`. „Go to Work Origin“ oder `G0 Z0` direkt nach Home fährt 28 mm unter das Gitter.
+- Reading is allowed without asking. Clear everything that moves the machine, heats or switches the laser on with the user first.
+- Always connect with the fixed token, never without. On 403 “busy” wait and keep the token. Disconnect afterwards.
+- Never send `M1999` (restart), `M502` or `M500` (factory settings).
+- After `G28` always `G53` before `G54`. “Go to Work Origin” or `G0 Z0` right after homing drives 28 mm below the grid.
 
-## Falle: Einstellungen unter %APPDATA%
+## Trap: settings under %APPDATA%
 
-Startet Claude die App aus der Claude-Desktop-App heraus, kann Windows `%APPDATA%\PCBMiniFactory` auf eine eigene Kopie unter
-`%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming` umleiten. Dann fehlen die Einstellungen des Nutzers.
-Deshalb die App über das Terminal-Panel starten und dort auch die Profile prüfen.
+If Claude starts the app from the Claude desktop app, Windows may redirect `%APPDATA%\PCBMiniFactory` to a separate copy under
+`%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming`. The user's settings are then missing.
+So start the app through the terminal panel, and check the profiles there as well.

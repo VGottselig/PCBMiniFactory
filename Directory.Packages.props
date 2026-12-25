@@ -4,10 +4,11 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Kommt ueber GerberLibrary.Core in Version 3.1.12 mit bekannten Sicherheitsluecken; behoben ab 3.2.0.
-         In Core selbst geht 3.2 nicht: Ab dort verlangt der Release-Build des direkten Nutzers einen Lizenzschluessel. -->
+    <!-- Pulled in by GerberLibrary.Core as 3.1.12, which has known vulnerabilities; fixed from 3.2.0 on.
+         Core itself cannot use 3.2: from there on, a release build of the direct consumer requires a licence key. -->
     <PackageVersion Include="SixLabors.ImageSharp" Version="3.2.1" />
     <PackageVersion Include="Clipper2" Version="1.4.0" />
+    <PackageVersion Include="Triangle" Version="0.0.6-beta3" />
     <PackageVersion Include="Svg" Version="3.4.8" />
     <PackageVersion Include="System.Drawing.Common" Version="10.0.14" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

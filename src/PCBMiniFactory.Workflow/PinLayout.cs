@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace PCBMiniFactory.Workflow
 {
-    /// <summary>Rohling: Breite quer zur Stiftachse, Länge entlang der Achse, in mm.</summary>
+    /// <summary>Blank: width across the pin axis, length along the axis, in mm.</summary>
     public sealed record Blank(double Width, double Length)
     {
         public string Name => Width.ToString("0.#", CultureInfo.InvariantCulture) + " × " + Length.ToString("0.#", CultureInfo.InvariantCulture);
@@ -17,22 +17,22 @@ namespace PCBMiniFactory.Workflow
     }
 
     /// <summary>
-    /// Fest montierte Passstifte auf einer Achse parallel zu Y, symmetrisch um eine Mitte, und die Rohlinge dazu.
+    /// Fixed alignment pins on an axis parallel to Y, symmetrical around a centre, and the blanks for them.
     /// </summary>
     public sealed partial class PinLayout
     {
-        /// <summary>Mindestabstand eines Lochs zur Kante des Rohlings, gemessen von der Lochkante.</summary>
+        /// <summary>Minimum distance of a hole from the edge of the blank, measured from the edge of the hole.</summary>
         public const double HoleEdgeDistance = 2.0;
 
-        /// <summary>Abstand der Platine zu einem Stift und zum Rand des Rohlings.</summary>
+        /// <summary>Distance of the board from a pin and from the edge of the blank.</summary>
         public const double Clearance = 1.0;
 
         public PinLayout(Point2D center, IReadOnlyList<double> spacings, double diameter, IReadOnlyList<Blank> blanks)
         {
-            if (diameter <= 0) throw new ArgumentOutOfRangeException(nameof(diameter), "Der Stiftdurchmesser muss größer als 0 sein.");
+            if (diameter <= 0) throw new ArgumentOutOfRangeException(nameof(diameter), "The pin diameter must be greater than 0.");
             Center = center;
             Diameter = diameter;
-            // Jedes Paar liefert zwei Stifte bei ±Abstand/2 auf der Achse.
+            // Each pair yields two pins at ±distance/2 on the axis.
             Offsets = spacings.Where(s => s > 0).Distinct().SelectMany(s => new[] { -s / 2, s / 2 }).OrderBy(o => o).ToList();
             Blanks = blanks;
         }
@@ -40,7 +40,7 @@ namespace PCBMiniFactory.Workflow
         public Point2D Center { get; }
         public double Diameter { get; }
 
-        /// <summary>Lage der Stifte entlang der Achse, relativ zur Mitte.</summary>
+        /// <summary>Position of the pins along the axis, relative to the centre.</summary>
         public IReadOnlyList<double> Offsets { get; }
 
         public IReadOnlyList<Blank> Blanks { get; }
@@ -49,18 +49,18 @@ namespace PCBMiniFactory.Workflow
 
         public static PinLayout From(MachineProfile profile)
         {
-            var spacings = ParseNumbers(profile.PinSpacings, "Stiftabstände");
+            var spacings = ParseNumbers(profile.PinSpacings, "Pin distances");
             var blanks = ParseBlanks(profile.BlankSizes);
             return new PinLayout(profile.PinCenter, spacings, profile.PinDiameter, blanks);
         }
 
         public Blank Find(string name) => Blanks.FirstOrDefault(b => b.Name == name);
 
-        /// <summary>Stifte, die unter dem Rohling liegen, wenn er mittig auf den Stiften liegt. Für sie braucht er Löcher.</summary>
+        /// <summary>Pins that lie below the blank when it is centred on the pins. It needs holes for them.</summary>
         public IReadOnlyList<double> OffsetsUnder(Blank blank) =>
             Offsets.Where(o => Math.Abs(o) + Diameter / 2 + HoleEdgeDistance <= blank.Length / 2).ToList();
 
-        /// <summary>Größte Platine, die mittig auf den Rohling passt, ohne einen Stift zu überdecken.</summary>
+        /// <summary>Largest board that fits centred on the blank without covering a pin.</summary>
         public (double Width, double Length) UsableSize(Blank blank)
         {
             var under = OffsetsUnder(blank);
@@ -71,44 +71,44 @@ namespace PCBMiniFactory.Workflow
             return (Math.Max(0, width), Math.Max(0, length));
         }
 
-        /// <summary>Warum eine Platine dieser Größe nicht auf den Rohling passt, oder null.</summary>
+        /// <summary>Why a board of this size does not fit on the blank, or null.</summary>
         public string FitProblem(Blank blank, double boardWidth, double boardLength)
         {
-            if (blank == null) return "Kein Rohling gewählt.";
-            if (OffsetsUnder(blank).Count < 2) return "Der Rohling " + blank + " reicht über keine zwei Passstifte.";
+            if (blank == null) return "No blank selected.";
+            if (OffsetsUnder(blank).Count < 2) return "The blank " + blank + " does not reach across two alignment pins.";
             var (w, l) = UsableSize(blank);
-            var de = CultureInfo.GetCultureInfo("de-DE");
+            var inv = CultureInfo.InvariantCulture;
             if (boardWidth > w + 1e-9 || boardLength > l + 1e-9)
-                return "Die Platine (" + boardWidth.ToString("0.0", de) + " × " + boardLength.ToString("0.0", de) + " mm) passt nicht auf "
-                    + blank + "; nutzbar sind " + w.ToString("0.0", de) + " × " + l.ToString("0.0", de) + " mm.";
+                return "The board (" + boardWidth.ToString("0.0", inv) + " × " + boardLength.ToString("0.0", inv) + " mm) does not fit on "
+                    + blank + "; usable are " + w.ToString("0.0", inv) + " × " + l.ToString("0.0", inv) + " mm.";
             return null;
         }
 
         /// <summary>
-        /// Warum eine Platine an dieser Stelle nicht auf den Rohling passt, oder null. <paramref name="area"/> ist das Rechteck
-        /// der Platine samt Rand, relativ zur Mitte der Stifte. Neben der Stiftachse darf sie auch länger sein als zwischen den Stiften.
+        /// Why a board at this position does not fit on the blank, or null. <paramref name="area"/> is the rectangle
+        /// of the board including the margin, relative to the centre of the pins. Beside the pin axis it may also be longer than between the pins.
         /// </summary>
         public string FitProblem(Blank blank, Bounds2D area)
         {
-            if (blank == null) return "Kein Rohling gewählt.";
+            if (blank == null) return "No blank selected.";
             var under = OffsetsUnder(blank);
-            if (under.Count < 2) return "Der Rohling " + blank + " reicht über keine zwei Passstifte.";
+            if (under.Count < 2) return "The blank " + blank + " does not reach across two alignment pins.";
             double halfW = blank.Width / 2 - Clearance, halfL = blank.Length / 2 - Clearance;
             if (area.MinX < -halfW - 1e-9 || area.MaxX > halfW + 1e-9 || area.MinY < -halfL - 1e-9 || area.MaxY > halfL + 1e-9)
-                return "Die Platine ragt über den Rohling " + blank + " hinaus.";
+                return "The board extends beyond the blank " + blank + ".";
             double r = Diameter / 2 + Clearance;
             foreach (double o in under)
             {
-                // Abstand des Stifts (0, o) zum Rechteck.
+                // Distance of the pin (0, o) from the rectangle.
                 double dx = Math.Max(Math.Max(area.MinX, -area.MaxX), 0);
                 double dy = Math.Max(Math.Max(area.MinY - o, o - area.MaxY), 0);
                 if (dx * dx + dy * dy < r * r - 1e-9)
-                    return "Die Platine liegt über einem Passstift.";
+                    return "The board lies over an alignment pin.";
             }
             return null;
         }
 
-        /// <summary>Kleinster Rohling, auf den die Platine passt, ungedreht bevorzugt. Null, wenn keiner passt.</summary>
+        /// <summary>Smallest blank the board fits on, unrotated preferred. Null if none fits.</summary>
         public (Blank Blank, bool Rotate)? BestFit(double boardWidth, double boardLength)
         {
             return Blanks
@@ -126,7 +126,7 @@ namespace PCBMiniFactory.Workflow
             foreach (var part in Split(text))
             {
                 if (!TryNumber(part, out double value) || value <= 0)
-                    throw new FormatException(what + ": \"" + part + "\" ist keine positive Zahl.");
+                    throw new FormatException(what + ": \"" + part + "\" is not a positive number.");
                 result.Add(value);
             }
             return result;
@@ -139,7 +139,7 @@ namespace PCBMiniFactory.Workflow
             {
                 var m = BlankPattern().Match(part);
                 if (!m.Success || !TryNumber(m.Groups[1].Value, out double w) || !TryNumber(m.Groups[2].Value, out double l) || w <= 0 || l <= 0)
-                    throw new FormatException("Rohlinge: \"" + part + "\" hat nicht die Form Breite x Länge, z. B. \"160 x 100\".");
+                    throw new FormatException("Blanks: \"" + part + "\" does not have the form width x length, e.g. \"160 x 100\".");
                 result.Add(new Blank(w, l));
             }
             return result;

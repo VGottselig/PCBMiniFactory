@@ -1,13 +1,13 @@
 namespace PCBMiniFactory.Machine
 {
-    /// <summary>Wählt die Verbindung, die im Maschinenprofil eingetragen ist. Die direkte zum Snapmaker geht vor.</summary>
+    /// <summary>Chooses the connection entered in the machine profile. The direct one to the Snapmaker takes precedence.</summary>
     public static class MachineConnections
     {
         public static bool IsDirect(MachineProfile profile) => !string.IsNullOrWhiteSpace(profile?.SnapmakerUrl);
 
         public static bool IsConfigured(MachineProfile profile) => IsDirect(profile) || !string.IsNullOrWhiteSpace(profile?.OctoPrintUrl);
 
-        /// <summary>Name des Ziels für die Oberfläche.</summary>
+        /// <summary>Name of the target for the user interface.</summary>
         public static string TargetName(MachineProfile profile) => IsDirect(profile) ? "Snapmaker" : "OctoPrint";
 
         public static IMachineConnection Create(MachineProfile profile) => IsDirect(profile)

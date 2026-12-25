@@ -13,10 +13,10 @@ using System.Windows.Media;
 
 namespace PCBMiniFactorySvg
 {
-    /// <summary>Ein Objekt der Zeichnung in der Liste des Laserschritts.</summary>
+    /// <summary>An object of the drawing in the list of the laser step.</summary>
     public sealed class ObjectRow : INotifyPropertyChanged
     {
-        private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         private readonly Action<ObjectRow, SvgObjectWork> _choose;
         private SvgObjectWork _work;
@@ -28,17 +28,17 @@ namespace PCBMiniFactorySvg
             _choose = choose;
             IsFill = path.IsFill;
             int parts = path.Subpaths.Count;
-            string kind = path.IsFill ? "Fläche" : path.Subpaths.All(DrawingPath.IsClosed) ? "Linie" : "Offene Linie";
-            Title = (index + 1) + ". " + kind + (parts > 1 ? ", " + parts + " Teile" : "");
+            string kind = path.IsFill ? "Area" : path.Subpaths.All(DrawingPath.IsClosed) ? "Line" : "Open line";
+            Title = (index + 1) + ". " + kind + (parts > 1 ? ", " + parts + " parts" : "");
             var b = Bounds2D.Of(path.Subpaths.SelectMany(l => l.Points));
-            Size = (b.Width * scale).ToString("0.0", De) + " × " + (b.Height * scale).ToString("0.0", De) + " mm";
+            Size = (b.Width * scale).ToString("0.0", Inv) + " × " + (b.Height * scale).ToString("0.0", Inv) + " mm";
             try { Swatch = new SolidColorBrush((Color)ColorConverter.ConvertFromString(path.Color)); }
             catch (FormatException) { Swatch = Brushes.Transparent; }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        /// <summary>In der Reihenfolge von <see cref="SvgObjectWork"/>.</summary>
+        /// <summary>In the order of <see cref="SvgObjectWork"/>.</summary>
         public static IReadOnlyList<string> WorkNames { get; } = Enum.GetValues<SvgObjectWork>()
             .Select(w => typeof(SvgObjectWork).GetField(w.ToString()).GetCustomAttribute<DescriptionAttribute>().Description).ToList();
 
@@ -49,18 +49,18 @@ namespace PCBMiniFactorySvg
         public string Size { get; }
         public Brush Swatch { get; }
         public string AutomationName => Title + ", " + Size;
-        public string ComboName => "Bearbeitung " + Title;
+        public string ComboName => "Operation for " + Title;
 
         public SvgObjectWork Work => _work;
 
-        /// <summary>Auswahl im Feld; beim Ändern entscheidet die Liste, für welche Objekte sie gilt.</summary>
+        /// <summary>Selection in the field; when it changes, the list decides which objects it applies to.</summary>
         public int Choice
         {
             get => (int)_work;
             set { if (value >= 0 && value != (int)_work) _choose(this, (SvgObjectWork)value); }
         }
 
-        /// <summary>Mit welchen Werten gelasert wird.</summary>
+        /// <summary>The values used for lasering.</summary>
         public string Values => _values;
 
         public void Show(SvgObjectWork work, string values)
@@ -71,7 +71,7 @@ namespace PCBMiniFactorySvg
         }
     }
 
-    /// <summary>Alle Objekte der Zeichnung mit ihrer Bearbeitung.</summary>
+    /// <summary>All objects of the drawing with their processing.</summary>
     public partial class ObjectList : UserControl
     {
         private readonly IReadOnlyList<ObjectRow> _rows;
@@ -81,22 +81,22 @@ namespace PCBMiniFactorySvg
         {
             InitializeComponent();
             _rows = drawing.Paths.Select((p, i) => new ObjectRow(i, p, scale, Choose)).ToList();
-            CountText.Text = _rows.Count + (_rows.Count == 1 ? " Objekt" : " Objekte");
+            CountText.Text = _rows.Count + (_rows.Count == 1 ? " object" : " objects");
             AllButton.IsEnabled = _rows.Count > 0;
             List.ItemsSource = _rows;
         }
 
         public IReadOnlyList<ObjectRow> Rows => _rows;
 
-        /// <summary>Nummern der markierten Objekte.</summary>
+        /// <summary>Numbers of the marked objects.</summary>
         public IReadOnlyList<int> Selected => List.SelectedItems.Cast<ObjectRow>().Select(r => r.Index).OrderBy(i => i).ToList();
 
         public event Action SelectionChanged;
 
-        /// <summary>Neue Bearbeitung für diese Objekte.</summary>
+        /// <summary>New processing for these objects.</summary>
         public event Action<IReadOnlyList<int>, SvgObjectWork> WorkChosen;
 
-        /// <summary>Markiert ein Objekt; mit <paramref name="toggle"/> zusätzlich zu den anderen. -1 hebt die Markierung auf.</summary>
+        /// <summary>Marks an object; with <paramref name="toggle"/> in addition to the others. -1 clears the marks.</summary>
         public void Select(int index, bool toggle)
         {
             _selecting = true;
@@ -114,12 +114,12 @@ namespace PCBMiniFactorySvg
 
         private void Choose(ObjectRow row, SvgObjectWork work)
         {
-            // Wer eine nicht markierte Zeile umstellt, meint nur diese.
+            // Changing a row that is not marked means only that row.
             if (!List.SelectedItems.Contains(row)) Select(row.Index, toggle: false);
             WorkChosen?.Invoke(Selected, work);
         }
 
-        /// <summary>Alle Objekte sollen wieder den Vorschlag bekommen.</summary>
+        /// <summary>All objects should get the suggestion again.</summary>
         public event Action ResetRequested;
 
         public bool CanReset { set => ResetButton.IsEnabled = value; }
@@ -130,12 +130,12 @@ namespace PCBMiniFactorySvg
 
         private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            // Auch die Auswahlfelder in den Zeilen melden ihre Änderung bis hierher.
+            // The drop-downs in the rows report their changes up to here as well.
             if (!_selecting && ReferenceEquals(e.OriginalSource, List)) SelectionChanged?.Invoke();
         }
 
         /// <summary>
-        /// Das Mausrad rollt: erst die Liste, an ihrem Ende die ganze Seite. Es stellt nie die Bearbeitung um, auch wenn ein Auswahlfeld den Fokus hat.
+        /// The mouse wheel scrolls: first the list, at its end the whole page. It never changes the processing, even if a drop-down has the focus.
         /// </summary>
         private void List_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {

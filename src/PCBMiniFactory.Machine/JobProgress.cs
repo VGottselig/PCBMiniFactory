@@ -5,15 +5,15 @@ using System.Collections.Generic;
 namespace PCBMiniFactory.Machine
 {
     /// <summary>
-    /// Wie weit ein aus der App gestarteter Auftrag ist, gezählt in den Bewegungen der Vorschau. Das Gerät meldet die zuletzt
-    /// gelesene Zeile und eilt damit dem Kopf voraus; wo er wirklich ist, zeigt seine Position.
+    /// How far a job started from the app has got, counted in the moves of the preview. The device reports the line it read
+    /// last and is therefore ahead of the head; where the head really is shows in its position.
     /// </summary>
     public sealed class JobProgress
     {
-        /// <summary>So nah muss der Kopf an einer Bewegung stehen, damit sie als die laufende gilt, in mm.</summary>
+        /// <summary>The head must be this close to a move for it to count as the current one, in mm.</summary>
         private const double Near = 1;
 
-        /// <summary>So viele Bewegungen vor der gelesenen Zeile wird der Kopf gesucht.</summary>
+        /// <summary>The head is looked for this many moves before the line read.</summary>
         private const int LookBack = 500;
 
         private readonly int[] _lines;
@@ -24,14 +24,14 @@ namespace PCBMiniFactory.Machine
         private int _idle;
         private bool _ran;
 
-        /// <param name="file">Die gestartete Datei.</param>
-        /// <param name="moves">Die Bewegungen desselben Jobs, wie die Vorschau sie zeigt.</param>
+        /// <param name="file">The started file.</param>
+        /// <param name="moves">The moves of the same job as shown in the preview.</param>
         public JobProgress(GCodeFile file, IReadOnlyList<SimulatedMove> moves)
         {
             Moves = moves ?? throw new ArgumentNullException(nameof(moves));
             _lineCount = file.Lines.Count;
             _lines = new int[moves.Count];
-            // Durch Rundung könnten einzelne Bewegungen fehlen; dann anteilig zuordnen.
+            // Rounding could drop individual moves; then assign them proportionally.
             for (int i = 0; i < _lines.Length; i++)
                 _lines[i] = file.MoveLines.Count == 0 ? _lineCount
                     : file.MoveLines[(int)((long)i * file.MoveLines.Count / _lines.Length)];
@@ -39,13 +39,13 @@ namespace PCBMiniFactory.Machine
 
         public IReadOnlyList<SimulatedMove> Moves { get; }
 
-        /// <summary>So viele Bewegungen sind ausgeführt, die laufende eingeschlossen.</summary>
+        /// <summary>This many moves have been executed, including the current one.</summary>
         public int Done { get; private set; }
 
-        /// <summary>Der Auftrag ist fertig oder abgebrochen, oder er ist nie angelaufen.</summary>
+        /// <summary>The job is finished or was cancelled, or it never started.</summary>
         public bool Ended { get; private set; }
 
-        /// <summary>Wertet einen neuen Status aus. null (gerade keine Verbindung) ändert nichts.</summary>
+        /// <summary>Evaluates a new status. null (no connection right now) changes nothing.</summary>
         public void Update(MachineStatus status)
         {
             if (Ended || status == null || ReferenceEquals(status, _seen)) return;
@@ -57,27 +57,27 @@ namespace PCBMiniFactory.Machine
                 return;
             }
             if (status.State != MachineState.Idle) { _idle = 0; return; }
-            // Direkt nach dem Start meldet das Gerät noch kurz „bereit“.
+            // Right after the start the device still reports "idle" for a moment.
             if (++_idle < (_ran ? 2 : 20)) return;
             Ended = true;
-            // Alles gelesen: fertig. Sonst abgebrochen, dann bleibt stehen, wie weit der Kopf kam.
+            // Everything read: finished. Otherwise cancelled; then it stays at how far the head got.
             if (_read == _lines.Length || !_ran) Done = _lines.Length;
         }
 
         private void Advance(MachineStatus status)
         {
             if (status.CurrentLine is not int line || status.TotalLines is not int total) return;
-            // Zählt das Gerät den Dateikopf nicht mit, verschiebt sich die Zeile. Mehr Unterschied: Das ist ein anderer Auftrag.
+            // If the device does not count the file header, the line shifts. A larger difference means it is another job.
             int shift = _lineCount - total;
             if (shift < -2 || shift > (_lines.Length > 0 ? _lines[0] : 0)) return;
-            // Rückwärts geht es nie: Die Meldung davor stammte noch vom vorigen Auftrag.
+            // It never goes backwards: the earlier report was still from the previous job.
             if (line < _line) Done = 0;
             _line = line;
             _read = CountUpTo(line + shift);
             Done = Math.Max(Done, status.Position is MachinePosition p ? AtHead(new Point2D(p.X, p.Y)) : _read);
         }
 
-        /// <summary>Bewegungen, deren Befehl bis zu dieser Zeile steht.</summary>
+        /// <summary>Moves whose command is at or before this line.</summary>
         private int CountUpTo(int line)
         {
             int low = 0, high = _lines.Length;
@@ -90,7 +90,7 @@ namespace PCBMiniFactory.Machine
             return low;
         }
 
-        /// <summary>Die gelesene Bewegung, auf der der Kopf steht; bei gleichem Abstand die späteste.</summary>
+        /// <summary>The read move the head is on; at equal distance the latest one.</summary>
         private int AtHead(Point2D head)
         {
             int found = _read;
@@ -98,7 +98,7 @@ namespace PCBMiniFactory.Machine
             for (int i = _read - 1; i >= Math.Max(0, _read - LookBack); i--)
             {
                 double distance = Distance(head, Moves[i].From, Moves[i].To);
-                // Etwas Spiel für die gerundeten Koordinaten.
+                // Some tolerance for the rounded coordinates.
                 if (distance >= nearest - 0.02) continue;
                 nearest = distance;
                 found = i + 1;

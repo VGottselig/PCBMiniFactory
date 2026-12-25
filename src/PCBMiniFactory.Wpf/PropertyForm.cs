@@ -12,8 +12,8 @@ using System.Windows.Media;
 namespace PCBMiniFactory.Wpf
 {
     /// <summary>
-    /// Formular für die Eigenschaften eines Objekts mit DisplayName und Description. Änderungen werden sofort
-    /// übernommen (Text nach Enter oder beim Verlassen des Felds) und mit <see cref="Changed"/> gemeldet.
+    /// Form for the properties of an object with DisplayName and Description. Changes are applied
+    /// immediately (text after Enter or when leaving the field) and reported with <see cref="Changed"/>.
     /// </summary>
     public sealed class PropertyForm : StackPanel
     {
@@ -24,9 +24,9 @@ namespace PCBMiniFactory.Wpf
 
         private readonly System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>> _choices;
 
-        /// <param name="choices">Für Texteigenschaften: Name der Eigenschaft → erlaubte Werte, als Auswahlliste.</param>
-        /// <param name="hidden">Eigenschaften, die nicht gezeigt werden, z. B. weil die Maschine sie nicht kann.</param>
-        /// <param name="isHidden">Wie <paramref name="hidden"/>, wird aber nach jeder Änderung neu gefragt.</param>
+        /// <param name="choices">For text properties: name of the property → allowed values, as a drop-down list.</param>
+        /// <param name="hidden">Properties that are not shown, e.g. because the machine cannot do them.</param>
+        /// <param name="isHidden">Like <paramref name="hidden"/>, but asked again after every change.</param>
         public PropertyForm(object target, System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>> choices = null,
             System.Collections.Generic.IEnumerable<string> hidden = null, Func<string, bool> isHidden = null)
         {
@@ -45,7 +45,7 @@ namespace PCBMiniFactory.Wpf
                 Children.Add(row);
             }
             _target = target;
-            // Nach jeder Änderung nur die Felder zeigen, die zum gewählten Verfahren gehören.
+            // After every change show only the fields that belong to the selected method.
             Changed += (s, e) => UpdateVisibility();
             UpdateVisibility();
         }
@@ -55,7 +55,7 @@ namespace PCBMiniFactory.Wpf
         private readonly Func<string, bool> _isHidden;
         private readonly System.Collections.Generic.HashSet<string> _hidden;
 
-        /// <summary>Setzt einen Knopf rechts neben das Eingabefeld einer Eigenschaft; er darf vorher in einem anderen Formular gesteckt haben.</summary>
+        /// <summary>Places a button to the right of the input field of a property; it may have been in another form before.</summary>
         public void SetAction(string property, FrameworkElement action)
         {
             (action.Parent as Panel)?.Children.Remove(action);
@@ -154,10 +154,10 @@ namespace PCBMiniFactory.Wpf
             {
                 if (!TryParse(type, box.Text, out object value))
                 {
-                    // Der alte Wert gilt weiter, bis eine gültige Zahl eingegeben ist.
+                    // The old value keeps applying until a valid number is entered.
                     box.BorderBrush = ErrorBrush;
                     box.Background = ErrorBackground;
-                    box.ToolTip = "Ungültiger Wert – es gilt weiter " + Format(property.GetValue(target));
+                    box.ToolTip = "Invalid value – still using " + Format(property.GetValue(target));
                     return;
                 }
                 box.BorderBrush = normalBorder;
@@ -181,7 +181,7 @@ namespace PCBMiniFactory.Wpf
         private static string Format(object value) => value switch
         {
             null => "",
-            IFormattable f => f.ToString(null, CultureInfo.CurrentCulture),
+            IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
             _ => value.ToString(),
         };
 
@@ -192,14 +192,13 @@ namespace PCBMiniFactory.Wpf
             if (type == typeof(string)) { value = text; return true; }
             if (type == typeof(int))
             {
-                bool ok = int.TryParse(t, NumberStyles.Integer, CultureInfo.CurrentCulture, out int i);
+                bool ok = int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i);
                 value = i;
                 return ok;
             }
             if (type == typeof(double))
             {
-                bool ok = double.TryParse(t, NumberStyles.Float, CultureInfo.CurrentCulture, out double d)
-                    || double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out d);
+                bool ok = double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d);
                 value = d;
                 return ok && !double.IsNaN(d) && !double.IsInfinity(d);
             }
