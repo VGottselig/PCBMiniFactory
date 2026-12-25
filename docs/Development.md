@@ -68,7 +68,7 @@ All of it on one Snapmaker A350T with the 10 W laser. Everything else is only co
 | Connect, status, bed photo, detail photo, measure thickness, calibrate camera | checked |
 | Direct upload, “Start laser …” with dry run, pause, stop | checked |
 | Choices per object, material test from the drawing, focus test, progress in the preview | not checked yet |
-| “Start CNC …”, drilling and milling | not checked yet |
+| All drilling and milling, as a file and with “Start CNC …” | not checked yet |
 | Sending through OctoPrint or sm2uploader | tests only since the last change |
 
 ## Releases

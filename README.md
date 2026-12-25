@@ -8,6 +8,9 @@ such as the Snapmaker A350T or a printer converted with Marlin.
 
 ![PCBMiniFactory with the laser paths of a copper layer](docs/images/board-app.png)
 
+> **Drilling and milling (CNC) are untested.** The G-code for the spindle has only been checked by automated tests, never on a real machine.
+> The laser functions have been used on one Snapmaker A350T. Please read [Safety and disclaimer](#safety-and-disclaimer) first.
+
 There are two Windows apps on the same core:
 
 - **PCBMiniFactory** makes circuit boards at home: expose or isolate copper, solder mask, silkscreen, drilling, stencil and
@@ -56,21 +59,26 @@ There are two Windows apps on the same core:
 | Drawings | SVG | SVG, DXF, pixel images and more |
 | 3D printing, rotary module | no | yes |
 | Systems | Windows | Windows, macOS, Linux |
-| Tested on | one A350T; other machines and OctoPrint by automated tests only | the maker's machines |
+| Tested on | laser on one A350T; CNC, other machines and OctoPrint by automated tests only | the maker's machines |
 | Licence | MIT | AGPL-3.0 |
 
 **Stay with Luban** for 3D printing, photo engraving, the rotary module, or if you want the maker's support. Both can be used side by side, but only one can be connected to the machine at a time.
 
 <sub>Compared in December 2026 with Luban 4.15.2, from its source code, Snapmaker's documentation and, for the filling, the output of version 4.15.0. Please report anything that is no longer right.</sub>
 
-## Safety
+## Safety and disclaimer
 
-**This software controls lasers and spindles. You use it at your own risk.** Never leave a running machine unattended, wear laser
+**This software controls lasers and spindles, which can cause fire, eye injuries and other harm.** Never leave a running machine unattended, wear laser
 safety glasses for your wavelength, provide extraction, and keep a fire extinguisher at hand. Do the first run of every new job without a tool
 or with the laser at minimum power (“dry run” and “air run” in the start dialog). Check origin, focus and limits on your machine.
 
 What has been checked on a real machine and what has not is listed in [docs/Development.md](docs/Development.md#checked-on-a-real-machine).
-In particular, drilling and milling started from the app have not been tried on a machine yet.
+**All drilling and milling is untested**, whether saved as a file or started from the app. If you try it, begin with an air run above the material and without a tool.
+
+**Disclaimer:** This is a private hobby project, provided free of charge and “as is”, without warranty of any kind. You use it at your own risk. You are responsible for
+checking the generated G-code, for operating your machine safely and for following the rules that apply to you. To the extent permitted by law, the authors are not liable
+for injury, fire, damage to machines, material or other property, loss of data or any other damage arising from the use of this software or its documentation.
+The full terms are in the [licence](LICENSE).
 
 ## Installation
 

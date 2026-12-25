@@ -12,3 +12,4 @@ First public version.
 - Direct connection to the Snapmaker 2.0 (status, bed photo, measuring thickness, starting jobs) and sending through OctoPrint.
 - Interface in English. Settings from earlier German builds are taken over.
 - User guide with pictures (`docs/User-Guide.md`).
+- Known limit: drilling and milling (CNC) have not been tried on a real machine yet.

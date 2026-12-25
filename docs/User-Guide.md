@@ -18,8 +18,9 @@ From the first start to the finished part, for both apps. How to install them is
 - Never leave a running machine unattended. Wear laser safety glasses for your wavelength and use extraction.
 - Only laser material you know. PVC and other plastics containing chlorine release toxic, corrosive gas.
 - Do the first run of a new job with the laser at minimum power or without a tool.
-- Not every function has been tried on a real machine yet. The list is in
-  [Development.md](Development.md#checked-on-a-real-machine); drilling and milling started from the app are among the untested ones.
+- **All drilling and milling (CNC) is untested on a real machine**, whether saved as a file or started from the app. Begin with an air run above the material and without a tool.
+- Not every laser function has been tried either. The list is in [Development.md](Development.md#checked-on-a-real-machine).
+- You use the software at your own risk, see the [disclaimer](../README.md#safety-and-disclaimer).
 
 ## 1. Set up the machine
 
@@ -79,7 +80,7 @@ The choices are kept in a small file next to the drawing, for example `key-tag.s
 **Preparing the SVG:** convert text to paths in your drawing program, otherwise the result depends on the fonts of the computer. Pixel images inside the SVG are ignored.
 Clipping is not applied either: what is hidden by a clip in the drawing program would be lasered.
 
-The other steps, **Engrave**, **Clear pockets** and **Cut out**, are for a milling spindle. They choose their objects by colour.
+The other steps, **Engrave**, **Clear pockets** and **Cut out**, are for a milling spindle and are untested on a real machine. They choose their objects by colour.
 
 ## 4. Find the right laser values
 
@@ -113,6 +114,8 @@ The kind **Focus** draws lines, each with the laser at a different height. The n
 The laser goes lower than usual during this test, so keep clamps out of the way. As a file, it needs a focus height in the machine profile.
 
 ## 5. PCBMiniFactory: make a circuit board
+
+> The steps with a drill bit or cutter are untested on a real machine. Check their G-code and begin with an air run.
 
 **Open Gerber …** takes a ZIP file, or any file of a Gerber folder, which then opens the whole folder. With drag and drop, use the ZIP file or the folder,
 because a single file loads only that one layer. To try it out, use the folder [`samples/board`](../samples/board).
