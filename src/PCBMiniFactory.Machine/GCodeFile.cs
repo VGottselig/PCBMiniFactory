@@ -9,11 +9,12 @@ namespace PCBMiniFactory.Machine
     /// <summary>Ein fertiges G-Code-Programm mit Dateikopf, wie es gespeichert wird.</summary>
     public sealed class GCodeFile
     {
-        private GCodeFile(IReadOnlyList<string> lines, string extension, GCodeStatistics statistics)
+        private GCodeFile(IReadOnlyList<string> lines, string extension, GCodeStatistics statistics, IReadOnlyList<int> moveLines)
         {
             Lines = lines;
             Extension = extension;
             Statistics = statistics;
+            MoveLines = moveLines;
         }
 
         public IReadOnlyList<string> Lines { get; }
@@ -22,6 +23,12 @@ namespace PCBMiniFactory.Machine
         public string Extension { get; }
 
         public GCodeStatistics Statistics { get; }
+
+        /// <summary>
+        /// Je Bewegung die Zeile ihres Befehls, ab 1 gezählt, in derselben Reihenfolge wie die Bewegungen einer
+        /// <see cref="SimulatedMachine"/> für denselben Job.
+        /// </summary>
+        public IReadOnlyList<int> MoveLines { get; }
 
         /// <summary>Führt einen Job aus und setzt den Dateikopf des verwendeten Werkzeugs davor.</summary>
         /// <param name="origin">Lage des Nullpunkts für den Platzhalter {origin}, wie bei Luban: center, bottom-left …</param>
@@ -41,7 +48,8 @@ namespace PCBMiniFactory.Machine
                 int headerLines = GCodeMachine.Render(template, ("lines", "0")).Count;
                 header = GCodeMachine.Render(template, Values(machine, headerLines + body.Lines.Count, origin));
             }
-            return new GCodeFile(header.Concat(body.Lines).ToList(), profile.FileExtensionFor(tool), machine.Statistics);
+            return new GCodeFile(header.Concat(body.Lines).ToList(), profile.FileExtensionFor(tool), machine.Statistics,
+                machine.MoveLines.Select(line => header.Count + line).ToList());
         }
 
         /// <summary>

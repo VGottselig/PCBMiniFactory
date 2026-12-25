@@ -18,15 +18,16 @@ namespace PCBMiniFactory.Wpf
         /// <param name="thickness">Stärke dessen, was unter dem Laser liegt, in mm.</param>
         /// <param name="build">Erzeugt den G-Code; läuft im Hintergrund, beim Probelauf ein zweites Mal.</param>
         /// <param name="note">Was für diesen Schritt auf dem Bett liegen muss, oder null.</param>
-        public static async Task RunAsync(Window owner, ConnectionBar connectionBar, BedPhotoBar photos, MachineProfile profile, string name,
+        /// <returns>Die gestartete Datei, oder null, wenn nichts gestartet wurde.</returns>
+        public static async Task<GCodeFile> RunAsync(Window owner, ConnectionBar connectionBar, BedPhotoBar photos, MachineProfile profile, string name,
             double thickness, Func<MachineProfile, GCodeFile> build, Action<string> setStatus, string note = null)
         {
-            if (photos.IsBusy) return;
+            if (photos.IsBusy) return null;
             if (connectionBar.Connection is not IMachineConnection connection)
             {
                 MessageBox.Show(owner, "Bitte zuerst rechts oben verbinden. Die Verbindung bleibt während des Auftrags offen, damit Pause und Stopp bereitstehen.",
                     Caption, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
+                return null;
             }
             photos.CancelPick();
             double correction = profile.LaserFocusCorrection;
@@ -43,7 +44,7 @@ namespace PCBMiniFactory.Wpf
                 if (dialog.ShowDialog() != true)
                 {
                     setStatus("Start abgebrochen, es wurde nichts bewegt.");
-                    return;
+                    return null;
                 }
                 if (dialog.DryRun)
                 {
@@ -52,11 +53,13 @@ namespace PCBMiniFactory.Wpf
                 }
                 await LaserStart.RunAsync(connection, new JobFile(name + extension, file.ToText(), Tool.Laser), thickness, correction, setStatus);
                 setStatus((dialog.DryRun ? "Probelauf gestartet: " : "Gestartet: ") + name + extension + " – Pause und Stopp rechts oben");
+                return file;
             }
             catch (Exception ex) when (ex is MachineConnectionException || ex is ArgumentException || ex is InvalidOperationException || ex is IOException)
             {
                 setStatus("Snapmaker: " + ex.Message);
                 MessageBox.Show(owner, ex.Message, Caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
             }
             finally
             {

@@ -92,6 +92,9 @@ namespace PCBMiniFactory.Machine
 
         public GCodeStatistics Statistics { get; } = new GCodeStatistics();
 
+        /// <summary>Je Bewegung die Zahl der Zeilen bis einschließlich ihres Befehls, nur beim Sammeln in einem <see cref="GCodeBuffer"/>.</summary>
+        internal System.Collections.Generic.List<int> MoveLines { get; } = new System.Collections.Generic.List<int>();
+
         /// <summary>Laserleistung in Prozent von 255, für den Platzhalter {pct}.</summary>
         public int LaserPowerPercent => (int)Math.Round(Profile.EffectiveLaserPower() * 100.0 / 255.0, MidpointRounding.AwayFromZero);
 
@@ -168,6 +171,9 @@ namespace PCBMiniFactory.Machine
             private string _emittedY;
             private string _emittedS;
 
+            // Ungerundetes letztes Ziel, damit MoveLines dieselben Bewegungen zählt wie SimulatedMachine.
+            private Point2D _requested;
+
             public GCodeMotion(GCodeMachine machine)
             {
                 _machine = machine;
@@ -240,6 +246,14 @@ namespace PCBMiniFactory.Machine
             }
 
             private void Move(Point2D target, string template, bool rapid, params (string Name, string Value)[] extra)
+            {
+                bool counts = target != _requested;
+                _requested = target;
+                Write(target, template, rapid, extra);
+                if (counts && _machine._sink is GCodeBuffer buffer) _machine.MoveLines.Add(buffer.Lines.Count);
+            }
+
+            private void Write(Point2D target, string template, bool rapid, (string Name, string Value)[] extra)
             {
                 int decimals = _machine.Decimals;
                 var rounded = new Point2D(Math.Round(target.X, decimals), Math.Round(target.Y, decimals));
@@ -329,7 +343,7 @@ namespace PCBMiniFactory.Machine
             public void HomeXY()
             {
                 _machine.Emit(_machine.Profile.HomeXYCommand);
-                Position = default;
+                Position = _requested = default;
                 _emittedX = _emittedY = null;
             }
 

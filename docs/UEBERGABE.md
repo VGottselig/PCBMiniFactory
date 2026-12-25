@@ -1,4 +1,4 @@
-# Übergabe, Stand 24.12.2026
+# Übergabe, Stand 25.12.2026
 
 Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehen in `../TODO.md`.
 
@@ -13,7 +13,7 @@ Zum Weiterarbeiten auf einem anderen Rechner. Offene Arbeiten im Einzelnen stehe
    Pfade zu zuletzt geöffneten Dateien passen nur, wenn die Dateien dort am selben Ort liegen.
    Ohne Kopie: in der App das Profil „Snapmaker A350T“ wählen und unter „Snapmaker direkt“ Adresse und Token eintragen
    (beides in `Snapmaker-A350T.md`).
-5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (387 Tests grün).
+5. Bauen und testen: `dotnet build PCBMiniFactory.sln`, `dotnet test --solution PCBMiniFactory.sln` (395 Tests grün).
 6. SVG-App: `src\PCBMiniFactorySvg\bin\Debug\net10.0-windows\PCBMiniFactorySvg.exe`, Platinen-App: `PCBMiniFactoryGUI` entsprechend.
 
 Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die persönliche `%USERPROFILE%\.claude\CLAUDE.md`
@@ -29,6 +29,7 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 - Platinen-App: Stifte und Rohling liegen relativ zum Nullpunkt (`PinCenter` im Maschinenprofil). Steht der Nullpunkt in der Bettmitte statt am Bezug der Stifte, liegt der Rohling auf dem Foto neben dem Bett.
 - Icons: einfarbige Linienzeichnungen in `Icons.cs`, nur der gewählte Schritt ist blau. Die Programmsymbole (`app.ico`) erzeugt `tools/app-icons.cs`.
 - Vorschau: `GdiRenderControl.HeadPosition` zeichnet den Kopf als Fadenkreuz, außerhalb des Ausschnitts als Punkt am Rand.
+- Laufender Laserauftrag aus der App: Die Vorschau zeigt Gelasertes kräftig und den Rest blass, die Abspielleiste heißt so lange „Gelasert“. `JobProgress` rechnet aus gemeldeter Zeile und Kopfposition (die Zeile eilt dem Kopf voraus), `GCodeFile.MoveLines` ordnet Zeilen den Bewegungen zu.
 - „An Snapmaker senden …“ lädt direkt hoch, startet aber nichts.
 
 ## Was am echten Drucker geprüft ist
@@ -38,7 +39,7 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 | Verbinden, Status, Position, Trennen beim Schließen | geprüft (SVG-App) |
 | Fokus lesen und anfahren, Foto | geprüft (über `tools/snapmaker-live.cs`) |
 | Direktes Senden | geprüft (23.12., Datei mit Leistung 0 erscheint am Touchscreen, nichts bewegt sich); Knopf und Dialog vom Nutzer geprüft (24.12.) |
-| Anzeige während eines Auftrags (Prozent, Restzeit) | **nicht geprüft**, Feldnamen aus Luban |
+| Anzeige während eines Auftrags (Prozent, Restzeit, gelaserte Bahnen) | mit nachgebautem Gerät in der SVG-App angesehen, Zeilennummern kommen vom echten Gerät (23.12.); am Drucker **nicht geprüft** |
 | „Laser starten …“ mit Probelauf, Pause, Stopp (beide Apps, `LaserStarter.cs`; es gilt der gewählte Schritt, Häkchen gibt es nicht mehr) | vom Nutzer am Gerät geprüft (24.12.) |
 | Ein Laserschritt aus Flächen und Linien (SVG-App) | Übernahme der alten Werte, Vorschau und Abschalten in der App angesehen; damit gelasert noch **nicht** |
 | Dickenmessung („Dicke messen“, Punkt in der Vorschau anklicken, SVG-App) | vom Nutzer am Gerät geprüft (24.12.) |
@@ -66,7 +67,7 @@ Ziel des Nutzers: Die Materialstärke ist bekannt, also den Laser ohne Messung d
 
 1. Erledigt: Direktes Senden mit einer kleinen Datei geprüft.
 2. Erledigt: Start aus der App am Gerät geprüft, mit „Probelauf mit 3 %“ (`LaserDryRunPower` im Profil). Ablauf in `LaserStart.cs`: Fokus anfahren, Höhe zweimal bestätigt, hochladen (`prepare_print`), starten. In der Datei stehen nur relative Z-Schritte (G91), der Z-Nullpunkt vom Touchscreen spielt keine Rolle.
-3. Während des ersten Auftrags die Statusfelder mitlesen, dann erledigte Pfade in der Vorschau einfärben.
+3. Erledigt: Gelaserte Bahnen werden in der Vorschau eingefärbt. Beim nächsten Auftrag ansehen, ob die Anzeige zum Kopf passt.
 4. Erledigt: „Dicke messen“ am Gerät geprüft.
 5. „CNC starten“ am Gerät prüfen, zuerst als Luftlauf mit kleinem Auftrag. Bewegt die Maschine, vorher absprechen. Dabei ansehen: Meldet sich das Modul als `TOOLHEAD_CNC_1`? Stimmt der angezeigte Nullpunkt mit dem Touchscreen überein? Bleibt die Spindel aus? Gespeicherte Dateien zählen Z ab der Unterlage; beim Start aus der App wählt der Nutzer im Dialog, ob er auf die Unterlage oder die Oberfläche eingemessen hat.
 6. Bettfoto als Hintergrund: gebaut („Bettfoto“ in „Motiv und Lage“, `BedImage.cs`, `BedMapping.Rectify`, `OriginTracker.cs`), in der App am Gerät geprüft (23.12.). „Kamera kalibrieren“ (`CrossGrid.cs`, `BedCorrection.cs`) gleicht die Linse aus, am Gerät geprüft (24.12.). Der Nullpunkt muss dafür nicht aus der App gesetzt werden: Das Foto wird auf den aktuellen Nullpunkt umgerechnet.

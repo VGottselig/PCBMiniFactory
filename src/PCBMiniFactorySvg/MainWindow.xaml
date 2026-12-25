@@ -269,7 +269,7 @@
                     <DockPanel>
                         <TextBlock x:Name="PlaybackText" DockPanel.Dock="Right" Width="330" Margin="12,0,0,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource MutedBrush}" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock DockPanel.Dock="Left" Text="Abspielen" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock x:Name="PlaybackLabel" DockPanel.Dock="Left" Text="Abspielen" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource TextBrush}"/>
                         <Slider x:Name="PlaybackSlider" VerticalAlignment="Center" Minimum="0" SmallChange="1" LargeChange="100"
                                 IsMoveToPointEnabled="True" ValueChanged="PlaybackSlider_ValueChanged" AutomationProperties.Name="Abspielen"
                                 ToolTip="Ziehen oder mit den Pfeiltasten Bewegung für Bewegung abspielen"/>

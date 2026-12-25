@@ -71,6 +71,7 @@ namespace PCBMiniFactorySvg
             // Erst wenn wirklich geschlossen wird, sonst bliebe der Drucker für andere belegt.
             Closed += (s, e) => Connection.Shutdown();
             Connection.HeadMoved += position => Preview.HeadPosition = position;
+            Connection.StateChanged += ShowJob;
             OpenMachines();
             CreateItems();
             ShowDetail(null);
@@ -1086,11 +1087,42 @@ namespace PCBMiniFactorySvg
             bool same = keepPosition && ReferenceEquals(_playbackItem, item) && PlaybackSlider.Maximum == moves.Count;
             double position = same ? PlaybackSlider.Value : moves.Count;
             _playbackItem = item;
+            if (FollowsJob) position = _job.Done;
             PlaybackSlider.Maximum = moves.Count;
             PlaybackSlider.Value = position;
             Preview.PlaybackPosition = (int)position;
             PlaybackBar.Visibility = Visibility.Visible;
+            ShowPlaybackMode();
             UpdatePlaybackText();
+        }
+
+        // Der zuletzt aus der App gestartete Laserauftrag, solange er läuft.
+        private JobProgress _job;
+
+        private bool FollowsJob => _job != null && ReferenceEquals(_playbackItem?.Moves, _job.Moves);
+
+        /// <summary>Zeigt den laufenden Auftrag in der Vorschau: Gelasertes kräftig, der Rest blass.</summary>
+        private void FollowJob(GCodeFile started, IReadOnlyList<SimulatedMove> moves)
+        {
+            if (started == null || moves == null) return;
+            _job = new JobProgress(started, moves);
+            ShowJob();
+        }
+
+        private void ShowJob()
+        {
+            if (_job == null) return;
+            _job.Update(Connection.Status);
+            if (FollowsJob) PlaybackSlider.Value = _job.Done;
+            // Danach bleibt der letzte Stand stehen und lässt sich wieder abspielen.
+            if (_job.Ended) _job = null;
+            ShowPlaybackMode();
+        }
+
+        private void ShowPlaybackMode()
+        {
+            PlaybackSlider.IsEnabled = !FollowsJob;
+            PlaybackLabel.Text = FollowsJob ? "Gelasert" : "Abspielen";
         }
 
         private void PlaybackSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1267,8 +1299,9 @@ namespace PCBMiniFactorySvg
                     profile => StepOutput.BuildGCode(outputs, profile), SetStatus);
                 return;
             }
-            await LaserStarter.RunAsync(this, Connection, Photos, Profile, _drawing?.Name ?? "svg", _settings.Placement.MaterialHeight,
-                profile => StepOutput.BuildGCode(outputs, profile), SetStatus);
+            var moves = item.Moves;
+            FollowJob(await LaserStarter.RunAsync(this, Connection, Photos, Profile, _drawing?.Name ?? "svg", _settings.Placement.MaterialHeight,
+                profile => StepOutput.BuildGCode(outputs, profile), SetStatus), moves);
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)

@@ -126,6 +126,9 @@ namespace PCBMiniFactory.Wpf
 
         private bool JobActive => _monitor.State is { Phase: MonitorPhase.Connected, Status.State: MachineState.Running or MachineState.Paused };
 
+        /// <summary>Der zuletzt gemeldete Zustand; null, solange keine Verbindung steht.</summary>
+        public MachineStatus Status => _monitor.State.Status;
+
         /// <summary>Verbindung oder Zustand haben sich geändert.</summary>
         public event Action StateChanged;
 
