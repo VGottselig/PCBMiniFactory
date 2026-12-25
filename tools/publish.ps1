@@ -24,7 +24,7 @@ foreach ($project in 'PCBMiniFactoryGUI', 'PCBMiniFactorySvg') {
 Copy-Item "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.md", "$root\README.md" $app
 $licenses = New-Item -ItemType Directory -Force (Join-Path $app 'licenses')
 $packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
-$runtime = (Get-Content (Join-Path $app 'PCBMiniFactorySvg.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks
+$runtime = (Get-Content (Join-Path $app 'SVGMiniFactory.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks
 foreach ($framework in $runtime) {
     $source = Join-Path $packages "$($framework.name.ToLower()).runtime.win-x64\$($framework.version)"
     foreach ($file in Get-ChildItem $source -File | Where-Object Name -Match '^(LICENSE|THIRD-PARTY-NOTICES)') {

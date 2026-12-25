@@ -315,7 +315,7 @@ namespace PCBMiniFactorySvg
         private void UpdateMachineText()
         {
             UpdateOctoPrintButton();
-            Title = (_drawing != null && _drawing.Name.Length > 0 ? _drawing.Name + " – " : "") + AppVersion.Title("PCBMiniFactory SVG");
+            Title = (_drawing != null && _drawing.Name.Length > 0 ? _drawing.Name + " – " : "") + AppVersion.Title("SVGMiniFactory");
         }
 
         private void Settings_Click(object sender, RoutedEventArgs e)

@@ -36,7 +36,7 @@ dotnet test --solution PCBMiniFactory.sln
 | `PCBMiniFactory.Machine` | machine profiles, G-code, connections, photos |
 | `PCBMiniFactory.Wpf` | shared user interface: connection, photos, start dialogs |
 | `GdiRender` | preview |
-| `PCBMiniFactoryGUI`, `PCBMiniFactorySvg` | the two apps |
+| `PCBMiniFactoryGUI`, `PCBMiniFactorySvg` | the two apps, PCBMiniFactory and SVGMiniFactory (`SVGMiniFactory.exe`) |
 
 Rules, partly enforced by `ArchitectureTests`:
 
@@ -54,7 +54,7 @@ Everything is in `%APPDATA%\PCBMiniFactory`, or in the folder `data` next to the
 |---|---|
 | `machines\*.json`, `settings.json` | machine profiles including API key and token, and the selected machine |
 | `process.json`, `ui.json` | board app: steps, blank, window |
-| `svg.json`, `svg-ui.json`, `svg-draft.*` | SVG app: steps, materials, window, unsaved drawing |
+| `svg.json`, `svg-ui.json`, `svg-draft.*` | SVGMiniFactory: steps, materials, window, unsaved drawing |
 | `camera-correction.json`, `camera-grid.json` | camera calibration |
 
 The choices per object are next to the drawing in `<name>.svg.pcbmini.json`.

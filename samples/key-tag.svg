@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="40mm" viewBox="0 0 80 40">
-  <!-- Lines are cut, areas are engraved: the suggestion of the SVG app. -->
+  <!-- Lines are cut, areas are engraved: the suggestion of SVGMiniFactory. -->
   <path fill="none" stroke="#ff0000" stroke-width="0.1" d="M8 1h64a7 7 0 0 1 7 7v24a7 7 0 0 1-7 7H8a7 7 0 0 1-7-7V8a7 7 0 0 1 7-7z"/>
   <circle cx="10" cy="20" r="3.5" fill="none" stroke="#ff0000" stroke-width="0.1"/>
   <path fill="#000000" fill-rule="evenodd" d="M36 8l12 6.9v13.8l-12 6.9-12-6.9V14.900z M36 13.800l-7 4v8l7 4 7-4v-8z"/>

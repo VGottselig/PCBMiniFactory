@@ -4,7 +4,7 @@
         xmlns:GdiRender="clr-namespace:GdiRender;assembly=GdiRender"
         xmlns:local="clr-namespace:PCBMiniFactory.Wpf;assembly=PCBMiniFactory.Wpf"
         x:Class="PCBMiniFactorySvg.MainWindow"
-        Title="PCBMiniFactory SVG" Height="820" Width="1320" MinWidth="980" MinHeight="600"
+        Title="SVGMiniFactory" Height="820" Width="1320" MinWidth="980" MinHeight="600"
         FontFamily="Segoe UI" FontSize="13" Background="{StaticResource WindowBrush}"
         WindowStartupLocation="CenterScreen" AllowDrop="True">
     <Window.Resources>
@@ -42,7 +42,7 @@
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="{x:Static local:Icons.Vector}" Width="24" Height="24" Margin="2,0,8,0"/>
-                    <TextBlock Text="PCBMiniFactory SVG" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                    <TextBlock Text="SVGMiniFactory" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
                     <Border Width="1" Background="{StaticResource LineBrush}" Margin="0,4,10,4"/>
                     <Button x:Name="NewButton" Style="{StaticResource ToolButton}" Click="New_Click" ToolTip="New empty drawing (Ctrl+N)"
                             AutomationProperties.Name="New">

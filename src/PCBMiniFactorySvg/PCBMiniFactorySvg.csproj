@@ -2,6 +2,7 @@
   <!-- Second app on the same core: laser or mill SVG drawings. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyName>SVGMiniFactory</AssemblyName>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>app.ico</ApplicationIcon>

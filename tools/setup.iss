@@ -32,14 +32,18 @@ Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm
 [InstallDelete]
 ; Libraries of an earlier version that are no longer needed.
 Type: files; Name: "{app}\*.dll"
+; Former name of SVGMiniFactory.
+Type: files; Name: "{app}\PCBMiniFactorySvg.*"
+Type: files; Name: "{autoprograms}\PCBMiniFactory SVG.lnk"
+Type: files; Name: "{autodesktop}\PCBMiniFactory SVG.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\PCBMiniFactory"; Filename: "{app}\PCBMiniFactoryGUI.exe"
-Name: "{autoprograms}\PCBMiniFactory SVG"; Filename: "{app}\PCBMiniFactorySvg.exe"
+Name: "{autoprograms}\SVGMiniFactory"; Filename: "{app}\SVGMiniFactory.exe"
 Name: "{autodesktop}\PCBMiniFactory"; Filename: "{app}\PCBMiniFactoryGUI.exe"; Tasks: desktopicon
-Name: "{autodesktop}\PCBMiniFactory SVG"; Filename: "{app}\PCBMiniFactorySvg.exe"; Tasks: desktopicon
+Name: "{autodesktop}\SVGMiniFactory"; Filename: "{app}\SVGMiniFactory.exe"; Tasks: desktopicon
 
 ; Settings in %APPDATA%\PCBMiniFactory stay when uninstalling.
