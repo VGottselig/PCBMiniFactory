@@ -1,7 +1,5 @@
 using PCBMiniFactory.Machine;
 using System;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -37,15 +35,7 @@ namespace PCBMiniFactory.Wpf
         private void Open()
         {
             if (_version == null) return;
-            string page = UpdateCheck.PageOf(_version);
-            try
-            {
-                using (Process.Start(new ProcessStartInfo(page) { UseShellExecute = true })) { }
-            }
-            catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException)
-            {
-                MessageBox.Show(Window.GetWindow(this), "The browser could not be opened. The new version is here:\n" + page, "Update", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
+            ProjectLink.OpenInBrowser(this, UpdateCheck.PageOf(_version));
         }
     }
 }

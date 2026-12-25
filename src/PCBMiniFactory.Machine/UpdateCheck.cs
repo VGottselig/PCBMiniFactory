@@ -15,7 +15,8 @@ namespace PCBMiniFactory.Machine
     public sealed class UpdateCheck
     {
         private const string LatestUrl = "https://api.github.com/repos/VGottselig/PCBMiniFactory/releases/latest";
-        private const string ReleaseUrl = "https://github.com/VGottselig/PCBMiniFactory/releases/tag/v";
+        public const string ProjectUrl = "https://github.com/VGottselig/PCBMiniFactory";
+        private const string ReleaseUrl = ProjectUrl + "/releases/tag/v";
         private static readonly TimeSpan Interval = TimeSpan.FromDays(1);
 
         private readonly string _path;
