@@ -192,11 +192,10 @@ namespace PCBMiniFactory.Machine
         public bool OctoPrintRemoteStart { get; init; } = true;
 
         [Category("Snapmaker directly"), DisplayName("Address")]
-        [Description("e.g. http://192.168.1.60:8080. The app then connects directly, shows the position and uploads without sm2uploader; takes precedence over OctoPrint. Empty: no direct connection.")]
+        [Description("e.g. http://192.168.1.60:8080. The app then connects directly, shows the position and uploads without sm2uploader; takes precedence over OctoPrint. The printer asks on its touchscreen for permission the first time. Empty: no direct connection.")]
         public string SnapmakerUrl { get; init; } = "";
 
-        [Category("Snapmaker directly"), DisplayName("Token")]
-        [Description("The fixed token already confirmed on the touchscreen. Stored unencrypted in the machine profile. Without it the app does not connect, because the printer would create a new one and displace an existing one.")]
+        /// <summary>Token entered by hand in an earlier version. Used until <see cref="SnapmakerTokens"/> has one for the address.</summary>
         public string SnapmakerToken { get; init; } = "";
 
         [Category("Enclosure"), DisplayName("Light on")]

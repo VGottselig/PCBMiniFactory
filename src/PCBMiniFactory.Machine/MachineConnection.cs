@@ -84,6 +84,16 @@ namespace PCBMiniFactory.Machine
         Task<MachineStatus> GetStatusAsync(CancellationToken cancel = default);
     }
 
+    /// <summary>The device may ask on its own screen whether the app is allowed to connect.</summary>
+    public interface IAccessRequest
+    {
+        /// <summary>
+        /// true: <see cref="IMachineConnection.ConnectAsync"/> now waits for the user to confirm on the device. false: no longer.
+        /// Not raised on the UI thread.
+        /// </summary>
+        event Action<bool> AwaitingConfirmation;
+    }
+
     public sealed record JobFile(string Name, string Content, Tool Tool);
 
     public enum UploadMode

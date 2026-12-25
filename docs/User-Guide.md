@@ -41,7 +41,7 @@ Both apps share the machines. Open **Settings …** and choose one, or create yo
 | Offset (laser and spindle) | Shifts the tool. For double-sided boards an error counts twice, so be precise |
 | Pin distances, Pin diameter, Blanks | Only for circuit boards with alignment pins |
 
-**Load …** and **Save as …** exchange a profile as a file. An address and token or API key are part of the profile, so remove them before you pass it on.
+**Load …** and **Save as …** exchange a profile as a file. Addresses and the OctoPrint API key are part of the profile, so remove them before you pass it on. The permission for the Snapmaker is not included.
 
 ## 2. The window
 
@@ -173,7 +173,7 @@ Tested on one A350T. The camera, measuring and **Start laser …** need the 10 W
 
 **Connect**
 
-1. Enter address and token under *Snapmaker directly* in the machine profile. How to get the token is described in [Snapmaker-A350T.md](Snapmaker-A350T.md#token).
+1. Enter the address under *Snapmaker directly* in the machine profile. The first time you connect, the printer asks on its touchscreen whether the app may connect, and the app points it out: tap “Allow”. The app remembers the permission and asks for it again only if the printer has forgotten it.
 2. Home the machine and set the origin in X and Y on the touchscreen.
 3. Click **Connect** at the top right. Luban and other programs are locked out until you disconnect.
 
@@ -219,7 +219,7 @@ The choices for a drawing are next to the SVG file.
 | Gaps between the engraved lines | Reduce “Line spacing (%)” in the step or “Width of the laser spot” in the machine profile |
 | The laser burns too weakly or not at all | Check “Power” and “Laser on” in the machine profile, then the focus |
 | Drilling or milling reports an error | The profile is set to “no spindle”, as in the template for GRBL laser engravers |
-| “The Snapmaker is busy” | Another program is connected. Disconnect it there and try again. Keep the token |
+| “The Snapmaker is busy” | Another program is connected. Disconnect it there and try again. If there is none, the printer may have forgotten the app: after a minute the app offers to ask the printer for permission again |
 | “The Snapmaker is not homed” | Home it on the touchscreen, then set the origin again |
 | Artwork and photo do not match | Check the material thickness, take the photo again, and run “Calibrate camera …” |
 

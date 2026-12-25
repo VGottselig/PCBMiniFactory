@@ -52,7 +52,8 @@ Everything is in `%APPDATA%\PCBMiniFactory`, or in the folder `data` next to the
 
 | File | Contents |
 |---|---|
-| `machines\*.json`, `settings.json` | machine profiles including API key and token, and the selected machine |
+| `machines\*.json`, `settings.json` | machine profiles including API key, and the selected machine |
+| `snapmaker-tokens.json` | tokens of the Snapmaker printers by address, requested by the app; a token in a profile comes from an earlier version |
 | `process.json`, `ui.json` | board app: steps, blank, window |
 | `updates.json` | update check: on or off, last check, latest version |
 | `svg.json`, `svg-ui.json`, `svg-draft.*` | SVGMiniFactory: steps, materials, window, unsaved drawing |

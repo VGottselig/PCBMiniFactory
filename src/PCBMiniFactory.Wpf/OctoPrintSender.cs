@@ -2,6 +2,7 @@ using PCBMiniFactory.Machine;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -29,13 +30,21 @@ namespace PCBMiniFactory.Wpf
             // The Snapmaker recognises laser and CNC by the extension (.nc, .cnc), OctoPrint only accepts .gcode.
             var named = direct ? programs : programs.Select(p => p with { FileName = OctoPrintClient.UploadName(p.FileName) }).ToList();
             IMachineConnection own = null;
+            using var cancel = new CancellationTokenSource();
+            ConfirmOnDeviceWindow confirm = null;
 
             busy(true);
             status("Connecting to " + target + " …");
             try
             {
                 var connection = open ?? (own = MachineConnections.Create(profile));
-                var server = await connection.ConnectAsync();
+                if (own is IAccessRequest access)
+                    access.AwaitingConfirmation += waiting => owner.Dispatcher.Invoke(() =>
+                    {
+                        confirm?.Done();
+                        confirm = waiting ? ConfirmOnDeviceWindow.Open(owner, target, cancel.Cancel) : null;
+                    });
+                var server = await connection.ConnectAsync(cancel.Token);
                 var jobs = (IJobControl)connection;
                 var state = await connection.GetStatusAsync();
                 busy(false);
@@ -74,6 +83,11 @@ namespace PCBMiniFactory.Wpf
                 return start == true
                     ? "Started: " + sent[0].Name + (sent.Count > 1 ? " · uploaded: " + string.Join(" · ", sent.Skip(1).Select(s => s.Name)) : "")
                     : "Uploaded: " + string.Join(" · ", sent.Select(s => s.Name));
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                status("Sending to " + target + " cancelled.");
+                return null;
             }
             catch (MachineConnectionException ex)
             {

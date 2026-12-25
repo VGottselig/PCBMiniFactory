@@ -10,8 +10,17 @@ namespace PCBMiniFactory.Machine
         /// <summary>Name of the target for the user interface.</summary>
         public static string TargetName(MachineProfile profile) => IsDirect(profile) ? "Snapmaker" : "OctoPrint";
 
-        public static IMachineConnection Create(MachineProfile profile) => IsDirect(profile)
-            ? new SnapmakerConnection(profile.SnapmakerUrl, profile.SnapmakerToken)
+        /// <param name="tokens">Stored Snapmaker tokens, otherwise those in the settings folder.</param>
+        /// <param name="newToken">Request a new token from the Snapmaker, even if one is stored.</param>
+        public static IMachineConnection Create(MachineProfile profile, SnapmakerTokens tokens = null, bool newToken = false) => IsDirect(profile)
+            ? Snapmaker(profile, tokens ?? SnapmakerTokens.Default, newToken)
             : new OctoPrintConnection(profile.OctoPrintUrl, profile.OctoPrintApiKey);
+
+        private static SnapmakerConnection Snapmaker(MachineProfile profile, SnapmakerTokens tokens, bool newToken)
+        {
+            var connection = new SnapmakerConnection(profile.SnapmakerUrl, newToken ? null : tokens.For(profile));
+            connection.TokenAccepted += token => tokens.Save(connection.Address, token);
+            return connection;
+        }
     }
 }

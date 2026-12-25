@@ -26,8 +26,12 @@ namespace PCBMiniFactory.Wpf
         private readonly Dictionary<PropertyInfo, Func<object>> _readers = new Dictionary<PropertyInfo, Func<object>>();
         private readonly Dictionary<PropertyInfo, Action<object>> _writers = new Dictionary<PropertyInfo, Action<object>>();
 
+        /// <summary>Has no field. Kept so that the access is not lost if only the address of the printer changes.</summary>
+        private string _snapmakerToken;
+
         public MachineProfileWindow(MachineProfile profile)
         {
+            _snapmakerToken = SnapmakerTokens.Default.For(profile) ?? "";
             Title = "Machine";
             Width = 720;
             Height = 760;
@@ -307,7 +311,7 @@ namespace PCBMiniFactory.Wpf
         private void Accept()
         {
             if (!TryReadProfile(out var profile)) return;
-            Result = profile;
+            Result = profile with { SnapmakerToken = _snapmakerToken };
             DialogResult = true;
         }
 
@@ -317,7 +321,9 @@ namespace PCBMiniFactory.Wpf
             if (dialog.ShowDialog(this) != true) return;
             try
             {
-                Show(MachineProfileStore.Load(dialog.FileName));
+                var loaded = MachineProfileStore.Load(dialog.FileName);
+                Show(loaded);
+                if (!string.IsNullOrWhiteSpace(loaded.SnapmakerToken)) _snapmakerToken = loaded.SnapmakerToken;
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is System.Text.Json.JsonException || ex is UnauthorizedAccessException)
             {

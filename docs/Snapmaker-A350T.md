@@ -58,8 +58,10 @@ curl -s -X POST "$H/api/v1/disconnect" --data-urlencode "token=$T"
 
 - Connecting without a token creates a new one, which has to be allowed on the touchscreen. The printer remembers only a few,
   so a new token can displace an existing one. Always reuse yours.
-- Getting a token for the first time (as Luban does it; not tried again for these notes): call `connect` without the field `token`,
-  write down the `token` from the answer, choose “Allow” on the touchscreen, then enter address and token in the machine profile.
+- The app gets its token itself, as Luban does: `connect` without the field `token`, take the `token` from the answer, then query
+  `status`. It is empty (204) until “Allow” has been chosen on the touchscreen. Not yet tried from the app on a real printer.
+- The app requests a new one only if it has none or the printer rejects it (401, or another token in the answer). According to
+  sm2uploader an expired token can also be answered with 403, the same as “busy”; then the app asks the user first.
 - Anyone who has the token can move the machine. Treat it like a password.
 - 403 “busy” means another program is connected: keep the token and try again later.
 - Always disconnect after use. The token does not expire and survives a restart.

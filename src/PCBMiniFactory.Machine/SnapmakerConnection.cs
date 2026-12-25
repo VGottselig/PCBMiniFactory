@@ -18,7 +18,7 @@ namespace PCBMiniFactory.Machine
     /// docs/Snapmaker-A350T.md. The printer allows only one session: while it lasts, Luban, sm2uploader and other
     /// programs are locked out. Focus, measuring and camera are only available with the 10 W laser.
     /// </summary>
-    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, ISpindleHead, IThicknessProbe, IBedCamera, IDetailCamera, IEnclosure
+    public sealed class SnapmakerConnection : IMachineConnection, IJobControl, IFocusSource, ISpindleHead, IThicknessProbe, IBedCamera, IDetailCamera, IEnclosure, IAccessRequest
     {
         /// <summary>JPEG level: 0 is best (14 s), 5 looks the same and takes about 4 s.</summary>
         private const int PhotoQuality = 5;
@@ -62,23 +62,21 @@ namespace PCBMiniFactory.Machine
         };
 
         private readonly HttpClient _http;
-        private readonly string _token;
+        private string _token;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private MachineInfo _info;
         private bool _disposed;
 
         /// <param name="address">e.g. http://192.168.1.60:8080; without a port, 8080 is added.</param>
         /// <param name="token">
-        /// Fixed token already confirmed on the touchscreen. Without a token the printer would create a new one and
-        /// displace an existing one, so it is mandatory.
+        /// Token already confirmed on the touchscreen. Empty or no longer valid: <see cref="ConnectAsync"/> gets a new one,
+        /// which the user has to confirm on the touchscreen. The printer remembers only a few, so never omit a known one.
         /// </param>
         /// <param name="handler">For tests only.</param>
         public SnapmakerConnection(string address, string token, HttpMessageHandler handler = null)
         {
             Address = NormalizeAddress(address);
-            if (string.IsNullOrWhiteSpace(token))
-                throw new MachineConnectionException("No token is entered for the Snapmaker.") { Problem = ConnectionProblem.AccessDenied };
-            _token = token.Trim();
+            _token = string.IsNullOrWhiteSpace(token) ? null : token.Trim();
             _http = handler == null ? new HttpClient() : new HttpClient(handler);
             _http.BaseAddress = Address;
             _http.Timeout = TimeSpan.FromMinutes(5);
@@ -87,6 +85,17 @@ namespace PCBMiniFactory.Machine
         public Uri Address { get; }
 
         public bool IsConnected => _info != null;
+
+        public event Action<bool> AwaitingConfirmation;
+
+        /// <summary>Connected; this token is valid and should be kept.</summary>
+        public event Action<string> TokenAccepted;
+
+        /// <summary>For this long, <see cref="ConnectAsync"/> waits for the user to confirm on the touchscreen.</summary>
+        public TimeSpan ConfirmTimeout { get; init; } = TimeSpan.FromMinutes(2);
+
+        /// <summary>Interval of the queries while waiting for the confirmation.</summary>
+        public TimeSpan ConfirmPoll { get; init; } = TimeSpan.FromSeconds(1);
 
         public static Uri NormalizeAddress(string address)
         {
@@ -105,12 +114,76 @@ namespace PCBMiniFactory.Machine
             await _gate.WaitAsync(cancel);
             try
             {
-                return await OpenSession(cancel);
+                return await RequestAccess(cancel);
             }
             finally
             {
                 _gate.Release();
             }
+        }
+
+        /// <summary>
+        /// Opens the session and gets a new token if there is none or the printer rejects it. As in Luban: the printer names
+        /// the token in its answer and reports an empty status until the user has confirmed on the touchscreen.
+        /// </summary>
+        private async Task<MachineInfo> RequestAccess(CancellationToken cancel)
+        {
+            string known = _token;
+            bool opened = false, waiting = false, first = true;
+            try
+            {
+                var info = await OpenSession(cancel, anyToken: true);
+                opened = true;
+                _info = null;
+                var until = DateTime.UtcNow + ConfirmTimeout;
+                while (true)
+                {
+                    using var response = await Exchange(() => Get("api/v1/status"), cancel);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        if (response.StatusCode != HttpStatusCode.NoContent && (await response.Content.ReadAsStringAsync(cancel)).Trim() is not ("" or "{}")) break;
+                    }
+                    else if (_token == known && !waiting) break; // The token was fine; the session itself is handled as usual.
+                    else if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                        throw Denied("The connection was refused on the touchscreen of the Snapmaker.");
+                    else throw await Error(response);
+                    if (DateTime.UtcNow >= until) throw Denied("The connection was not confirmed on the touchscreen of the Snapmaker.");
+                    // With a known token a single empty answer is not yet a question on the touchscreen.
+                    if (!waiting && (_token != known || !first)) AwaitingConfirmation?.Invoke(waiting = true);
+                    first = false;
+                    await Task.Delay(ConfirmPoll, cancel);
+                }
+                _info = info;
+                try { TokenAccepted?.Invoke(_token); }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+                {
+                    // The connection works; only the printer will ask again next time.
+                }
+                return info;
+            }
+            catch
+            {
+                if (opened) await Abandon();
+                // An unconfirmed token is worthless; the known one stays.
+                _token = known;
+                throw;
+            }
+            finally
+            {
+                if (waiting) AwaitingConfirmation?.Invoke(false);
+            }
+        }
+
+        /// <summary>Releases the printer after an attempt that did not succeed.</summary>
+        private async Task Abandon()
+        {
+            _info = null;
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                (await Exchange(() => Form("api/v1/disconnect"), timeout.Token)).Dispose();
+            }
+            catch (Exception ex) when (ex is MachineConnectionException || ex is OperationCanceledException) { }
         }
 
         public async Task DisconnectAsync(CancellationToken cancel = default)
@@ -447,7 +520,7 @@ namespace PCBMiniFactory.Machine
         private async Task<JsonElement> ReadStatus(CancellationToken cancel)
         {
             using var response = await Request(() => Get("api/v1/status"), cancel);
-            if (response.StatusCode == HttpStatusCode.NoContent) throw WaitingForAllow();
+            if (response.StatusCode == HttpStatusCode.NoContent) throw Denied("The Snapmaker is waiting for permission on its touchscreen. Please connect again.");
             return await Json(response, cancel);
         }
 
@@ -477,17 +550,29 @@ namespace PCBMiniFactory.Machine
                 ?? throw NotReady("For “" + info.Name + "” the camera and measuring positions are not known.");
         }
 
-        private async Task<MachineInfo> OpenSession(CancellationToken cancel)
+        /// <param name="anyToken">Accept a new token. Not within a session, where the user is not expecting a question.</param>
+        private async Task<MachineInfo> OpenSession(CancellationToken cancel, bool anyToken = false)
         {
             _info = null;
             using var response = await Exchange(() => Form("api/v1/connect"), cancel);
+            // Forbidden means busy: the token may well be valid, so it must be kept.
             if (response.StatusCode == HttpStatusCode.Forbidden)
                 throw new MachineConnectionException("The Snapmaker is busy: another connection holds it, e.g. Luban or sm2uploader.")
                     { Problem = ConnectionProblem.Busy };
-            if (response.StatusCode == HttpStatusCode.Unauthorized) throw WaitingForAllow();
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                if (!anyToken || _token == null) throw Denied("The Snapmaker refuses the connection.");
+                string known = _token;
+                _token = null;
+                try { return await OpenSession(cancel, true); }
+                catch { _token = known; throw; }
+            }
             if (!response.IsSuccessStatusCode) throw await Error(response);
             var json = await Json(response, cancel);
-            if (Text(json, "token") != _token) throw WaitingForAllow();
+            string token = Text(json, "token");
+            if (string.IsNullOrEmpty(token)) throw Denied("The Snapmaker did not grant access.");
+            if (token != _token && !anyToken) throw Denied("The Snapmaker no longer accepts the access of the app. Please connect again.");
+            _token = token;
             string series = Text(json, "series") ?? "Snapmaker";
             var model = Models.FirstOrDefault(m => series.Contains(m.Series, StringComparison.OrdinalIgnoreCase));
             return _info = new MachineInfo(series, Address) { WorkArea = model == null ? null : new Bounds2D(0, 0, model.SizeX, model.SizeY) };
@@ -539,12 +624,12 @@ namespace PCBMiniFactory.Machine
         }
 
         private HttpRequestMessage Get(string path, string query = "") =>
-            new HttpRequestMessage(HttpMethod.Get, path + "?" + query + "token=" + Uri.EscapeDataString(_token));
+            new HttpRequestMessage(HttpMethod.Get, path + "?" + query + "token=" + Uri.EscapeDataString(_token ?? ""));
 
         private HttpRequestMessage Form(string path, params (string Name, string Value)[] fields) =>
             new HttpRequestMessage(HttpMethod.Post, path)
             {
-                Content = new FormUrlEncodedContent(fields.Prepend(("token", _token)).Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))),
+                Content = new FormUrlEncodedContent((_token == null ? fields : fields.Prepend(("token", _token))).Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))),
             };
 
         private static ByteArrayContent Part(string name, byte[] data, string fileName = null)
@@ -580,9 +665,7 @@ namespace PCBMiniFactory.Machine
 
         private static MachineConnectionException NotReady(string message) => new MachineConnectionException(message) { Problem = ConnectionProblem.NotReady };
 
-        private static MachineConnectionException WaitingForAllow() =>
-            new MachineConnectionException("The Snapmaker does not accept the token. Please do not confirm a prompt on the touchscreen, but check the token in the profile.")
-                { Problem = ConnectionProblem.AccessDenied };
+        private static MachineConnectionException Denied(string message) => new MachineConnectionException(message) { Problem = ConnectionProblem.AccessDenied };
 
         private static string Format(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 

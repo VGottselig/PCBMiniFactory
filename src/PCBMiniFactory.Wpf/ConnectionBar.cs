@@ -40,6 +40,9 @@ namespace PCBMiniFactory.Wpf
         private bool _enclosureBusy;
         private readonly OriginTracker _origin = new OriginTracker();
         private MachineProfile _profile;
+        private ConfirmOnDeviceWindow _confirm;
+        private DateTime? _busySince;
+        private bool _askedForNewToken;
 
         public ConnectionBar()
         {
@@ -92,6 +95,8 @@ namespace PCBMiniFactory.Wpf
                 _origin.Update(state.Status);
                 if (_origin.Origin is Point2D now && now != before) OriginChanged?.Invoke(now);
                 Refresh();
+                ShowConfirm(state.Phase == MonitorPhase.Confirming && _monitor.State.Phase == MonitorPhase.Confirming);
+                _ = OfferNewToken(state);
                 _ = ReadEnclosure();
             }));
             Refresh();
@@ -159,7 +164,7 @@ namespace PCBMiniFactory.Wpf
         /// <summary>The connected device; null while there is no connection.</summary>
         public MachineInfo Info => _monitor.State.Info;
 
-        /// <summary>New or changed profile. If the address or the token changes, the connection is closed.</summary>
+        /// <summary>New or changed profile. If the address changes, the connection is closed.</summary>
         public async void SetProfile(MachineProfile profile)
         {
             var old = _profile;
@@ -167,7 +172,7 @@ namespace PCBMiniFactory.Wpf
             _name.Text = profile.Name;
             Refresh();
             if (old == null || !_monitor.IsActive) return;
-            if (old.SnapmakerUrl != profile.SnapmakerUrl || old.SnapmakerToken != profile.SnapmakerToken
+            if (old.SnapmakerUrl != profile.SnapmakerUrl
                 || old.OctoPrintUrl != profile.OctoPrintUrl || old.OctoPrintApiKey != profile.OctoPrintApiKey)
                 await _monitor.StopAsync();
         }
@@ -265,6 +270,47 @@ namespace PCBMiniFactory.Wpf
             }
         }
 
+        /// <summary>The question on the touchscreen is easily missed, so a window of its own points to it.</summary>
+        private void ShowConfirm(bool show)
+        {
+            if (!show)
+            {
+                _confirm?.Done();
+                _confirm = null;
+            }
+            else if (_confirm == null)
+                _confirm = ConfirmOnDeviceWindow.Open(Window.GetWindow(this), MachineConnections.TargetName(_profile), async () =>
+                {
+                    _confirm = null;
+                    await _monitor.StopAsync();
+                });
+        }
+
+        /// <summary>
+        /// "Busy" can also mean that the printer no longer knows the token. A new one could displace that of another program,
+        /// so only the user decides on it, once per connection attempt and after a while.
+        /// </summary>
+        private async Task OfferNewToken(MonitorState state)
+        {
+            if (state is not { Phase: MonitorPhase.Waiting, Problem: ConnectionProblem.Busy })
+            {
+                _busySince = null;
+                return;
+            }
+            _busySince ??= DateTime.UtcNow;
+            if (_askedForNewToken || DateTime.UtcNow - _busySince < TimeSpan.FromMinutes(1) || !MachineConnections.IsDirect(_profile)
+                || SnapmakerTokens.Default.For(_profile) == null) return;
+            _askedForNewToken = true;
+            var profile = _profile;
+            var answer = MessageBox.Show(Window.GetWindow(this), "The Snapmaker has been refusing the connection for a minute.\n\n"
+                + "Usually another program is connected, e.g. Luban or sm2uploader. Disconnect it there; the app keeps trying.\n\n"
+                + "If no other program is connected, the printer may have forgotten this app. Ask the printer for permission again?",
+                "Connect", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes || !ReferenceEquals(profile, _profile) || _monitor.State.Phase != MonitorPhase.Waiting) return;
+            await _monitor.StopAsync();
+            _monitor.Start(MachineConnections.Create(profile, newToken: true));
+        }
+
         private async Task Toggle()
         {
             if (_monitor.IsActive)
@@ -276,6 +322,7 @@ namespace PCBMiniFactory.Wpf
             }
             try
             {
+                _askedForNewToken = false;
                 _monitor.Start(MachineConnections.Create(_profile));
             }
             catch (MachineConnectionException ex)
@@ -297,7 +344,7 @@ namespace PCBMiniFactory.Wpf
             System.Windows.Automation.AutomationProperties.SetName(_chip, "Machine");
             if (!connected) _menu.IsOpen = false;
             _connect.Visibility = Shown(configured && !connected);
-            _connect.Content = state.Phase is MonitorPhase.Connecting or MonitorPhase.Waiting ? "Cancel" : "Connect";
+            _connect.Content = state.Phase is MonitorPhase.Connecting or MonitorPhase.Waiting or MonitorPhase.Confirming ? "Cancel" : "Connect";
             _connect.ToolTip = "Connects and stays connected. With the Snapmaker, Luban, sm2uploader and other programs are locked out meanwhile.";
             // Pause and stop without going through the menu.
             _pause.Visibility = _stop.Visibility = Shown(JobActive && _monitor.Connection is IJobControl);
@@ -309,7 +356,7 @@ namespace PCBMiniFactory.Wpf
             _dot.Fill = new SolidColorBrush(state.Phase switch
             {
                 MonitorPhase.Connected => Color.FromRgb(0x2E, 0x9E, 0x44),
-                MonitorPhase.Connecting or MonitorPhase.Waiting => Color.FromRgb(0xE0, 0x9A, 0x1A),
+                MonitorPhase.Connecting or MonitorPhase.Waiting or MonitorPhase.Confirming => Color.FromRgb(0xE0, 0x9A, 0x1A),
                 MonitorPhase.Failed => Color.FromRgb(0xC4, 0x2B, 0x1C),
                 _ => Color.FromRgb(0xB0, 0xB6, 0xBF),
             });
@@ -326,6 +373,7 @@ namespace PCBMiniFactory.Wpf
             {
                 case MonitorPhase.Disconnected: return "not connected";
                 case MonitorPhase.Connecting: return "Connecting …";
+                case MonitorPhase.Confirming: return "Tap “Allow” on the touchscreen";
                 case MonitorPhase.Waiting: return "Waiting: " + state.Message;
                 case MonitorPhase.Failed: return state.Message;
             }

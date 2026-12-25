@@ -13,12 +13,19 @@ namespace PCBMiniFactory.Machine
         /// <summary>Busy or unreachable; it keeps trying.</summary>
         Waiting,
 
+        /// <summary>The device asks on its own screen for permission; see <see cref="IAccessRequest"/>.</summary>
+        Confirming,
+
         /// <summary>Given up, e.g. wrong token.</summary>
         Failed,
     }
 
     /// <param name="Status">Only in <see cref="MonitorPhase.Connected"/>.</param>
-    public sealed record MonitorState(MonitorPhase Phase, MachineInfo Info = null, MachineStatus Status = null, string Message = "");
+    public sealed record MonitorState(MonitorPhase Phase, MachineInfo Info = null, MachineStatus Status = null, string Message = "")
+    {
+        /// <summary>Why it is waiting; only in <see cref="MonitorPhase.Waiting"/>.</summary>
+        public ConnectionProblem? Problem { get; init; }
+    }
 
     /// <summary>
     /// Keeps a connection open and queries the status regularly. Runs entirely in the background;
@@ -47,7 +54,7 @@ namespace PCBMiniFactory.Machine
         public MonitorState State => _state;
 
         /// <summary>Whether it is connected or currently trying to connect.</summary>
-        public bool IsActive => _state.Phase is MonitorPhase.Connecting or MonitorPhase.Connected or MonitorPhase.Waiting;
+        public bool IsActive => _state.Phase is MonitorPhase.Connecting or MonitorPhase.Connected or MonitorPhase.Waiting or MonitorPhase.Confirming;
 
         /// <summary>The open connection, e.g. for uploading; null while there is none.</summary>
         public IMachineConnection Connection => _state.Phase == MonitorPhase.Connected ? _connection : null;
@@ -79,6 +86,8 @@ namespace PCBMiniFactory.Machine
         private async Task Run(IMachineConnection connection, CancellationToken cancel)
         {
             var end = new MonitorState(MonitorPhase.Disconnected);
+            if (connection is IAccessRequest access)
+                access.AwaitingConfirmation += waiting => Set(new MonitorState(waiting ? MonitorPhase.Confirming : MonitorPhase.Connecting));
             try
             {
                 MachineInfo info = null;
@@ -93,7 +102,7 @@ namespace PCBMiniFactory.Machine
                     catch (MachineConnectionException ex) when (ex.Problem is ConnectionProblem.Busy or ConnectionProblem.Unreachable
                         || (info != null && ex.Problem != ConnectionProblem.AccessDenied))
                     {
-                        Set(new MonitorState(MonitorPhase.Waiting, info, null, ex.Message));
+                        Set(new MonitorState(MonitorPhase.Waiting, info, null, ex.Message) { Problem = ex.Problem });
                         wait = _retry;
                     }
                     await Task.Delay(wait, cancel);

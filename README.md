@@ -156,9 +156,9 @@ The **[user guide](docs/User-Guide.md)** leads from the first start to the finis
 
 With an address in the machine profile, **Connect** appears at the top right.
 
-- **Snapmaker 2.0 directly** (address and token): state and head position, light and fan, photo of the bed as a background, measuring the material
+- **Snapmaker 2.0 directly** (only the address; the printer asks once on its touchscreen): state and head position, light and fan, photo of the bed as a background, measuring the material
   thickness, starting, pausing and stopping. Focus, measuring and photos need the 10 W laser. Only one program can be connected at a time, so Luban is
-  locked out meanwhile. How to get the token and more background: [docs/Snapmaker-A350T.md](docs/Snapmaker-A350T.md#token).
+  locked out meanwhile. More background: [docs/Snapmaker-A350T.md](docs/Snapmaker-A350T.md#token).
 - **OctoPrint** (address and API key), also for sm2uploader: sending and starting files.
 - **Any other machine**: save the G-code and run it as usual.
 

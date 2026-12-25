@@ -26,17 +26,25 @@ namespace PCBMiniFactory.Tests
             public string ReturnedToken = Token, Status = "IDLE", Head = "TOOLHEAD_LASER_2", Homed = "true", Focus = "40", Enclosure = "true", Led = "100", Fan = "0", ProbeQuery = "", PhotoQuery = "";
             public bool ProbeFails;
 
+            // Permission on the touchscreen: "Expired" rejects the known token, "Pending" is the number of empty status answers.
+            public bool Expired, Refused;
+            public int Pending;
+            public string Current = Token;
+
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
             {
                 string body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(cancel);
                 string path = request.RequestUri.AbsolutePath.Split('/').Last();
-                Assert.Contains(Token, body + request.RequestUri.Query);
+                bool none = path == "connect" && !body.Contains("token=");
+                if (!none) Assert.Contains(path == "connect" ? "token=" : Current, body + request.RequestUri.Query);
                 if (path == "connect")
                 {
-                    Log.Add(path);
+                    Log.Add(none ? "connect:none" : path);
                     if (Busy) return Reply(HttpStatusCode.Forbidden, "Failed to connect");
+                    if (Expired && !none) return Reply(HttpStatusCode.Unauthorized, "");
                     Session = true;
-                    return Reply(HttpStatusCode.OK, "{\"token\":\"" + ReturnedToken + "\",\"series\":\"Snapmaker 2.0 A350\",\"headType\":4}");
+                    Current = none ? "fresh" : ReturnedToken;
+                    return Reply(HttpStatusCode.OK, "{\"token\":\"" + Current + "\",\"series\":\"Snapmaker 2.0 A350\",\"headType\":4}");
                 }
                 if (!Session)
                 {
@@ -50,6 +58,12 @@ namespace PCBMiniFactory.Tests
                     case "disconnect":
                         Session = false;
                         return Reply(HttpStatusCode.OK, "");
+                    case "status" when Pending > 0:
+                        Pending--;
+                        return new HttpResponseMessage(HttpStatusCode.NoContent);
+                    case "status" when Refused:
+                        Session = false;
+                        return Reply(HttpStatusCode.Unauthorized, "");
                     case "status":
                         return Reply(HttpStatusCode.OK, "{\"status\":\"" + Status + "\",\"x\":129.5,\"y\":54.5,\"z\":-13.728,\"homed\":" + Homed
                             + ",\"offsetX\":-102.5,\"offsetY\":-123.5,\"offsetZ\":-41.728,\"toolHead\":\"" + Head + "\",\"laserFocalLength\":" + Focus
@@ -142,13 +156,6 @@ namespace PCBMiniFactory.Tests
             Assert.Equal(expected, SnapmakerConnection.NormalizeAddress(input).ToString());
 
         [Fact]
-        public void Snapmaker_WithoutToken_IsRefused()
-        {
-            var ex = Assert.Throws<MachineConnectionException>(() => new SnapmakerConnection("snapmaker.test", " "));
-            Assert.Equal(ConnectionProblem.AccessDenied, ex.Problem);
-        }
-
-        [Fact]
         public async Task Snapmaker_ConnectsAndFreesTheDeviceOnDispose()
         {
             var server = new FakeSnapmaker();
@@ -160,7 +167,7 @@ namespace PCBMiniFactory.Tests
             Assert.True(connection.IsConnected);
             await connection.DisposeAsync();
             Assert.False(server.Session);
-            Assert.Equal(new[] { "connect", "disconnect" }, server.Log);
+            Assert.Equal(new[] { "connect", "status", "disconnect" }, server.Log);
         }
 
         [Fact]
@@ -177,13 +184,131 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public async Task Snapmaker_OtherTokenInAnswer_IsRejected()
+        public async Task Snapmaker_KnownToken_AsksNothing()
         {
-            await using var connection = new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "new" });
+            var server = new FakeSnapmaker();
+            var (connection, log) = Requesting(server, Token);
+            await using var _ = connection;
+
+            await connection.ConnectAsync(Cancel);
+
+            Assert.Equal(new[] { "connect", "status" }, server.Log);
+            Assert.Equal(new[] { "accepted " + Token }, log);
+        }
+
+        [Theory]
+        [InlineData(null, false, "", "connect:none")]
+        [InlineData(Token, true, "", "connect,connect:none")]
+        [InlineData(Token, false, "new", "connect")]
+        public async Task Snapmaker_NoOrExpiredToken_GetsANewOne_AfterConfirmation(string token, bool expired, string returned, string connects)
+        {
+            var server = new FakeSnapmaker { Expired = expired, Pending = 3 };
+            if (returned != "") server.ReturnedToken = returned;
+            var (connection, log) = Requesting(server, token);
+            await using var _ = connection;
+
+            var info = await connection.ConnectAsync(Cancel);
+
+            Assert.Equal("Snapmaker 2.0 A350", info.Name);
+            Assert.True(connection.IsConnected);
+            Assert.Equal(connects.Split(','), server.Log.Where(l => l.StartsWith("connect")));
+            Assert.Equal(new[] { "waiting True", "accepted " + (returned == "" ? "fresh" : returned), "waiting False" }, log);
+            Assert.Equal(MachineState.Idle, (await connection.GetStatusAsync(Cancel)).State);
+        }
+
+        [Theory]
+        [InlineData(1, true, "refused")]
+        [InlineData(int.MaxValue, false, "not confirmed")]
+        public async Task Snapmaker_NotConfirmed_IsReported_AndReleased(int pending, bool refused, string message)
+        {
+            var server = new FakeSnapmaker { Expired = true, Pending = pending, Refused = refused };
+            var (connection, log) = Requesting(server, Token);
+            await using var _ = connection;
 
             var ex = await Assert.ThrowsAsync<MachineConnectionException>(() => connection.ConnectAsync(Cancel));
 
             Assert.Equal(ConnectionProblem.AccessDenied, ex.Problem);
+            Assert.Contains(message, ex.Message);
+            Assert.Equal(new[] { "waiting True", "waiting False" }, log);
+            Assert.False(server.Session);
+            Assert.False(connection.IsConnected);
+        }
+
+        [Fact]
+        public async Task Snapmaker_Cancelled_WhileWaiting_ReleasesThePrinter()
+        {
+            var server = new FakeSnapmaker { Pending = int.MaxValue };
+            var (connection, log) = Requesting(server, null);
+            await using var _ = connection;
+            using var cancel = new CancellationTokenSource();
+            connection.AwaitingConfirmation += waiting => { if (waiting) cancel.Cancel(); };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.ConnectAsync(cancel.Token));
+
+            Assert.Equal("disconnect", server.Log.Last());
+            Assert.False(server.Session);
+        }
+
+        [Fact]
+        public async Task Snapmaker_Busy_NeverRequestsANewToken()
+        {
+            var server = new FakeSnapmaker { Busy = true, Expired = true };
+            var (connection, log) = Requesting(server, Token);
+            await using var _ = connection;
+
+            for (int i = 0; i < 3; i++) await Assert.ThrowsAsync<MachineConnectionException>(() => connection.ConnectAsync(Cancel));
+
+            Assert.Equal(new[] { "connect", "connect", "connect" }, server.Log);
+            Assert.Empty(log);
+        }
+
+        [Fact]
+        public async Task Snapmaker_LostSession_DoesNotAskInTheMiddleOfTheWork()
+        {
+            var server = new FakeSnapmaker();
+            await using var connection = await Connected(server);
+            (server.Session, server.Expired) = (false, true);
+
+            var ex = await Assert.ThrowsAsync<MachineConnectionException>(() => connection.SetLightAsync(true, Cancel));
+
+            Assert.Equal(ConnectionProblem.AccessDenied, ex.Problem);
+            Assert.DoesNotContain("connect:none", server.Log);
+        }
+
+        private static (SnapmakerConnection, List<string>) Requesting(FakeSnapmaker server, string token)
+        {
+            var log = new List<string>();
+            var connection = new SnapmakerConnection("snapmaker.test", token, server)
+                { ConfirmPoll = TimeSpan.FromMilliseconds(5), ConfirmTimeout = TimeSpan.FromMilliseconds(500) };
+            connection.AwaitingConfirmation += waiting => log.Add("waiting " + waiting);
+            connection.TokenAccepted += accepted => log.Add("accepted " + accepted);
+            return (connection, log);
+        }
+
+        [Fact]
+        public void Tokens_StoredOneWins_OldOneFromTheProfileStays()
+        {
+            string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pcbmf-" + Guid.NewGuid());
+            try
+            {
+                var tokens = new SnapmakerTokens(root);
+                var profile = new MachineProfile { SnapmakerUrl = "Snapmaker.test", SnapmakerToken = " old " };
+                var address = SnapmakerConnection.NormalizeAddress(profile.SnapmakerUrl);
+                Assert.Equal("old", tokens.For(profile));
+                Assert.Null(tokens.For(profile with { SnapmakerToken = "" }));
+
+                tokens.Save(address, "new");
+                tokens.Save(SnapmakerConnection.NormalizeAddress("other.test"), "second");
+
+                tokens = new SnapmakerTokens(root);
+                Assert.Equal("new", tokens.For(profile with { SnapmakerUrl = "http://snapmaker.test:8080" }));
+                Assert.Equal("second", tokens.For(profile with { SnapmakerUrl = "other.test" }));
+                Assert.Equal("old", tokens.For(profile with { SnapmakerUrl = "third.test" }));
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, true);
+            }
         }
 
         [Fact]
@@ -519,12 +644,26 @@ namespace PCBMiniFactory.Tests
         }
 
         [Fact]
-        public async Task Monitor_WrongToken_GivesUp_AndCanStartAgain()
+        public async Task Monitor_ReportsTheQuestionOnTheTouchscreen()
+        {
+            var server = new FakeSnapmaker { Pending = 20 };
+            var monitor = FastMonitor();
+            monitor.Start(new SnapmakerConnection("snapmaker.test", null, server) { ConfirmPoll = TimeSpan.FromMilliseconds(10) });
+            await WaitFor(monitor, s => s.Phase == MonitorPhase.Confirming);
+            Assert.True(monitor.IsActive);
+            Assert.Null(monitor.Connection);
+            await WaitFor(monitor, s => s.Phase == MonitorPhase.Connected);
+            await monitor.StopAsync();
+            Assert.False(server.Session);
+        }
+
+        [Fact]
+        public async Task Monitor_Refused_GivesUp_AndCanStartAgain()
         {
             var monitor = FastMonitor();
-            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "new" }));
+            monitor.Start(new SnapmakerConnection("snapmaker.test", Token, new FakeSnapmaker { ReturnedToken = "new", Refused = true }));
             var failed = await WaitFor(monitor, s => s.Phase == MonitorPhase.Failed);
-            Assert.Contains("token", failed.Message);
+            Assert.Contains("refused", failed.Message);
             Assert.False(monitor.IsActive);
             await monitor.StopAsync();
 
