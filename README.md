@@ -8,7 +8,7 @@ such as the Snapmaker A350T or a printer converted with Marlin.
 
 ![PCBMiniFactory with the laser paths of a copper layer](docs/images/board-app.png)
 
-> **Drilling and milling (CNC) are untested.** The G-code for the spindle has only been checked by automated tests, never on a real machine.
+> **Drilling and milling (CNC) are untested.** In the current version, the G-code for the spindle has only been checked by automated tests, not on a real machine.
 > The laser functions have been used on one Snapmaker A350T. Please read [Safety and disclaimer](#safety-and-disclaimer) first.
 
 There are two Windows apps on the same core:
@@ -18,6 +18,19 @@ There are two Windows apps on the same core:
 - **SVGMiniFactory** engraves, cuts and mills SVG drawings, with a choice for every object.
 
 ![SVGMiniFactory with an engraved and cut key tag](docs/images/svg-app.png)
+
+## The story behind it
+
+It started more than ten years ago with a Prusa i3 clone, a 3D-printed bracket for a laser module, and a drill. With a G-code generator of my own,
+I made my first circuit boards on it.
+
+Other projects at the time lasered boards from PDF files, line by line like a raster image. I took a different route: with [GerberTools](https://github.com/ThisIsNotRocketScience/GerberTools),
+the Clipper library and my own G-code, the laser **followed the copper traces in parallel paths**. The boards came out in impressive quality, which was exactly the point.
+That idea is still at the heart of this project.
+
+Then the Prusa clone gave up the ghost, and the project went quiet. Recently I found the perfect successor in the Snapmaker A350, but its software left me wanting more, once again.
+So I brought the project back to life, this time with the help of [Claude](https://claude.com/claude-code). It went surprisingly fast,
+and it has grown to a size I would never have managed without AI.
 
 ## Why not just Snapmaker Luban?
 
@@ -92,7 +105,8 @@ Download from the [releases](https://github.com/VGottselig/PCBMiniFactory/releas
 Requirements: Windows 10 or 11, 64 bit. .NET is included. The files are not signed, so Windows SmartScreen may warn on the first start
 (“More info” → “Run anyway”). `SHA256SUMS.txt` contains the checksums.
 
-**Updating:** run the new setup over the old one, or unpack the new ZIP and copy your `data` folder into it. Settings of the
+**Updating:** the apps ask GitHub at most once a day whether there is a new version and show a notice at the bottom right. A click opens the download page;
+nothing is downloaded or installed by itself. You can switch this off under **Settings …**. To update, run the new setup over the old one, or unpack the new ZIP and copy your `data` folder into it. Settings of the
 installed version are in `%APPDATA%\PCBMiniFactory` and stay when uninstalling.
 
 ## First steps
