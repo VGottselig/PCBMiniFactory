@@ -6,15 +6,62 @@ such as the Snapmaker A350T or a printer converted with Marlin.
 [![Build](https://github.com/VGottselig/PCBMiniFactory/actions/workflows/build.yml/badge.svg)](https://github.com/VGottselig/PCBMiniFactory/actions/workflows/build.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-![Board app with the laser paths of a copper layer](docs/images/board-app.png)
+![PCBMiniFactory with the laser paths of a copper layer](docs/images/board-app.png)
 
 There are two Windows apps on the same core:
 
 - **PCBMiniFactory** makes circuit boards at home: expose or isolate copper, solder mask, silkscreen, drilling, stencil and
   cutting out, single- or double-sided.
-- **PCBMiniFactory SVG** engraves, cuts and mills SVG drawings, with a choice for every object.
+- **SVGMiniFactory** engraves, cuts and mills SVG drawings, with a choice for every object.
 
-![SVG app with an engraved and cut key tag](docs/images/svg-app.png)
+![SVGMiniFactory with an engraved and cut key tag](docs/images/svg-app.png)
+
+## Why not just Snapmaker Luban?
+
+[Luban](https://github.com/Snapmaker/Luban) is the maker's own software for Snapmaker machines and does a lot more than this project. PCBMiniFactory is for what is missing there:
+
+- **From Gerber data to the finished board.** Luban does not import Gerber or drill files. Here a ZIP file from your PCB program becomes a list of steps
+  in working order: copper, solder mask, silkscreen, one step per drill bit, stencil and cutting out with tabs.
+- **Sharper edges.** Filled areas are traced along their contour as well as hatched, with the laser line lying just inside the edge. Curves and slanted edges
+  become smooth instead of ending in steps. Luban fills with parallel lines only; the contour needs a second toolpath there. The number of contour paths can be set.
+- **Two sides that match.** Alignment pins hold the blank, and the bottom side is mirrored at their axis automatically.
+- **Machines of other brands.** Luban supports Snapmaker machines only. Here you choose a template for your firmware: Marlin, for example a converted 3D printer,
+  or GRBL, for example a laser engraver or a 3018 router. Every command can be changed in the machine profile, so other G-code machines can be set up too.
+- **OctoPrint.** The app finds OctoPrint on the network, uploads the job, starts it if you allow that, and can pause and stop it. Luban can receive files the way OctoPrint does,
+  but it cannot send to an OctoPrint server.
+- **Material tests with an energy limit.** Set the minimum and maximum energy with a slider, and fields that would be too weak or would only burn the material are left out.
+  That saves time and material. Luban always lasers the whole matrix.
+- **Material test for cutting too.** Luban varies speed and power. Here there is also a matrix of speed and number of passes.
+- **Close-ups with the camera.** Besides the photo of the whole bed, the camera of the 10 W laser moves close above a point you click and shows it about 2.6 times finer,
+  to scale and in the right place behind the artwork. This helps to hit small parts and edges. Luban takes a single photo from a fixed height with this laser.
+- **More accurate camera calibration.** The app lasers a grid of small crosses on paper, finds them in the photo and corrects the picture over the whole bed.
+  On the tested A350T, the mean error fell from 0.7 mm to 0.24 mm and the largest from 2.2 mm to 0.65 mm. Luban relies on the four points of the calibration in the
+  device, or four corners set by hand. The calibration in the device stays unchanged.
+- **Everything you enter is remembered.** The settings of every step, materials, material test, window and the last drawing are there again at the next start,
+  without saving a project. Even an unsaved drawing comes back. The choices for the objects of a drawing are stored next to its file.
+- **You choose where the thickness is measured.** Click a point in the preview, for example beside a hole or a clamp. Luban calculates the point from the origin and work area.
+
+| | PCBMiniFactory | Luban 4.15 |
+|---|---|---|
+| Gerber and drill files | yes | no |
+| Machines | Marlin, GRBL, Snapmaker A350T, own profiles | Snapmaker |
+| Send to OctoPrint | yes | no |
+| Filling an area | contour and hatching in one step | parallel lines or dots |
+| Material test | speed × power, speed × passes | speed × power |
+| Energy limit in the material test | minimum and maximum | no |
+| Material thickness | measured at a point you click, or typed in | measured at a calculated point, or typed in |
+| Bed photo as background, start from the PC | Snapmaker with the 10 W laser | yes |
+| Close-up photos | Snapmaker with the 10 W laser | no |
+| Camera calibration | grid over the bed | four points |
+| Drawings | SVG | SVG, DXF, pixel images and more |
+| 3D printing, rotary module | no | yes |
+| Systems | Windows | Windows, macOS, Linux |
+| Tested on | one A350T; other machines and OctoPrint by automated tests only | the maker's machines |
+| Licence | MIT | AGPL-3.0 |
+
+**Stay with Luban** for 3D printing, photo engraving, the rotary module, or if you want the maker's support. Both can be used side by side, but only one can be connected to the machine at a time.
+
+<sub>Compared in December 2026 with Luban 4.15.2, from its source code, Snapmaker's documentation and, for the filling, the output of version 4.15.0. Please report anything that is no longer right.</sub>
 
 ## Safety
 
@@ -42,47 +89,20 @@ installed version are in `%APPDATA%\PCBMiniFactory` and stay when uninstalling.
 
 ## First steps
 
-1. Open **Settings …** and choose a machine: *Marlin (default)* or *Snapmaker A350T*. Every command, speed and limit can be changed,
-   and you can add machines of your own.
+1. Open **Settings …** and choose a machine, or add your own from a template for Marlin, GRBL or the Snapmaker A350T. Every command can be changed.
 2. Open one of the files in [`samples`](samples), or your own.
 3. Select a step on the left. The middle shows its paths in real line width, the right its settings. Changes apply immediately.
 4. **Save step …** writes the G-code. If the machine is connected, you can also send or start it from the app.
 
-## Circuit boards
+## User guide
 
-**Open Gerber …** takes a ZIP file or any file from the Gerber folder; drag and drop works too. The steps follow from the layers it finds:
-
-- copper, solder mask and silkscreen per side
-- drilling, one step per drill bit
-- solder paste stencil, cut from foil by the laser
-- cutting out, with tabs that hold the board until you break it off
-
-The solder mask is either exposed by the laser, or fully cured and scraped off above the pads with a cutter.
-**Save step …**, sending and starting apply to the selected step, because you flip, etch or change tools in between.
-**Save all steps …** writes one file per step, e.g. `01_Copper_top.gcode`.
-
-### Double-sided boards and alignment pins
-
-Pins fixed in the table hold the blank, so both sides match. Their positions, their diameter and the sizes of your blanks are in the machine profile.
-
-1. **Pin holes in the table**: drill once and insert the pins. They then sit exactly at the coordinates from the profile.
-2. **Pre-drill blank**: clamp the blank anywhere; the machine drills the holes for the pins.
-3. Put the blank on the pins and process the top side.
-4. Turn the blank over left to right, put it back on the same pins and process the bottom side. It is mirrored at the pin axis.
-
-The smallest blank that fits is chosen automatically. Drag the board in the preview to use a blank for several boards.
-An offset between tool and pin axis counts twice after flipping, so set the tool offset in the profile precisely.
-
-## SVG drawings
-
-- In the **Laser** step every object has its own choice: **Engrave** (fill areas, trace lines), **Cut** (follow the edge), **Custom** or
-  **Do not laser**. The suggestion is: engrave areas, cut lines. Engraving always comes first.
-- The choices are stored next to the drawing, e.g. in `key-tag.svg.pcbmini.json`. Take that file along when you move the drawing.
-- A **material** holds feed rate, power and passes for engraving and cutting. Choose it under “Artwork and placement”.
-- **Material test …** replaces the drawing with a matrix of fields to find the right values. Every field is an ordinary object.
-- **Focus test** (material test, kind “Focus”) draws lines at different heights. The value of the sharpest line is the “Focus correction” in
-  the machine profile.
-- The width of the laser line is set once in the machine profile and applies to all steps of both apps.
+The **[user guide](docs/User-Guide.md)** leads from the first start to the finished part, with pictures:
+[machine](docs/User-Guide.md#1-set-up-the-machine) ·
+[SVG drawings](docs/User-Guide.md#3-svgminifactory-engrave-and-cut-a-drawing) ·
+[laser values](docs/User-Guide.md#4-find-the-right-laser-values) ·
+[circuit boards](docs/User-Guide.md#5-pcbminifactory-make-a-circuit-board) ·
+[Snapmaker](docs/User-Guide.md#7-snapmaker-with-the-10-w-laser-photo-measuring-starting) ·
+[troubleshooting](docs/User-Guide.md#9-when-something-does-not-work)
 
 ## Connecting the machine
 

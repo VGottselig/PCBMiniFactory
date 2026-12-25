@@ -6,8 +6,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 First public version.
 
-- Board app: Gerber and Excellon files to G-code for laser, drilling and milling, including double-sided boards with alignment pins.
-- SVG app: laser and mill SVG drawings, with a choice per object, materials, material test and focus test.
+- PCBMiniFactory: Gerber and Excellon files to G-code for laser, drilling and milling, including double-sided boards with alignment pins.
+- SVGMiniFactory: laser and mill SVG drawings, with a choice per object, materials, material test and focus test.
 - Machine profiles for Marlin and the Snapmaker A350T, with templates for every command.
 - Direct connection to the Snapmaker 2.0 (status, bed photo, measuring thickness, starting jobs) and sending through OctoPrint.
 - Interface in English. Settings from earlier German builds are taken over.
+- User guide with pictures (`docs/User-Guide.md`).
