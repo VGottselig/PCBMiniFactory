@@ -105,6 +105,7 @@ namespace PCBMiniFactorySvg
                     await LoadDrawing(paths[0]);
             };
 
+            Loaded += async (s, e) => await Update.RefreshAsync();
             Loaded += async (s, e) =>
             {
                 string start = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
@@ -322,7 +323,7 @@ namespace PCBMiniFactorySvg
         {
             string before = MachineProfileStore.ToJson(Profile);
             var dialog = new SettingsWindow(_machines) { Owner = this };
-            dialog.ShowDialog();
+            if (dialog.ShowDialog() == true) _ = Update.RefreshAsync();
             UpdateMachineText();
             if (MachineProfileStore.ToJson(Profile) == before) return;
             RecomputeAll();

@@ -54,6 +54,7 @@ Everything is in `%APPDATA%\PCBMiniFactory`, or in the folder `data` next to the
 |---|---|
 | `machines\*.json`, `settings.json` | machine profiles including API key and token, and the selected machine |
 | `process.json`, `ui.json` | board app: steps, blank, window |
+| `updates.json` | update check: on or off, last check, latest version |
 | `svg.json`, `svg-ui.json`, `svg-draft.*` | SVGMiniFactory: steps, materials, window, unsaved drawing |
 | `camera-correction.json`, `camera-grid.json` | camera calibration |
 

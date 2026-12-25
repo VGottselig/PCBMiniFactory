@@ -14,6 +14,8 @@ namespace PCBMiniFactory.Wpf
     {
         private readonly MachineLibrary _machines;
         private readonly ComboBox _combo;
+        private readonly UpdateCheck _updates;
+        private readonly CheckBox _checkUpdates;
 
         public SettingsWindow(MachineLibrary machines)
         {
@@ -63,8 +65,21 @@ namespace PCBMiniFactory.Wpf
             groupContent.Children.Add(hint);
             group.Content = groupContent;
 
+            _updates = new UpdateCheck(machines.Root);
+            _checkUpdates = new CheckBox { Content = "Look for a new version on GitHub once a day", IsChecked = _updates.Enabled };
+            var updateContent = new StackPanel();
+            updateContent.Children.Add(_checkUpdates);
+            updateContent.Children.Add(new TextBlock
+            {
+                Text = "Only shows a notice, nothing is downloaded. GitHub sees your IP address, as with any visit. Applies to both apps.",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = System.Windows.Media.Brushes.Gray,
+                Margin = new Thickness(18, 4, 0, 0),
+            });
+
             var root = new StackPanel { Margin = new Thickness(12) };
             root.Children.Add(group);
+            root.Children.Add(new GroupBox { Header = "Updates", Padding = new Thickness(8), Margin = new Thickness(0, 12, 0, 0), Content = updateContent });
             root.Children.Add(buttons);
             Content = root;
 
@@ -93,11 +108,12 @@ namespace PCBMiniFactory.Wpf
             try
             {
                 _machines.Select(Current.Name);
+                _updates.Enabled = _checkUpdates.IsChecked == true;
                 DialogResult = true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                ShowError("The selection could not be saved", ex);
+                ShowError("The settings could not be saved", ex);
             }
         }
 

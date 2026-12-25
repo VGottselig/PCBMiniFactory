@@ -31,7 +31,8 @@ jobs:
           $version = $env:GITHUB_REF_NAME.Substring(1)
           ./tools/release-notes.ps1 -Version $version | Set-Content notes.md -Encoding utf8
           $sums = Get-ChildItem artifacts/release | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_).Hash.ToLower(), $_.Name }
-          $sums | Set-Content artifacts/release/SHA256SUMS.txt
+          # Unix line endings, otherwise “sha256sum -c” does not find the files.
+          Set-Content artifacts/release/SHA256SUMS.txt -NoNewline -Value (($sums -join "`n") + "`n")
           $options = @('--title', "PCBMiniFactory $version", '--notes-file', 'notes.md', '--verify-tag')
           if ($version.Contains('-')) { $options += '--prerelease' }
           gh release create $env:GITHUB_REF_NAME (Get-ChildItem artifacts/release).FullName @options

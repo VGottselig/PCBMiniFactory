@@ -58,6 +58,8 @@
         <!-- Status bar -->
         <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,5">
             <DockPanel>
+                <!-- Not in the title bar: there it would push pause and stop out of a narrow window. -->
+                <local:UpdateNotice x:Name="Update" DockPanel.Dock="Right" Margin="12,0,0,0"/>
                 <Button x:Name="OpenFolderButton" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Visibility="Collapsed" Click="OpenFolder_Click"
                         AutomationProperties.Name="Open folder">
                     <StackPanel Orientation="Horizontal">
