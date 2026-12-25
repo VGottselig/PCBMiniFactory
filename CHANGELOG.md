@@ -4,6 +4,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
 First public version.
 
 - PCBMiniFactory: Gerber and Excellon files to G-code for laser, drilling and milling, including double-sided boards with alignment pins.
