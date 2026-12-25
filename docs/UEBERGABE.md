@@ -27,7 +27,7 @@ Für Claude gilt `../CLAUDE.md`; sie wird im Repo automatisch geladen. Die pers�
 - `ConnectionBar` (Projekt `PCBMiniFactory.Wpf`): in der Kopfzeile beider Apps: Maschine mit Zustand, daneben „Verbinden“ oder „Pause“ und „Stopp“; das Menü zeigt Position, Licht, Lüfter, „Kamera kalibrieren …“ und „Trennen“. Fotos liegen in der Leiste unter der Vorschau, „Messen“ neben der Materialstärke.
 - `BedPhotoBar` (Projekt `PCBMiniFactory.Wpf`): Bettfoto, Detailfoto, Messen und Kamera kalibrieren für beide Apps. Die App liefert Profil und Materialstärke, trägt den Messwert ein (`ThicknessMeasured`) und schaltet die Vorschau zum Zielen in den Zeichenmodus (`PickChanged`).
 - Platinen-App: Stifte und Rohling liegen relativ zum Nullpunkt (`PinCenter` im Maschinenprofil). Steht der Nullpunkt in der Bettmitte statt am Bezug der Stifte, liegt der Rohling auf dem Foto neben dem Bett.
-- Icons: farbige Zeichnungen in `Icons.cs`. Die Programmsymbole (`app.ico`) erzeugt `tools/app-icons.cs`.
+- Icons: einfarbige Linienzeichnungen in `Icons.cs`, nur der gewählte Schritt ist blau. Die Programmsymbole (`app.ico`) erzeugt `tools/app-icons.cs`.
 - Vorschau: `GdiRenderControl.HeadPosition` zeichnet den Kopf als Fadenkreuz, außerhalb des Ausschnitts als Punkt am Rand.
 - „An Snapmaker senden …“ lädt direkt hoch, startet aber nichts.
 

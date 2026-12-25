@@ -54,7 +54,7 @@
                     <Button x:Name="OpenButton" Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="SVG-Grafik öffnen (Strg+O)"
                             AutomationProperties.Name="SVG öffnen …">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static local:Icons.Open}" Width="20" Height="20" Margin="0,0,6,0"/>
+                            <Image Source="{x:Static local:Icons.Folder}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="SVG öffnen …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -69,7 +69,7 @@
                     <Button x:Name="MaterialsButton" Style="{StaticResource ToolButton}" Click="Materials_Click" ToolTip="Materialien und ihre Laserwerte zum Gravieren und Schneiden bearbeiten"
                             AutomationProperties.Name="Materialien …">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static local:Icons.Presets}" Width="20" Height="20" Margin="0,0,6,0"/>
+                            <Image Source="{x:Static local:Icons.Materials}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="Materialien …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -188,7 +188,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <Image Source="{Binding Icon}" Grid.Column="0" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                        <Image Style="{StaticResource StepIcon}" Grid.Column="0"/>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="{Binding NumberText}" Foreground="{StaticResource MutedBrush}" Margin="0,0,4,0"/>

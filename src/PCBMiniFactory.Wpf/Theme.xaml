@@ -169,6 +169,20 @@
     </Style>
 
     <!-- Schrittliste: flache Zeilen, die Auswahl mit hellem Grund und Akzentkante links. -->
+    <!-- Icon eines Schritts, blau beim gewählten -->
+    <Style x:Key="StepIcon" TargetType="Image">
+        <Setter Property="Source" Value="{Binding Icon}"/>
+        <Setter Property="Width" Value="20"/>
+        <Setter Property="Height" Value="20"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                <Setter Property="Source" Value="{Binding IconSelected}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="StepList" TargetType="ListBox">
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Background" Value="Transparent"/>

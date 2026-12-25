@@ -26,7 +26,7 @@
                     <Button x:Name="OpenButton" Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="Gerber-ZIP, Gerber-Ordner oder eine Datei daraus öffnen"
                             AutomationProperties.Name="Gerber öffnen …">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static local:Icons.Open}" Width="20" Height="20" Margin="0,0,6,0"/>
+                            <Image Source="{x:Static local:Icons.Folder}" Width="20" Height="20" Margin="0,0,6,0"/>
                             <TextBlock Text="Gerber öffnen …" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -138,7 +138,7 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding NumberText}" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                                        <Image Source="{Binding Icon}" Grid.Column="1" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                        <Image Style="{StaticResource StepIcon}" Grid.Column="1"/>
                                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Text="{Binding Summary}" ToolTip="{Binding Summary}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>

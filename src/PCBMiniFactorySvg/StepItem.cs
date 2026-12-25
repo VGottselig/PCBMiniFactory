@@ -63,11 +63,13 @@ namespace PCBMiniFactorySvg
         public ImageSource Icon => Operation switch
         {
             null => Icons.Vector,
-            SvgOperation.Laser => Icons.LaserFill,
+            SvgOperation.Laser => Icons.Laser,
             SvgOperation.MillEngrave => Icons.MillEngrave,
             SvgOperation.MillPocket => Icons.MillPocket,
-            _ => Icons.CutOut,
+            _ => Icons.Outline,
         };
+
+        public ImageSource IconSelected => Icons.Selected(Icon);
 
         /// <summary>Farbe der Bahnen in der Vorschau.</summary>
         public Color Color => Operation switch

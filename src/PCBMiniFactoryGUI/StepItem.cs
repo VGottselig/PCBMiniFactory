@@ -61,6 +61,7 @@ namespace PCBMiniFactoryGUI
         public string Group { get; }
 
         public ImageSource Icon { get; }
+        public ImageSource IconSelected => Icons.Selected(Icon);
         public string NumberText { get; }
         public Color Color { get; }
         public SolidColorBrush Brush { get; }
